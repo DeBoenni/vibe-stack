@@ -1,0 +1,26 @@
+# post_agent hook (match = "{{TEST_PERSONA}}"): run the test suite after every
+# test-engineer subagent turn and surface the outcome as a system message.
+# The hook process is spawned fresh per event, so the suite runs in a fresh process.
+# Exit 0 with empty stdout (no output) = silent pass-through.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+# default: TEST_PERSONA = test-engineer
+# The command that runs the project's test suite (detected from the repo during init;
+# the default is a visible stub until configured).
+# default: TEST_COMMAND = Write-Host 'TEST_COMMAND not configured - set it to the project test-suite command'
+$ErrorActionPreference = 'Stop'
+# -------------------------------------------------------------------------------------------------------------------- #
+
+try {
+
+    $null = [Console]::In.ReadToEnd()
+    $out = (& { {{TEST_COMMAND}} } 2>&1 | Out-String)
+    $msg = "Test suite after {{TEST_PERSONA}} turn:`n$out"
+    @{ system_message = $msg } | ConvertTo-Json -Compress
+} catch {
+
+    @{ system_message = "Test suite after {{TEST_PERSONA}} turn: could not run ($($_.Exception.Message))" } |
+        ConvertTo-Json -Compress
+}
+
+exit 0

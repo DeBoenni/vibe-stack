@@ -1,0 +1,50 @@
+# pre_tool hook on agents_spawn: validate every subagent spawn before it runs.
+#
+# Rules (see .vibe/references/delegation-workflow.md):
+#   - a spawn with config_name must name a defined subagent (explore or one of the
+#     persona profiles in .vibe/agents/*.toml) — a typo must not silently spawn an
+#     unconfigured agent;
+#   - every spawn (persona or generic) must state the task and the expected report in
+#     its message, so delegation is deliberate, not a reflex for small edits.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+# Persona config names as quoted strings (PowerShell array body).
+# default: PERSONA_NAME_LIST = 'code-reviewer', 'security-auditor', 'test-engineer'
+# Minimum spawn-message length (task + expected report); a one-sentence floor, not a size limit.
+# default: SPAWN_MIN_MESSAGE_LENGTH = 40
+#
+# Payload: JSON on stdin with tool_input.config_name / tool_input.message;
+# deny = exit 0 + {"decision":"deny","reason":"..."} on stdout, otherwise silent pass.
+$ErrorActionPreference = 'Stop'
+# -------------------------------------------------------------------------------------------------------------------- #
+
+try {
+
+    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $toolInput = $payload.tool_input
+    $configName = [string]$toolInput.config_name
+    $message = [string]$toolInput.message
+    if (-not $message) {
+        $message = [string]$toolInput.prompt
+    }
+
+    $deny = $null
+    $allowed = @('explore') + @({{PERSONA_NAME_LIST}})
+    if ($configName -and $allowed -notcontains $configName) {
+
+        $deny = "unknown subagent type '$configName'; use explore, one of the persona subagents " +
+                "($((@('explore') + @({{PERSONA_NAME_LIST}})) -join ', ')), or a generic spawn without config_name"
+    } elseif ($message.Trim().Length -lt {{SPAWN_MIN_MESSAGE_LENGTH}}) {
+
+        $deny = 'every delegation must state the task and the expected report in the spawn message ' +
+                "(min. {{SPAWN_MIN_MESSAGE_LENGTH}} characters); small edits stay in the main session"
+    }
+    if ($deny) {
+
+        @{ decision = 'deny'; reason = $deny } | ConvertTo-Json -Compress
+    }
+} catch {
+
+    # Fail open: a broken validator must not block spawning.
+}
+exit 0
