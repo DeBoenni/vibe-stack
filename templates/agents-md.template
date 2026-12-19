@@ -62,6 +62,13 @@ clean error messages without stack traces.
 <!-- default: DEFAULT_BRANCH = main -->
 <!-- default: COMMIT_STYLE = short imperative subjects -->
 <!-- default: MERGE_POLICY = pull request + human approval before merge -->
+- Commit policy: {{COMMIT_POLICY}} — who may create commits. `pr-human-approval` (default):
+  the agent commits on feature branches, the human merges via PR. `agent-commits-per-slice`:
+  the agent commits after each verified slice. `human-commits-only`: the agent never commits;
+  it leaves a clean, verified working tree. The `guard-git-commit-push` hook enforces this,
+  and pushing to the default branch is always denied ({{MERGE_POLICY}}). The user can
+  override the policy for a session in a prompt.
+<!-- default: COMMIT_POLICY = pr-human-approval -->
 - Never commit build output, logs, or real data files (see the `guard-git-commit-push` hook).
 - Record design decisions as ADRs (use `documentation-and-adrs`).
 

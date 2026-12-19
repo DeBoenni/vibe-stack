@@ -1,14 +1,16 @@
 # pre_tool hook on the shell tools (bash, git_bash, process_start) for git commands.
 #
 # Rules (AGENTS.md "Git" + Definition of Done):
-#   - git commit: refuse when the staged file list contains a forbidden pattern
+#   - git commit: refuse when COMMIT_POLICY is 'human-commits-only' (the human commits), or
+#     when the staged file list contains a forbidden pattern
 #     ({{FORBIDDEN_PATTERN_LIST}}) — files under the fixture dirs ({{FIXTURE_DIR_LIST}}) stay allowed;
 #   - git push: refuse pushes whose refspec targets the default branch {{DEFAULT_BRANCH}}
-#     ({{MERGE_POLICY}}).
+#     ({{MERGE_POLICY}}) — always, under every COMMIT_POLICY.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: DEFAULT_BRANCH = main
 # default: MERGE_POLICY = open a pull request and get human approval before merge
+# default: COMMIT_POLICY = pr-human-approval
 # Synthetic-test fixture dirs that are exempt from the data-file rules (quoted strings).
 # default: FIXTURE_DIR_LIST = 'test/'
 # Project-specific forbidden staged-file patterns (quoted regex per entry); the generic
@@ -25,6 +27,7 @@ try {
     $deny = $null
 
     $defaultBranch = '{{DEFAULT_BRANCH}}'
+    $commitPolicy = '{{COMMIT_POLICY}}'
     $fixtureDirs = @({{FIXTURE_DIR_LIST}})
     # Generic artifact rules always apply; project-specific patterns are added from
     # {{FORBIDDEN_PATTERN_LIST}} (e.g. real data files, which are only allowed as synthetic
@@ -37,6 +40,9 @@ try {
     if ($cmd -match "(?i)\bgit\s+push\b[^|;&]*\b$([regex]::Escape($defaultBranch))\b") {
 
         $deny = "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
+    } elseif ($commitPolicy -eq 'human-commits-only' -and $cmd -match '(?i)\bgit\s+commit\b') {
+
+        $deny = "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
     } elseif ($cmd -match '(?i)\bgit\s+commit\b') {
 
         $staged = @(git diff --cached --name-only 2>$null)

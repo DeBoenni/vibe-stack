@@ -32,7 +32,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 2. Main run/build command? (`RUN_COMMAND`)
 3. Test runner and test-suite command? (`TEST_RUNNER`, `TEST_COMMAND`) — propose the detected one
 4. Default branch? (`DEFAULT_BRANCH` — detect via `git symbolic-ref refs/heads/HEAD` or `git branch --show-current`)
-5. Commit style and merge policy? (`COMMIT_STYLE`, `MERGE_POLICY`)
+5. Commit style, merge policy, and commit policy? (`COMMIT_STYLE`, `MERGE_POLICY`, `COMMIT_POLICY` — pr-human-approval / agent-commits-per-slice / human-commits-only; the guard hook enforces it)
 6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, `docs/graphs/`)
 7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
 8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)

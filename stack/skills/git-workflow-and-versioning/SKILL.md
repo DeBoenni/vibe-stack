@@ -31,9 +31,14 @@ This is the recommended default. Teams using gitflow or long-lived branches can 
 - **Release branches are acceptable.** When you need to stabilize a release while main moves forward.
 - **Feature flags > long branches.** Prefer deploying incomplete work behind flags rather than keeping it on a branch for weeks.
 
-### 1. Commit Early, Commit Often
+### 1. Commit Early, Commit Often — Within the Project's Commit Policy
 
-Each successful increment gets its own commit. Don't accumulate large uncommitted changes.
+Each successful increment gets its own commit — when the project's commit policy lets the agent
+commit (AGENTS.md → Git → `COMMIT_POLICY`; the `guard-git-commit-push` hook enforces it). Under
+`pr-human-approval` (default) or `agent-commits-per-slice` the agent commits on its feature
+branch; under `human-commits-only` the agent instead leaves each verified increment as a clean,
+reviewable working-tree state for the human to commit. Don't accumulate large uncommitted changes
+either way.
 
 ```
 Work pattern:
@@ -176,7 +181,7 @@ Benefits:
 Agent starts work
     │
     ├── Makes a change
-    │   ├── Test passes? → Commit → Continue
+    │   ├── Test passes? → Commit (if COMMIT_POLICY allows) → Continue
     │   └── Test fails? → Revert to last commit → Investigate
     │
     ├── Makes another change
