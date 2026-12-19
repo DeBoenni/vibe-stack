@@ -33,7 +33,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 3. Test runner and test-suite command? (`TEST_RUNNER`, `TEST_COMMAND`) — propose the detected one
 4. Default branch? (`DEFAULT_BRANCH` — detect via `git symbolic-ref refs/heads/HEAD` or `git branch --show-current`)
 5. Commit style and merge policy? (`COMMIT_STYLE`, `MERGE_POLICY`)
-6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`)
+6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, `docs/graphs/`)
 7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
 8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES`, `FORBIDDEN_PATTERN_LIST`)
@@ -54,6 +54,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 - `DEFAULT_BRANCH`: git as above (default `main`).
 - `EPHEMERAL_DIRS`: ephemeral gitignored dirs that may be named in AGENTS.md (default `graphify-out/`).
 - `CURATED_GRAPH_DIR`, `ANALYSES_DIR`: `docs/graphs/` and `docs/analyses/` if present.
+- `KNOWLEDGE_MAP` also covers `docs/ideas/`, `docs/intent/`, `docs/runbooks/` when present.
 
 ## 4. Build values.json
 

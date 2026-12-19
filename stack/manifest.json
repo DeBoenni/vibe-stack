@@ -9,6 +9,21 @@
       "class": "generic"
     },
     {
+      "path": "stack/references/accessibility-checklist.md",
+      "sha256": "811eff89f328f96aef62597963f989c2f767138a12c7d83becc6eaf8408f7fe9",
+      "class": "generic"
+    },
+    {
+      "path": "stack/references/observability-checklist.md",
+      "sha256": "4674b1a41f58b560b5cf3cc8f5c1f85e142724bfad86c754abfe60742633fb4c",
+      "class": "generic"
+    },
+    {
+      "path": "stack/references/performance-checklist.md",
+      "sha256": "1cea06b91bbe3195962c404ac4986bbc2f7312437a87c3944da64b6edf848bd0",
+      "class": "generic"
+    },
+    {
       "path": "stack/references/session-handoff-template.md",
       "sha256": "da2ddd8ee1202390544afba0ff83053aa085212bcc81972b98dd7fa444cb5891",
       "class": "generic"
@@ -60,7 +75,7 @@
     },
     {
       "path": "stack/skills/doubt-driven-development/SKILL.md",
-      "sha256": "38a789ba180c2cade86d38c6307f1eaed5e03ec176199713966b21581d7e6d83",
+      "sha256": "4f3f6b095d84bf714291a0e1ae2b3062450971c3bd40096e709ac9eeec6ea357",
       "class": "generic"
     },
     {
