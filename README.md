@@ -39,20 +39,22 @@ vibe-stack/
 ├── stack/                      # the generic, 1:1 transferable part (manifest class "generic")
 │   ├── manifest.json          # version + sha256 of every stack file (basis for vibe-stack-update)
 │   ├── skills/                # 20 process skills (SKILL.md + frontmatter)
-│   ├── references/            # session-handoff-template.md (verbatim generic)
+│   ├── references/            # session-handoff-template + the generic checklists (performance/accessibility/observability)
 │   └── hooks/                 # Session-Context.ps1 (verbatim generic)
 ├── templates/                 # placeholder templates, rendered per project by vibe-stack-init (class "template")
 │   ├── agents-md.template     # AGENTS.md blueprint
+│   ├── constraints-md.template # -> CONSTRAINTS.md at the project root (quality floor)
 │   ├── manifest.json.template # -> .vibe/manifest.json in the project
 │   ├── personas/              # <name>.md.template + <name>.toml.template (code-reviewer, security-auditor, test-engineer)
 │   ├── references/            # ai-workflow, delegation-workflow, definition-of-done, security-checklist, testing-patterns
-│   ├── hooks/                 # hooks.toml + 5 guard/notice hook scripts
+│   ├── hooks/                 # hooks.toml + guard/notice/fast-check hook scripts
 │   └── tests/                 # vibe-config.tests.template (guard tests for the initialized project)
 ├── skills/                    # the meta skills for Vibe: vibe-stack-init (interview + render), vibe-stack-update (manifest diff)
 │   └── vibe-stack-init/
 │       ├── scripts/render-templates.ps1  # the {{PLACEHOLDER}} engine
 │       └── references/                   # install-map.json + defaults.json
 └── test/                      # tests for the skills, manifest and template mechanism: pwsh -NoProfile -File test/run-tests.ps1
+                               # (regenerate-manifest.ps1 refreshes stack/manifest.json after stack/ edits)
 ```
 
 ## Origin
