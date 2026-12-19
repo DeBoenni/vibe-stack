@@ -134,38 +134,41 @@ locations are invisible to the guard.
 
 ## Next tasks
 
-- [ ] Decide and document the canonical artifact map (one table: skill → artifact → path)
+**Status: all tasks below are done** (skills audit applied to `stack/skills/` directly, per
+answer 6; stack version bumped to 0.2.0 with a migration note; 17/17 tests green).
+
+- [x] Decide and document the canonical artifact map (one table: skill → artifact → path)
   resolving F4; update the conflicting skills or the convention, whichever is chosen as
   authoritative.
-- [ ] Fix the meta-skill: add `vibe-stack-init`/`vibe-stack-update`, resolve the 5 un-adopted
+- [x] Fix the meta-skill: add `vibe-stack-init`/`vibe-stack-update`, resolve the 5 un-adopted
   upstream skills (remove or mark "optional, not installed"), fix the lifecycle sequence
   (constraint-driven missing; observability parallel-note contradiction), add trigger
   precedence for interview-me / idea-refine / doubt-driven.
-- [ ] Add or repoint the missing reference docs (F1): performance-checklist,
+- [x] Add or repoint the missing reference docs (F1): performance-checklist,
   accessibility-checklist, observability-checklist, orchestration-patterns (or repoint
   doubt-driven to `delegation-workflow.md`).
-- [ ] Decide slash-command policy: ship Vibe slash commands for `/build` `/test` `/review`
+- [x] Decide slash-command policy: ship Vibe slash commands for `/build` `/test` `/review`
   `/ship`, or strip the references from the skills; map `/loop` → `cron`.
-- [ ] Add a harness-mapping pass over the skills (F2): Vibe tool names, `.vibe/skills/` paths,
+- [x] Add a harness-mapping pass over the skills (F2): Vibe tool names, `.vibe/skills/` paths,
   `.vibe/agents/` spawn model, drop `CLAUDE.md` writes.
-- [ ] Remove FillPDF residue from `context-engineering`, `test-driven-development`,
+- [x] Remove FillPDF residue from `context-engineering`, `test-driven-development`,
   `hardening-patterns.md` (F3) and extend the no-FillPDF-content test in
   `test/templates.tests.ps1` to cover `stack/skills/`.
-- [ ] Add cross-reference guard tests to `test/skills.tests.ps1`: every backticked skill name
+- [x] Add cross-reference guard tests to `test/skills.tests.ps1`: every backticked skill name
   referenced under `stack/skills/` exists as a sibling dir; every `../../references/*.md` /
   `.vibe/references/*.md` reference resolves against `templates/references/` +
   `stack/references/`.
-- [ ] Specify the commit/push policy (F5-a): who commits, how guard hooks interact, alignment
+- [x] Specify the commit/push policy (F5-a): who commits, how guard hooks interact, alignment
   of incremental-implementation / git-workflow / context-engineering / `{{MERGE_POLICY}}`.
-- [ ] Specify the relationship between `CONSTRAINTS.md` and `definition-of-done.md` (F5-d) and
+- [x] Specify the relationship between `CONSTRAINTS.md` and `definition-of-done.md` (F5-d) and
   where CONSTRAINTS.md lives in the layer model.
-- [ ] Wire personas into the lifecycle (F5-f): when to spawn code-reviewer /
+- [x] Wire personas into the lifecycle (F5-f): when to spawn code-reviewer /
   security-auditor / test-engineer vs apply the in-session skills.
-- [ ] Unify placeholder names between `docs/template-spec.md`, templates, init interview and
+- [x] Unify placeholder names between `docs/template-spec.md`, templates, init interview and
   `defaults.json`; document the UPPER_SNAKE-placeholder / lowercase-defaults resolution (F6).
-- [ ] Align `floor-guard.md --base` default with `{{DEFAULT_BRANCH}}`; add a post-edit
+- [x] Align `floor-guard.md --base` default with `{{DEFAULT_BRANCH}}`; add a post-edit
   fast-check hook template so constraint-driven level 2 is realizable (F6).
-- [ ] Add a migration-note mechanism to `vibe-stack-update` for behavior-changing generic
+- [x] Add a migration-note mechanism to `vibe-stack-update` for behavior-changing generic
   skill updates (F6).
 
 ## Open questions
