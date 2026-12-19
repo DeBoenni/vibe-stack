@@ -1,0 +1,21 @@
+# Subagent profile for the code-reviewer persona.
+# The persona body stays in code-reviewer.md (single source of truth); this file
+# only makes it spawnable by the model as a subagent (config_name: "code-reviewer").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+# default: DISPLAY_NAME = Code Reviewer
+# default: PERSONA_SCOPE = ref:defaults.json#persona_scope.report_only
+# default: TOOL_PERMISSIONS = ref:defaults.json#tool_permissions.report_only
+
+agent_type = "subagent"
+display_name = "{{DISPLAY_NAME}}"
+description = "Pre-merge review of a change, diff or file across correctness, readability, architecture, security and performance. Returns a categorized APPROVE / REQUEST CHANGES report. Report-only: cannot edit files."
+
+instructions = """
+Your first action on every spawn: read the file `.vibe/agents/code-reviewer.md` in the session's working directory (the project root) and follow it exactly. That file is your complete persona definition — review framework, severity labels, output template and rules. Do not substitute your own review style.
+
+{{PERSONA_SCOPE}}
+"""
+
+{{TOOL_PERMISSIONS}}
