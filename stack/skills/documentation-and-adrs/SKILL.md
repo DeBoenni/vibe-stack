@@ -45,13 +45,15 @@ If the available evidence conflicts, surface the conflict rather than silently i
 
 ### ADR Template
 
-Store ADRs in `docs/decisions/` with sequential numbering (unless the project already uses another location — see above):
+Store ADRs in `docs/adr/` with sequential numbering (`ADR-001-title.md`, …) and status
+DRAFT → Accepted — the knowledge-layers convention of a vibe-stack project (unless the project
+already uses another location — see above):
 
 ```markdown
 # ADR-001: Use PostgreSQL for primary database
 
 ## Status
-Proposed | Accepted | Superseded by ADR-XXX | Deprecated
+DRAFT | Accepted | Superseded by ADR-XXX | Deprecated
 
 ## Date
 2025-01-15
@@ -93,9 +95,10 @@ Use PostgreSQL with Prisma ORM.
 ### ADR Lifecycle
 
 ```
-PROPOSED → ACCEPTED → (SUPERSEDED or DEPRECATED)
+DRAFT → ACCEPTED → (SUPERSEDED or DEPRECATED)
 ```
 
+- An ADR is DRAFT while proposed; it becomes **Accepted only after human approval**.
 - **Don't delete old ADRs.** They capture historical context.
 - When a decision changes, write a new ADR that references and supersedes the old one.
 
@@ -252,7 +255,7 @@ For shipped features:
 
 Special consideration for AI agent context:
 
-- **CLAUDE.md / rules files** — Document project conventions so agents follow them
+- **Rules files (`AGENTS.md`, `CONSTRAINTS.md`)** — Document project conventions so agents follow them
 - **Spec files** — Keep specs updated so agents build the right thing
 - **ADRs** — Help agents understand why past decisions were made (prevents re-deciding)
 - **Inline gotchas** — Prevent agents from falling into known traps
@@ -294,5 +297,5 @@ After documenting:
 - [ ] API functions have parameter and return type documentation
 - [ ] Known gotchas are documented inline where they matter
 - [ ] No commented-out code remains
-- [ ] Rules files (CLAUDE.md etc.) are current and accurate
+- [ ] Rules files (`AGENTS.md`, `CONSTRAINTS.md` if present) are current and accurate
 - [ ] Prose edits preserve source details, decision trade-offs, and qualifiers without adding unsupported guarantees

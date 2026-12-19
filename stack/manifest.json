@@ -15,137 +15,137 @@
     },
     {
       "path": "stack/skills/code-review-and-quality/SKILL.md",
-      "sha256": "a47551daf26e3cc5670f5286f9e4850c2fc662d5ba08b86eee895254f3851797",
+      "sha256": "053e9ab920e53a624000ad2caa27f1b49c48b227a9f65fc454f29e58061ed697",
       "class": "generic"
     },
     {
       "path": "stack/skills/code-simplification/SKILL.md",
-      "sha256": "492054931016319785687794304c2459165110f817c4f42809a126732b02f346",
+      "sha256": "17f9c9df9317c00e5033f9923cfab0ec37842162efe85a99d8b4b2f4cf0d200e",
       "class": "generic"
     },
     {
       "path": "stack/skills/constraint-driven-development/references/floor-guard.md",
-      "sha256": "b24459dd17569a1cc12686afb2253d8a47991325310e6e003cba4b384d7535d9",
+      "sha256": "ec78fb7686c6a2cdd5c3e3101706202b3dbb513aa327fcf227e61ea266afb40e",
       "class": "generic"
     },
     {
       "path": "stack/skills/constraint-driven-development/scripts/quality-gate.mjs",
-      "sha256": "460decdd1365c8bedb2538e9e4b7b248693bd78ea662268b314df4f5907d5fc2",
+      "sha256": "3f705da41bb11b915af08827a0ac545accab39aaefa70416b9a7ebe8e34c6fce",
       "class": "generic"
     },
     {
       "path": "stack/skills/constraint-driven-development/SKILL.md",
-      "sha256": "5a690018d415fa972d1ecc85aed943a4f86b0d3c2305eea84f286ff391422008",
+      "sha256": "66b8e092df27394cfbd8dfb8eab191e3f7e93ef805d562c01ae946e03d1faecb",
       "class": "generic"
     },
     {
       "path": "stack/skills/context-engineering/SKILL.md",
-      "sha256": "ea865ffdfe9b2b097be9ad78fd9a7ce2945dcb292d513983923094fae2583178",
+      "sha256": "4b4111226338a67246f931228d23778e9d1878fa1433c758ac6c4eb43a140856",
       "class": "generic"
     },
     {
       "path": "stack/skills/debugging-and-error-recovery/SKILL.md",
-      "sha256": "01cff31fbd8796b444225f8a8386219792c25cebb5d4d76df664afd1d13ed610",
+      "sha256": "0cec2daaa753d2e7db2c5d1a59e48d7254bd51c3c29b5a0180430cb0294f145c",
       "class": "generic"
     },
     {
       "path": "stack/skills/deprecation-and-migration/SKILL.md",
-      "sha256": "1896d7db836fc067e2856739664db9ff5bb642526fdff2126d08ec0d588da4b7",
+      "sha256": "4d2b2734f0b5bf728862ea51f48c922f50e7d8d9605356a8431d6a432582e737",
       "class": "generic"
     },
     {
       "path": "stack/skills/documentation-and-adrs/SKILL.md",
-      "sha256": "6fccf3088d5042a3c889faa25113ffa47b9f7f999f4fc9e527d5e5226888442f",
+      "sha256": "65035b0facf863cead9824b9f74dd993bdc1945b7f2f6d01cce43cdf01005bf6",
       "class": "generic"
     },
     {
       "path": "stack/skills/doubt-driven-development/SKILL.md",
-      "sha256": "7a7d53d9d2b93ca7af8d882718753dc7887716f143e7937ecbc381f26416bda7",
+      "sha256": "38a789ba180c2cade86d38c6307f1eaed5e03ec176199713966b21581d7e6d83",
       "class": "generic"
     },
     {
       "path": "stack/skills/git-workflow-and-versioning/SKILL.md",
-      "sha256": "d77c955f57cfafde73efb7641ed9a478ffaa0f61c0f31bd9fe87317702f1b60d",
+      "sha256": "ec63b8c351344a68400b1af7eb514f6c501a7897939667eeb0906bb2128ee087",
       "class": "generic"
     },
     {
       "path": "stack/skills/idea-refine/examples.md",
-      "sha256": "563204bfbf2f80a444151695205af4cb759e722b3d1e5460e08f278a69c89ba1",
+      "sha256": "2d33b9366b9bbd8c543cf1a96612f5f09cf98a9f0ff76179383fdc6d460b2672",
       "class": "generic"
     },
     {
       "path": "stack/skills/idea-refine/frameworks.md",
-      "sha256": "161ebc18fdf2d996bc62a87a2d747cf1bf53548354f8925de25c732c27f00309",
+      "sha256": "fd804967ecdd64f2f71f29dd719cad0125a8a3522d62297cf6a0a5fb02f6bcdc",
       "class": "generic"
     },
     {
       "path": "stack/skills/idea-refine/refinement-criteria.md",
-      "sha256": "1ca2973a4d01b5cb37ab7ddb2eff77fa4e792634a33d0ce44961c068fc88d51a",
+      "sha256": "3509788260754d528f439aeedcd3acea3d2bf3df05e07c78415da8601efd943c",
       "class": "generic"
     },
     {
       "path": "stack/skills/idea-refine/scripts/idea-refine.sh",
-      "sha256": "f02a52408a4218047c032d221483abfbb48d11f090bb4915965c7419bf2e0e47",
+      "sha256": "e5ae48b40cfa41edcaf032451a3516ab0efede39d483a10d87f5328cdc1764ee",
       "class": "generic"
     },
     {
       "path": "stack/skills/idea-refine/SKILL.md",
-      "sha256": "c226c1cd369bef2671073f5fd1f4108731691f725ef28f8c8c01d247c214d0c3",
+      "sha256": "f0d4264f0b6fb25e08753c6fd7a30d91272d1791cea752d421295abfcb7ba122",
       "class": "generic"
     },
     {
       "path": "stack/skills/incremental-implementation/SKILL.md",
-      "sha256": "df66536610071727feae1ca95f3c391c248ad828041750ccd3699cce763aa00b",
+      "sha256": "4b57602e03d2298995c422b8d28b95501a4a09ab0d73cdb80e9f50def63f15c6",
       "class": "generic"
     },
     {
       "path": "stack/skills/interview-me/SKILL.md",
-      "sha256": "ace4b675999bb504593d572e0f73f3d7e803ad6fddf318445598c82c11939db2",
+      "sha256": "87e8b8e3cca6f4cf4de0fc8b1e2c06a016beed418257a505d7fbbc35fe477328",
       "class": "generic"
     },
     {
       "path": "stack/skills/observability-and-instrumentation/SKILL.md",
-      "sha256": "e7fcb0820306d46268de9594d676ad98e35040858926c412b7000faa52a61f87",
+      "sha256": "dfabab1140a056a7516c26797bd0e4dded2e13ab68b39260d7e0753524c1d612",
       "class": "generic"
     },
     {
       "path": "stack/skills/planning-and-task-breakdown/SKILL.md",
-      "sha256": "ed0f90cc5951ddd4bcab7f871f64efec93a49af9279ef93bc470da77ad8da3f7",
+      "sha256": "f5b153b3cadcebb2d86b0db061602b04b230ef17d5ec4c5f20d51239d0698e04",
       "class": "generic"
     },
     {
       "path": "stack/skills/security-and-hardening/references/hardening-patterns.md",
-      "sha256": "bff4f9a7bf155fd18500c43bf9cc6d77d21ad1b6959d85e7bc9d0a323e43595f",
+      "sha256": "88de0a3456dc055735a4da16be132682408fbdd61c9ba1b320c18375c3e2f8c0",
       "class": "generic"
     },
     {
       "path": "stack/skills/security-and-hardening/SKILL.md",
-      "sha256": "3f980ece6c922af7406f4e239c87282dbdee759e4d76d50c1074cab86edd9fb2",
+      "sha256": "9c34292a406d743503cb4d51a8a0c7ca7f43c0c3aba7ced12618e765317e70e5",
       "class": "generic"
     },
     {
       "path": "stack/skills/shipping-and-launch/SKILL.md",
-      "sha256": "92fec446ec4e947a7b8aac88b851aa5743ff8cb39d5987fb53df08ba8a160d64",
+      "sha256": "a7d2383f2bac356b3e27da6b5b244fc28258ebb5cb0cc4dd6ea4bc11e900fb3b",
       "class": "generic"
     },
     {
       "path": "stack/skills/source-driven-development/SKILL.md",
-      "sha256": "df38a852658679a67c7a9e4840160570c95094a13a63307e834045ddbf8aa287",
+      "sha256": "22fd3106cd8c597ee7281f1149e015fc4ad394bc122ad61b3328376ecff04853",
       "class": "generic"
     },
     {
       "path": "stack/skills/spec-driven-development/SKILL.md",
-      "sha256": "b9d05b4259c14550bbffbaafd8201492129926d37ede716db352c6e4f91b404d",
+      "sha256": "2e7dfef2bcdc5e985e797e435c5a3114d3c4ce9200abf4090c43f0685551f616",
       "class": "generic"
     },
     {
       "path": "stack/skills/test-driven-development/SKILL.md",
-      "sha256": "05e4ad4c6447aa77b8412e098221b339fc441f4cc5d1ab73601cceecf58c83bb",
+      "sha256": "a034334661b15fcef393cecbb3a01c5b391692c2c29f90415b3ad87fe2318829",
       "class": "generic"
     },
     {
       "path": "stack/skills/using-agent-skills/SKILL.md",
-      "sha256": "1d9cb4db1ea2a8345efa0d8394f90d31076565ccef9939563aa113983fa98611",
+      "sha256": "056d2247825dec62d26a701877b180a506c522c02b0111befe3a39da08885594",
       "class": "generic"
     }
   ]
