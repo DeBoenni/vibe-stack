@@ -27,12 +27,13 @@ this project. Keep it current: when the stack, layout, or conventions change, up
 One line per artifact. Every repo-relative path named in this section must exist (or be a
 gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 
-<!-- default: KNOWLEDGE_MAP = the project's decision/spec/plan/analysis dirs, e.g. docs/adr/, docs/specs/, docs/plans/, docs/analyses/ -->
+<!-- default: KNOWLEDGE_MAP = the project's knowledge-doc dirs, e.g. docs/adr/, docs/specs/, docs/plans/, docs/analyses/, docs/ideas/, docs/intent/, docs/runbooks/, docs/graphs/ -->
 {{KNOWLEDGE_MAP}}
 
 - `.vibe/references/` — workflow references: `ai-workflow.md` (per-task load order),
   `delegation-workflow.md` (who does the work: subagent vs. session), `definition-of-done.md`
   (the standing quality bar), `security-checklist.md`, `testing-patterns.md`,
+  `performance-checklist.md`, `accessibility-checklist.md`, `observability-checklist.md`,
   `session-handoff-template.md` (task boundaries; scratchpad only, never committed).
 - `.vibe/agents/` — persona definitions (`.md`) plus matching TOML subagent profiles spawnable
   by config name: {{PERSONA_NAMES}}.
@@ -105,6 +106,7 @@ the rest is used on demand:
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →
   graph/decision docs → source + tests → analyses on failure), `security-checklist.md`,
   `testing-patterns.md`, `definition-of-done.md`, `delegation-workflow.md`,
+  `performance-checklist.md`, `accessibility-checklist.md`, `observability-checklist.md`,
   `session-handoff-template.md`.
 
 ## Definition of Done

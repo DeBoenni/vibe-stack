@@ -28,6 +28,9 @@
 
     { "source": "stack/skills", "target": ".vibe/skills", "mode": "copy-tree", "class": "generic" },
     { "source": "stack/hooks/Session-Context.ps1", "target": ".vibe/hooks/Session-Context.ps1", "mode": "copy", "class": "generic" },
-    { "source": "stack/references/session-handoff-template.md", "target": ".vibe/references/session-handoff-template.md", "mode": "copy", "class": "generic" }
+    { "source": "stack/references/session-handoff-template.md", "target": ".vibe/references/session-handoff-template.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/performance-checklist.md", "target": ".vibe/references/performance-checklist.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/accessibility-checklist.md", "target": ".vibe/references/accessibility-checklist.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/observability-checklist.md", "target": ".vibe/references/observability-checklist.md", "mode": "copy", "class": "generic" }
   ]
 }
