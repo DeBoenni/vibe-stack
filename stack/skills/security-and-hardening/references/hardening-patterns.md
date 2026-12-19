@@ -2,7 +2,7 @@
 
 Code patterns and decision aids for the `security-and-hardening` skill. The skill states each rule; this file shows one concrete implementation of it. Open the section you need when you reach that code — it is not meant to be read top to bottom.
 
-The project-specific checklist (threat model for a local PDF tool, input validation, output-path containment, secrets/PII, the vendored-NuGet supply chain in `lib/`, and the OWASP quick-reference table) lives in `../../../references/security-checklist.md`. The web-specific patterns below (SQL, bcrypt, cookies, CORS) apply only if this project ever grows a web component.
+The project-specific checklist (threat model, untrusted inputs, output-path containment, secrets/PII, the dependency supply chain, and the OWASP quick-reference table) lives in `../../../references/security-checklist.md` — `.vibe/references/security-checklist.md` in an initialized project. The web-specific patterns below (SQL, bcrypt, cookies, CORS) apply only if the project has a web component.
 
 ## OWASP Top 10 Prevention Patterns
 

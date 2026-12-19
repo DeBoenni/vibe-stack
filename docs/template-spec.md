@@ -66,4 +66,6 @@ Sections (structure from a prior private project `AGENTS.md`, content project-ag
 1. Rendered output is syntactically valid (TOML parses, PowerShell parses, Markdown lints).
 2. No unresolved `{{PLACEHOLDER}}` in the output (the init skill checks, aborts otherwise).
 3. The initialized project's guard tests pass (self-check at the end of init).
-4. Templates contain no prior-project-specific content (project name, Pester, iText, paths).
+4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —
+   contains project-specific (a prior private project) content. Enforced by the no-prior-project-content test in
+   `test/templates.tests.ps1`, which scans both rendered output and `stack/skills/`.

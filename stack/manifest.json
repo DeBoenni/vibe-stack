@@ -55,7 +55,7 @@
     },
     {
       "path": "stack/skills/context-engineering/SKILL.md",
-      "sha256": "4b4111226338a67246f931228d23778e9d1878fa1433c758ac6c4eb43a140856",
+      "sha256": "fcdddfdb4f03d80858091baef5725cb8f7cb72a8626d115702ebe77e726607c6",
       "class": "generic"
     },
     {
@@ -130,12 +130,12 @@
     },
     {
       "path": "stack/skills/security-and-hardening/references/hardening-patterns.md",
-      "sha256": "88de0a3456dc055735a4da16be132682408fbdd61c9ba1b320c18375c3e2f8c0",
+      "sha256": "f3b0aa87fe10b885764d0c10c6851b11f67ca6959c487af89910e1fbaeffea10",
       "class": "generic"
     },
     {
       "path": "stack/skills/security-and-hardening/SKILL.md",
-      "sha256": "9c34292a406d743503cb4d51a8a0c7ca7f43c0c3aba7ced12618e765317e70e5",
+      "sha256": "86492527a3c4eace6a7ba5e6f449fd042a31e533d2b6d9f2e32ec126ff4f852d",
       "class": "generic"
     },
     {
@@ -155,7 +155,7 @@
     },
     {
       "path": "stack/skills/test-driven-development/SKILL.md",
-      "sha256": "8ae87a3fb74987e9888f25843a33b8310fd239e7fab7c62a07589e24d23244c3",
+      "sha256": "0e96075d327a098ee9654a3e5e965863eb3dc80ea84dc8c642900874653890a1",
       "class": "generic"
     },
     {
