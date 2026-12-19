@@ -26,22 +26,33 @@ Prior art for the shape of the pack:
   `test/Vibe-Config.Tests.ps1` from FillPDF), so a broken `.vibe/` fails loudly in the normal
   test suite.
 
-## Repository layout (planned)
+## Repository layout
 
 ```
 vibe-stack/
 ├── README.md                  # this document
 ├── docs/
-│   ├── ai-assistant-system.md # system overview: layers and components
-│   ├── adoption-map.md        # adoption matrix: which FillPDF files go where, and how
-│   └── template-spec.md       # which templates must be written + placeholders
-├── stack/                      # the generic, 1:1 transferable part (from FillPDF)
+│   ├── ai-assistant-system.md       # system overview: layers and components
+│   ├── adoption-map.md              # adoption matrix: which FillPDF files go where, and how (status: complete)
+│   ├── template-spec.md             # template + placeholder specification
+│   └── knowledge-layers-convention.md # the five knowledge layers + two graph lifetimes
+├── stack/                      # the generic, 1:1 transferable part (manifest class "generic")
+│   ├── manifest.json          # version + sha256 of every stack file (basis for vibe-stack-update)
 │   ├── skills/                # 20 process skills (SKILL.md + frontmatter)
-│   ├── agents/                # persona pattern (.md + .toml)
-│   └── references/            # generic workflow references
-├── templates/                 # placeholder templates for the project-specific part
-├── skills/                    # the meta/init/update skills for Vibe (vibe-stack-init, ...)
-└── test/                      # tests for the skills and the template mechanism
+│   ├── references/            # session-handoff-template.md (verbatim generic)
+│   └── hooks/                 # Session-Context.ps1 (verbatim generic)
+├── templates/                 # placeholder templates, rendered per project by vibe-stack-init (class "template")
+│   ├── agents-md.template     # AGENTS.md blueprint
+│   ├── manifest.json.template # -> .vibe/manifest.json in the project
+│   ├── personas/              # <name>.md.template + <name>.toml.template (code-reviewer, security-auditor, test-engineer)
+│   ├── references/            # ai-workflow, delegation-workflow, definition-of-done, security-checklist, testing-patterns
+│   ├── hooks/                 # hooks.toml + 5 guard/notice hook scripts
+│   └── tests/                 # vibe-config.tests.template (guard tests for the initialized project)
+├── skills/                    # the meta skills for Vibe: vibe-stack-init (interview + render), vibe-stack-update (manifest diff)
+│   └── vibe-stack-init/
+│       ├── scripts/render-templates.ps1  # the {{PLACEHOLDER}} engine
+│       └── references/                   # install-map.json + defaults.json
+└── test/                      # tests for the skills, manifest and template mechanism: pwsh -NoProfile -File test/run-tests.ps1
 ```
 
 ## Origin
