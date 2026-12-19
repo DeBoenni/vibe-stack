@@ -39,6 +39,17 @@ match = "{{REVIEW_PERSONA_MATCH}}"
 description = "Surface REQUEST CHANGES / CRITICAL verdicts of review reports as a system message."
 command = "pwsh -NoProfile -File .vibe/hooks/Review-Verdict-Notice.ps1"
 
+# After every file edit, run the project's fast checks (types/lint/floor guard) and surface
+# failures — constraint-driven-development escalation level 2.
+[[hooks]]
+name = "run-fast-checks"
+type = "post_tool"
+match = "re:write_file|edit"
+description = "Run the project's fast-check command after edits and surface failures."
+
+command = "pwsh -NoProfile -File .vibe/hooks/Run-Fast-Checks.ps1"
+timeout = {{HOOK_TIMEOUTS}}
+
 # Guard for the whole session tree (pre_tool also sees subagent calls): deny the
 # commands the project forbids (see .vibe/hooks/Guard-Shell-Command.ps1).
 [[hooks]]

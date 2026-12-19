@@ -38,6 +38,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES`, `FORBIDDEN_PATTERN_LIST`)
 10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST`)
+10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set; e.g. lint + typecheck + floor-guard against the default branch)
 11. Which personas to install? (`PERSONA_NAMES` — default all three; the spawn validator and hooks render from this)
 12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
 
@@ -50,7 +51,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
   `*.csproj` (`dotnet test`), `pyproject.toml`/`requirements.txt` (`pytest`),
   `go.mod` (`go test ./...`), `Makefile` (`make test`), PowerShell `*.Tests.ps1` (Pester —
   detect the pinned version from existing files, run in a fresh `pwsh -NoProfile -Command`).
-- `TEST_DIR`, `FIXTURE_DIRS`: detect from the detected runner's conventions (`test/`, `tests/`, `__tests__/`).
+- `TEST_DIR`, `FIXTURE_DIR_LIST`: detect from the detected runner's conventions (`test/`, `tests/`, `__tests__/`).
 - `DEFAULT_BRANCH`: git as above (default `main`).
 - `EPHEMERAL_DIRS`: ephemeral gitignored dirs that may be named in AGENTS.md (default `graphify-out/`).
 - `CURATED_GRAPH_DIR`, `ANALYSES_DIR`: `docs/graphs/` and `docs/analyses/` if present.

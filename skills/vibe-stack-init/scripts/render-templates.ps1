@@ -43,7 +43,7 @@ $script:defaultsObj = Get-Content -LiteralPath $Defaults -Raw | ConvertFrom-Json
 
 $stackManifestPath = Join-Path $script:StackRoot 'stack/manifest.json'
 if (-not (Test-Path -LiteralPath $stackManifestPath)) {
-    throw "stack manifest not found: $stackManifestPath (run the vibe-stack test suite to regenerate)"
+    throw "stack manifest not found: $stackManifestPath (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)"
 }
 $script:stackManifest = Get-Content -LiteralPath $stackManifestPath -Raw | ConvertFrom-Json
 

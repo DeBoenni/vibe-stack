@@ -42,17 +42,17 @@ cost — match the mechanism to the work, don't use the heavier one by default.
 
 ## Enforcement (`.vibe/hooks.toml`, tested by the project's vibe-config guard tests)
 
-<!-- default: HOOK_NAMES = validate-subagent-spawn, guard-shell, guard-git-commit-push, run-tests-after-test-engineer, review-verdict-notice, session-context -->
+<!-- default: HOOK_NAMES = validate-subagent-spawn, guard-shell, guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer, review-verdict-notice, session-context -->
 - `validate-subagent-spawn` (`pre_tool` on `agents_spawn`): only `explore` or the persona
   config names may be spawned by name, and every spawn message must state task + expected
   report. Small edits stay in the main session.
 - `guard-git-commit-push` (`pre_tool` on shell tools): no commits staging forbidden paths
-  ({{FORBIDDEN_PATTERNS}}), no pushes to `{{DEFAULT_BRANCH}}` ({{MERGE_POLICY}}).
-<!-- default: FORBIDDEN_PATTERNS = build output dirs, package binaries, logs, real data files outside the fixture dirs -->
+  ({{FORBIDDEN_PATTERN_LIST}}), no pushes to `{{DEFAULT_BRANCH}}` ({{MERGE_POLICY}}).
+<!-- default: FORBIDDEN_PATTERN_LIST = build output dirs, package binaries, logs, real data files outside the fixture dirs -->
 <!-- default: MERGE_POLICY = pull request + human approval before merge -->
 - `guard-shell` (`pre_tool` on shell tools; applies to subagent calls too): denies the
-  forbidden commands ({{FORBIDDEN_COMMANDS}}).
-<!-- default: FORBIDDEN_COMMANDS = force pushes, evaluation of input as code (Invoke-Expression/iex and equivalents), recursive deletes of the working tree -->
+  forbidden commands ({{FORBIDDEN_COMMAND_RULES}}).
+<!-- default: FORBIDDEN_COMMAND_RULES = force pushes, evaluation of input as code (Invoke-Expression/iex and equivalents), recursive deletes of the working tree -->
 - `run-tests-after-test-engineer` runs the test suite after each test-engineer turn;
   `review-verdict-notice` surfaces REQUEST CHANGES / CRITICAL verdicts; `session-context`
   injects branch + git status at session start.

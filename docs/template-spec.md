@@ -1,9 +1,30 @@
 # Template specification
 
 Which templates must be written so that `vibe-stack-init` can initialize a new project.
-Placeholder convention: `{{NAME}}` in templates; filled from the init interview (meta-skill
-`interview-me`) or from repo analysis (git, file tree, detected test runner). Default values per
-placeholder are documented as a comment in the template.
+
+## The placeholder engine
+
+`skills/vibe-stack-init/scripts/render-templates.ps1` substitutes `{{NAME}}` placeholders over
+the templates listed in `skills/vibe-stack-init/references/install-map.json`:
+
+- Placeholders are UPPER_SNAKE: `{{NAME}}`. `defaults.json` keys are lowercase — the two never
+  match directly; the bridge is the per-template comment default (below).
+- **Resolution order (highest wins):**
+  1. the `-Values` file (init interview + repo analysis),
+  2. comment defaults in the template itself — `# default: NAME = value` (PowerShell/TOML) or
+     `<!-- default: NAME = value -->` (Markdown). These lines are template metadata and are
+     stripped from the rendered output,
+  3. flat scalar keys of `skills/vibe-stack-init/references/defaults.json`.
+- A default value of the form `ref:defaults.json#key.path` pulls a (possibly nested, multi-line)
+  value from `defaults.json` by dotted path, e.g. `ref:defaults.json#persona_scope.report_only`.
+- Substitution runs to a fixpoint, so default values may themselves contain `{{OTHER}}`
+  placeholders (e.g. the persona knowledge maps embed `{{ANALYSES_DIR}}`).
+- The project manifest template is rendered last with three engine-supplied placeholders:
+  `{{STACK_NAME}}`, `{{STACK_VERSION}}`, `{{GENERATED_FILES}}`.
+- After rendering, no `{{NAME}}` may remain: if any placeholder is unresolved the engine prints
+  them, exits 1 and writes **nothing** (use `-DryRun` to validate without writing).
+- Regenerate `stack/manifest.json` after changing anything under `stack/`:
+  `pwsh -NoProfile -File test/regenerate-manifest.ps1`.
 
 ## 1. `templates/agents-md.template` — the AGENTS.md blueprint
 
@@ -11,55 +32,86 @@ Sections (structure from FillPDF `AGENTS.md`, content project-agnostic):
 
 - What this project is — `{{PROJECT_NAME}}`, `{{PROJECT_PURPOSE}}`, `{{RUN_COMMAND}}`
 - Layout — file tree of the new project (scanned by the init skill)
-- Knowledge map — `{{KNOWLEDGE_MAP}}` (which docs exist: ADRs/specs/plans/analyses/graphs)
+- Knowledge map — `{{KNOWLEDGE_MAP}}` (which docs exist: adr/specs/plans/analyses/ideas/intent/runbooks/graphs) + `CONSTRAINTS.md`
 - Conventions — `{{CONVENTIONS}}` (language, path rules, error handling)
 - Security — reference to `{{SECURITY_CHECKLIST}}`
-- Git — `{{DEFAULT_BRANCH}}`, `{{COMMIT_STYLE}}`, `{{MERGE_POLICY}}`
+- Git — `{{DEFAULT_BRANCH}}`, `{{COMMIT_STYLE}}`, `{{MERGE_POLICY}}`, `{{COMMIT_POLICY}}`
+  (who may commit: `pr-human-approval` / `agent-commits-per-slice` / `human-commits-only`;
+  enforced by the `guard-git-commit-push` hook)
 - Testing — `{{TEST_COMMAND}}`, `{{TEST_RUNNER}}`
 - AI assistant system (`.vibe/`) — generic description text from `stack/`
 - Definition of Done — reference to `definition-of-done.md`
 
-## 2. Persona templates — `templates/personas/`
+## 2. `templates/constraints-md.template` — CONSTRAINTS.md at the repo root
+
+The measurable quality floor (see `constraint-driven-development`): floor bullets, enforced
+table, measured table, exceptions table. Rendered once at init as class `template`
+(never overwritten by `vibe-stack-update`). Placeholders: `{{DEFAULT_BRANCH}}` (the floor
+guard's `--base`).
+
+## 3. Persona templates — `templates/personas/`
 
 - `<name>.md.template`: persona frame (review framework / audit checklist / test design),
   "load first" preamble with `{{PROJECT_KNOWLEDGE_MAP}}`, report template, rule "never spawn
   other personas".
 - `<name>.toml.template`: `agent_type = "subagent"`, `instructions` → pointer to the `.md`,
   `disabled_tools` / `permission = "ask"` as documented options (report-only vs. working).
+  Placeholders: `{{DISPLAY_NAME}}`, `{{PERSONA_SCOPE}}`, `{{TOOL_PERMISSIONS}}`,
+  `{{ALLOWED_WRITE_PATHS}}`, `{{TEST_COMMAND}}`, `{{TEST_DIR}}`, `{{TEST_RUNNER}}`,
+  `{{FIXTURE_DIR_LIST}}`, `{{UNTRUSTED_INPUTS}}`, `{{ANALYSES_DIR}}`, `{{HARNESS_SPAWN_NOTE}}`.
 
-## 3. Reference templates — `templates/references/`
+## 4. Reference templates — `templates/references/`
 
 - `ai-workflow.md.template`: load order 1–6 (AGENTS.md + git status → graph/analyses →
   ADRs/specs → source + tests → analyses on failure → compacting); `{{GRAPH_POLICY}}`,
-  `{{ANALYSES_DIR}}`, `{{TEST_COMMAND}}`.
+  `{{ANALYSES_DIR}}`, `{{CURATED_GRAPH_DIR}}`, `{{TEST_COMMAND}}`.
 - `delegation-workflow.md.template`: decision table session vs. subagent vs. persona; hook
-  references `{{HOOK_NAMES}}`.
-- `definition-of-done.md.template`: quality bar; `{{MERGE_POLICY}}`, `{{HUMAN_APPROVAL}}`.
+  references `{{HOOK_NAMES}}`, `{{PERSONA_NAMES}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
+  `{{FORBIDDEN_PATTERN_LIST}}`, `{{FORBIDDEN_COMMAND_RULES}}`.
+- `definition-of-done.md.template`: quality bar; `{{TEST_COMMAND}}`, `{{TEST_RUNNER}}`,
+  `{{MERGE_POLICY}}`, `{{HUMAN_APPROVAL}}`.
 - `security-checklist.md.template`: threat-model frame (untrusted inputs, path containment,
-  secrets/PII, supply chain); project-specific inputs `{{UNTRUSTED_INPUTS}}`.
+  secrets/PII, supply chain); project-specific inputs `{{UNTRUSTED_INPUTS}}`,
+  `{{DEPENDENCY_NOTES}}`.
 - `testing-patterns.md.template`: runner, version pinning, fixture rules, synthetic data;
-  `{{TEST_RUNNER}}`, `{{TEST_COMMAND}}`, `{{FIXTURE_DIRS}}`.
+  `{{TEST_RUNNER}}`, `{{TEST_COMMAND}}`, `{{TEST_DIR}}`, `{{FIXTURE_DIR_LIST}}`.
 
-## 4. Hook templates — `templates/hooks/`
+Generic reference docs (no placeholders) live in `stack/references/` and are copied
+byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
+`accessibility-checklist.md`, `observability-checklist.md`.
 
-- `hooks.toml.template`: the six hook skeletons (session-context, guard-shell,
-  guard-git-commit-push, validate-subagent-spawn, post_agent for tests/review verdicts);
-  `{{HOOK_TIMEOUTS}}`, persona names from the chosen personas.
+## 5. Hook templates — `templates/hooks/`
+
+- `hooks.toml.template`: the hook skeletons (session-context, guard-shell,
+  guard-git-commit-push, validate-subagent-spawn, run-fast-checks, post_agent for tests/review
+  verdicts); `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, `{{REVIEW_PERSONA_MATCH}}`, persona names
+  from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
-  templates with `{{FORBIDDEN_COMMANDS}}`, `{{FORBIDDEN_PATTERNS}}`, `{{DEFAULT_BRANCH}}`,
-  `{{PROTECTED_DIRS}}`.
+  templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{PROTECTED_DIR_LIST}}`,
+  `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
+  `{{COMMIT_POLICY}}`.
+- `Run-Fast-Checks.ps1.template`: post_tool hook on `write_file`/`edit` running
+  `{{FAST_CHECK_COMMAND}}` (the constraint-driven-development level-2 fast checks; default is a
+  visible stub until configured).
 
-## 5. Guard test template — `templates/tests/`
+## 6. Guard test template — `templates/tests/`
 
 - `vibe-config.tests.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
-  generated from the placeholders.
+  generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
+  `{{DENY_SPAWN_SAMPLES}}`, `{{ALLOW_SPAWN_SAMPLES}}`, `{{DENY_PUSH_SAMPLES}}`,
+  `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
 
-## 6. Manifest template — `templates/manifest.json.template`
+## 7. Manifest template — `templates/manifest.json.template`
 
 - `version` of the stack, `files`: list of `{path, sha256, class: "generic"|"template"}` —
   the basis for `vibe-stack-update` (only `generic` files get updated; `template` derivatives
-  stay untouched).
+  stay untouched). Engine-supplied placeholders `{{STACK_NAME}}`, `{{STACK_VERSION}}`,
+  `{{GENERATED_FILES}}`.
+- `stack/manifest.json` (the stack's own manifest) additionally carries a `migrations` array:
+  `[{ "version": "x.y.z", "note": "..." }]`. `vibe-stack-update` prints every note whose version
+  is newer than the project's recorded `stack.version` — use it for behavior-changing updates
+  of generic files (e.g. skill semantics changes).
 
 ## Quality criteria for templates
 

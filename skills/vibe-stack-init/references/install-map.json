@@ -23,6 +23,7 @@
     { "source": "templates/hooks/Guard-Git-Commit.ps1.template", "target": ".vibe/hooks/Guard-Git-Commit.ps1", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Validate-Subagent-Spawn.ps1.template", "target": ".vibe/hooks/Validate-Subagent-Spawn.ps1", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Run-Tests-After-Test-Engineer.ps1.template", "target": ".vibe/hooks/Run-Tests-After-Test-Engineer.ps1", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Run-Fast-Checks.ps1.template", "target": ".vibe/hooks/Run-Fast-Checks.ps1", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Review-Verdict-Notice.ps1.template", "target": ".vibe/hooks/Review-Verdict-Notice.ps1", "mode": "render", "class": "template" },
 
     { "source": "templates/tests/vibe-config.tests.template", "target": "test/vibe-config.Tests.ps1", "mode": "render", "class": "template" },

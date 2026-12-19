@@ -1,0 +1,32 @@
+# post_tool hook (match = "re:write_file|edit"): after every file edit, run the project's
+# fast-check command (constraint-driven-development escalation level 2: types, lint, floor
+# guard) and surface a failure as a system message so the agent fixes its own output.
+# Fail-open contract: exit 0 always; a broken check warns but never blocks the turn.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+#
+# The fast-check command for this project (detected/stubbed at init; e.g. lint + typecheck +
+# the floor guard diff-scoped against the default branch).
+# default: FAST_CHECK_COMMAND = Write-Host 'FAST_CHECK_COMMAND not configured - set it to the project fast-check command'
+# default: DEFAULT_BRANCH = main
+$ErrorActionPreference = 'Stop'
+# -------------------------------------------------------------------------------------------------------------------- #
+
+try {
+
+    $null = [Console]::In.ReadToEnd()
+    $out = (& { {{FAST_CHECK_COMMAND}} } 2>&1 | Out-String)
+    $failed = ($LASTEXITCODE -ne 0)
+    # the stub default exits 0 with a notice — stay silent in that case
+    if ($out -match 'not configured') { exit 0 }
+    if ($failed) {
+        @{ system_message = "Fast checks failed after the last edit (fix the output, do not weaken the check):`n$out" } |
+            ConvertTo-Json -Compress
+    }
+} catch {
+
+    @{ system_message = "Fast checks could not run ($($_.Exception.Message)) - fail open, but verify manually before committing." } |
+        ConvertTo-Json -Compress
+}
+
+exit 0

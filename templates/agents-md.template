@@ -111,7 +111,8 @@ the rest is used on demand:
   `session-context` (session_start: branch + `git status` into new sessions),
   `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices),
   `validate-subagent-spawn` (pre_tool on `agents_spawn`: only defined config names, every
-  spawn states task + expected report), `run-tests-after-test-engineer` and
+  spawn states task + expected report), `run-fast-checks` (post_tool on edits: the fast-check
+  command, see `CONSTRAINTS.md`), `run-tests-after-test-engineer` and
   `review-verdict-notice` (post_agent). All hook behavior is covered by the vibe-config
   guard tests.
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →

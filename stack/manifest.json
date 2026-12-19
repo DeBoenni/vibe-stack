@@ -1,6 +1,12 @@
 {
   "name": "vibe-stack",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "migrations": [
+    {
+      "version": "0.2.0",
+      "note": "Skills audit applied to stack/skills (docs/TODO/vibe-stack_skills-audit.md): artifact locations now follow the knowledge-layers convention (plans -> docs/plans/<slug>/plan.md, specs -> docs/specs/, ADRs -> docs/adr/ DRAFT->Accepted; docs/ideas, docs/intent, docs/runbooks are layer-2); slash-command references removed (/loop -> Vibe cron tool); harness references mapped to Vibe (.vibe/skills, .vibe/agents spawn model, ask_user_question); FillPDF residue removed; commit authority is user-choosable via COMMIT_POLICY (AGENTS.md + guard-git-commit-push hook; skills that said 'commit every slice' now defer to it). New generic references: performance/accessibility/observability checklists. New rendered files at init: CONSTRAINTS.md (templates/constraints-md.template) and the run-fast-checks post-edit hook. If your project's skills told agents to write tasks/ or commit per slice, review those workflows."
+    }
+  ],
   "description": "Reusable AI assistant stack for Mistral Vibe: generic process skills, persona/reference/hook templates, guard tests, init/update skills. Shape follows references/pstack/plugin.json. Files under stack/ are class generic (byte-identical into projects); templates/ render per project and are class template. This manifest does not list itself.",
   "files": [
     {
@@ -40,7 +46,7 @@
     },
     {
       "path": "stack/skills/constraint-driven-development/references/floor-guard.md",
-      "sha256": "ec78fb7686c6a2cdd5c3e3101706202b3dbb513aa327fcf227e61ea266afb40e",
+      "sha256": "3fbb0cf132765c5ecac77fdc0c54d02d8581fc11956e7e38e8254261e638b8c2",
       "class": "generic"
     },
     {
@@ -50,7 +56,7 @@
     },
     {
       "path": "stack/skills/constraint-driven-development/SKILL.md",
-      "sha256": "468422c1bce39243687acdde7aef48bbf0b2b4c7918f80ae4f38be0433157bf0",
+      "sha256": "30893d43b224f586a24d6b7ca37eab9110ae06269ee30d9875a0a5314acfac78",
       "class": "generic"
     },
     {

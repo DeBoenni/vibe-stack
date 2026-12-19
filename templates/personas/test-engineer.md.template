@@ -50,8 +50,8 @@ Use the project's test runner, pinned to a fixed version — `{{TEST_RUNNER}}`; 
 <!-- default: TEST_RUNNER = the project's test runner pinned to a fixed version (see .vibe/references/testing-patterns.md) -->
 <!-- default: TEST_COMMAND = the command that runs the whole test suite (see .vibe/references/testing-patterns.md) -->
 
-Write test files under `{{TEST_DIR}}`; run the suite with `{{TEST_COMMAND}}`. Fixtures live under {{FIXTURE_DIRS}} and must stay synthetic — never real personal data.
-<!-- default: FIXTURE_DIRS = the project's fixture directories (e.g. test/fixtures) -->
+Write test files under `{{TEST_DIR}}`; run the suite with `{{TEST_COMMAND}}`. Fixtures live under {{FIXTURE_DIR_LIST}} and must stay synthetic — never real personal data.
+<!-- default: FIXTURE_DIR_LIST = the project's fixture directories (e.g. test/fixtures) -->
 
 ### 5. Cover These Scenarios
 
