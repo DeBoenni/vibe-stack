@@ -1,0 +1,94 @@
+---
+name: vibe-stack-init
+description: Initialize the vibe-stack AI assistant system in a project — AGENTS.md, .vibe/ (skills, personas, references, hooks), guard tests and manifest — via a short interview plus repo analysis. Use when a new or existing project should adopt the stack.
+---
+
+# vibe-stack-init
+
+Initialize the vibe-stack in the current project. Run this skill with the session's working
+directory at the **project root**.
+
+## 0. Locate the stack root
+
+The stack root is the vibe-stack checkout containing `stack/`, `templates/`, `skills/`. Find
+it relative to this skill's own location: `<stack root> = ../../..` from
+`skills/vibe-stack-init/SKILL.md` (i.e. the directory that contains `skills/`, `stack/`,
+`templates/`). Verify `stack/manifest.json` exists there; if not, stop and tell the user the
+stack is broken (the vibe-stack test suite regenerates the manifest).
+
+## 1. Safety check
+
+- If `AGENTS.md` or `.vibe/` already exist in the project root: abort unless the user explicitly
+  confirms an overwrite. If `.vibe/manifest.json` exists, the project is already initialized —
+  point to `vibe-stack-update` instead.
+- The project should be a git repo (`git rev-parse --is-inside-work-tree`); if not, `git init`
+  first (ask the user).
+
+## 2. Interview (use the `interview-me` skill)
+
+Ask the user (batch the questions, propose defaults from repo analysis where possible):
+
+1. What is the project, in one paragraph? (`PROJECT_PURPOSE`)
+2. Main run/build command? (`RUN_COMMAND`)
+3. Test runner and test-suite command? (`TEST_RUNNER`, `TEST_COMMAND`) — propose the detected one
+4. Default branch? (`DEFAULT_BRANCH` — detect via `git symbolic-ref refs/heads/HEAD` or `git branch --show-current`)
+5. Commit style and merge policy? (`COMMIT_STYLE`, `MERGE_POLICY`)
+6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`)
+7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
+8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)
+9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES`, `FORBIDDEN_PATTERN_LIST`)
+10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST`)
+11. Which personas to install? (`PERSONA_NAMES` — default all three; the spawn validator and hooks render from this)
+12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
+
+## 3. Repo analysis (fill the rest automatically)
+
+- `PROJECT_NAME`: directory name of the project root.
+- `LAYOUT`: file tree of the project root (exclude `.git/`, `node_modules/`, build output,
+  gitignored paths — use `git ls-files` when in a repo).
+- `TEST_RUNNER` / `TEST_COMMAND`: detect from the repo — `package.json` scripts (`npm test`),
+  `*.csproj` (`dotnet test`), `pyproject.toml`/`requirements.txt` (`pytest`),
+  `go.mod` (`go test ./...`), `Makefile` (`make test`), PowerShell `*.Tests.ps1` (Pester —
+  detect the pinned version from existing files, run in a fresh `pwsh -NoProfile -Command`).
+- `TEST_DIR`, `FIXTURE_DIRS`: detect from the detected runner's conventions (`test/`, `tests/`, `__tests__/`).
+- `DEFAULT_BRANCH`: git as above (default `main`).
+- `EPHEMERAL_DIRS`: ephemeral gitignored dirs that may be named in AGENTS.md (default `graphify-out/`).
+- `CURATED_GRAPH_DIR`, `ANALYSES_DIR`: `docs/graphs/` and `docs/analyses/` if present.
+
+## 4. Build values.json
+
+Write the interview + analysis answers to a temp `values.json` (flat `{{NAME}}: value` map).
+Every `{{PLACEHOLDER}}` used in `templates/` must be covered by values.json, the template
+comment defaults, or `references/defaults.json` — the engine aborts otherwise and lists the
+missing names; fix and re-run.
+
+## 5. Render
+
+```
+pwsh -NoProfile -File <stack root>/skills/vibe-stack-init/scripts/render-templates.ps1 `
+    -StackRoot <stack root> -ProjectRoot <project root> `
+    -Map <stack root>/skills/vibe-stack-init/references/install-map.json `
+    -Values <temp values.json>
+```
+
+This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from `stack/skills/`,
+personas/references/hooks rendered from `templates/`, `Session-Context.ps1` and
+`session-handoff-template.md` copied from `stack/`), `test/vibe-config.Tests.ps1`, and
+`.vibe/manifest.json`. On exit 1 (unresolved placeholders) nothing was written — fix the
+values and re-run. Use `-DryRun` first if unsure.
+
+## 6. Self-check
+
+1. No unresolved placeholders: `Select-String -Path AGENTS.md, .vibe -Pattern '\{\{[A-Z0-9_]+\}\}' -Recurse` must find nothing.
+2. Run the project's guard tests: the rendered `test/vibe-config.Tests.ps1` with the project's
+   test runner (`TEST_COMMAND`) — must pass. This validates persona↔TOML, hooks.toml↔scripts,
+   AGENTS.md knowledge-map paths, and the hook deny/allow payloads.
+3. Smoke one hook by hand: pipe `{"tool_input":{"command":"git push --force origin main"}}`
+   into `pwsh -NoProfile -File .vibe/hooks/Guard-Shell-Command.ps1` and confirm `deny`.
+
+## 7. Report
+
+Summarize what was created (counts from the engine's JSON summary), the chosen personas,
+the detected test command, and next steps: review the rendered `AGENTS.md`, commit, and trust
+the project folder in Vibe so `.vibe/` loads. Remind: template-rendered files are
+project-owned — `vibe-stack-update` will never overwrite them.
