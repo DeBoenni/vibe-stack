@@ -266,8 +266,8 @@ State the number and the reason together. A threshold without a rationale gets d
 Constraints work at three levels of teeth. Start at the first.
 
 1. **Written only.** `CONSTRAINTS.md` exists and agents read it. Costs nothing, catches the honest mistakes, relies on the agent complying.
-2. **Scripted.** An `npm run check` (or `make check`) that runs the fast checks, wired into your agent's post-edit hook and your CI. Deterministic, no new dependency.
-3. **Tool-backed.** A dedicated runner that handles diff scoping, budgets, ratchets, and the guard checks. Use when the config outgrows a shell script. The floor-guard reference in [references/floor-guard.md](references/floor-guard.md) is the starting point for the guard-checks half of this.
+2. **Scripted.** A fast-check command (types, lint, floor guard) wired into the agent's post-edit hook and CI. Deterministic, no new dependency. In a vibe-stack project this is realizable out of the box: the `run-fast-checks` post_tool hook (`.vibe/hooks.toml`) runs `FAST_CHECK_COMMAND` after every edit; point it at e.g. `node <floor-guard> --base <default branch from AGENTS.md>` plus your linter.
+3. **Tool-backed.** A dedicated runner that handles diff scoping, budgets, ratchets, and the guard checks. Use when the config outgrows a shell script. The floor-guard reference in [references/floor-guard.md](references/floor-guard.md) is the starting point for the guard-checks half of this; its `--base` defaults to the remote's default branch (`origin/HEAD`), so pass it explicitly to match `AGENTS.md`.
 
 Most projects should stop at 2. Move to 3 when you're maintaining more than about thirty lines of check-running shell.
 

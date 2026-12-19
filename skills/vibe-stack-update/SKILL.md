@@ -54,3 +54,9 @@ current `stack/manifest.json` version.
 
 Table of what was updated / skipped (locally modified) / project-owned / new-in-stack, plus the
 new stack version. Suggest committing the result.
+
+**Migration notes:** `stack/manifest.json` carries a `migrations` array
+(`[{ version, note }]`). Print every note whose `version` is newer than the project manifest's
+recorded `stack.version` (before this update) — these describe behavior-changing updates of
+generic files (e.g. changed skill semantics). Read them to the user before suggesting a
+commit.

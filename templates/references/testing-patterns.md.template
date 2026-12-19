@@ -10,13 +10,13 @@ ecosystem.
 <!-- default: TEST_RUNNER = the project's test runner, pinned to a fixed version -->
 <!-- default: TEST_COMMAND = the command that runs the whole suite -->
 <!-- default: TEST_DIR = test/ -->
-<!-- default: FIXTURE_DIRS = the project's fixture directories (e.g. test/fixtures) -->
+<!-- default: FIXTURE_DIR_LIST = the project's fixture directories (e.g. test/fixtures) -->
 
 - **Runner and version:** `{{TEST_RUNNER}}`. Pin the version explicitly — a bare
   `invoke-the-suite` may load the newest installed version, which may not be supported.
 - **Suite command:** `{{TEST_COMMAND}}` — run each suite pass in a fresh process.
 - **Test files:** `*.Tests.*` under `{{TEST_DIR}}`.
-- **Fixtures:** inputs live under {{FIXTURE_DIRS}}. Tests resolve them relative to the test
+- **Fixtures:** inputs live under {{FIXTURE_DIR_LIST}}. Tests resolve them relative to the test
   file's own directory — never by walking up to the repo root. Fixtures stay **synthetic** —
   never real personal data.
 
