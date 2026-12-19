@@ -80,4 +80,4 @@ knowledge map, so every layer-2 path a skill writes should be named there.
 | `debugging-and-error-recovery` | failure analysis | `docs/analyses/ERROR_*/` (probe scripts included) |
 | `context-engineering` | session handoff note | session scratchpad only, via `.vibe/references/session-handoff-template.md` — never committed |
 | all skills | process skills themselves | `.vibe/skills/<name>/SKILL.md` |
-| `using-agent-skills` | the skill pack / the stack itself | `.vibe/skills/` (copied from `stack/`); init/update via `vibe-stack-init` / `vibe-stack-update` |
+| `using-vibe-stack-skills` | the skill pack / the stack itself | `.vibe/skills/` (copied from `stack/`); init/update via `vibe-stack-init` / `vibe-stack-update` |

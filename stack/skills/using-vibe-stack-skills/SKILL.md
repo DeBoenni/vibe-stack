@@ -1,13 +1,13 @@
 ---
-name: using-agent-skills
-description: Discovers and invokes agent skills. Use when starting a session, or when you need to decide which skill or workflow applies to the piece of work at hand. This is the meta-skill that governs how all other skills are discovered and invoked.
+name: using-vibe-stack-skills
+description: Discovers and invokes the vibe-stack skills. Use when starting a session, or when you need to decide which skill or workflow applies to the piece of work at hand. This is the meta-skill that governs how all other skills are discovered and invoked.
 ---
 
-# Using Agent Skills
+# Using Vibe Stack Skills
 
 ## Overview
 
-Agent Skills is a collection of engineering workflow skills organized by development phase. Each skill encodes a specific process that senior engineers follow. This meta-skill helps you discover and apply the right skill for your current task.
+The vibe-stack skill pack is a collection of engineering workflow skills organized by development phase (adopted from the upstream agent-skills pack and tailored to vibe-stack). Each skill encodes a specific process that senior engineers follow. This meta-skill helps you discover and apply the right skill for your current task.
 
 ## Skill Discovery
 

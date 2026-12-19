@@ -17,7 +17,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 
 1. **Skills** (`.vibe/skills/<name>/SKILL.md` with YAML frontmatter `name`/`description`,
    following the [agent-skills](https://github.com/addyosmani/agent-skills) format) — process
-   skills (TDD, spec-driven, debugging, security, git workflow, the `using-agent-skills`
+   skills (TDD, spec-driven, debugging, security, git workflow, the `using-vibe-stack-skills`
    meta-skill, etc.). **Fully generic.** In a prior private project: 20 skills.
 2. **Agent personas** (`.vibe/agents/<name>.md` + `<name>.toml`) — the `.md` is the single
    source of truth (persona, review framework, report template); the `.toml` makes the persona
