@@ -16,31 +16,38 @@ When a task arrives, identify the development phase and apply the corresponding 
 ```
 Task arrives
     │
+    ├── Adopting/updating the stack in a project? → vibe-stack-init / vibe-stack-update
     ├── Don't know what you want yet? ──────→ interview-me
     ├── Have a rough concept, need variants? → idea-refine
     ├── New project/feature/change? ──→ spec-driven-development
     ├── No quality bar written down? ──→ constraint-driven-development
     ├── Have a spec, need tasks? ──────→ planning-and-task-breakdown
     ├── Implementing code? ────────────→ incremental-implementation
-    │   ├── UI work? ─────────────────→ frontend-ui-engineering
-    │   ├── API work? ────────────────→ api-and-interface-design
     │   ├── Need better context? ─────→ context-engineering
     │   ├── Need doc-verified code? ───→ source-driven-development
     │   └── Stakes high / unfamiliar code? ──→ doubt-driven-development
     ├── Writing/running tests? ────────→ test-driven-development
-    │   └── Browser-based? ───────────→ browser-testing-with-devtools
     ├── Something broke? ──────────────→ debugging-and-error-recovery
     ├── Reviewing code? ───────────────→ code-review-and-quality
     │   ├── Too complex? ─────────────→ code-simplification
-    │   ├── Security concerns? ───────→ security-and-hardening
-    │   └── Performance concerns? ────→ performance-optimization
+    │   └── Security concerns? ───────→ security-and-hardening
     ├── Committing/branching? ─────────→ git-workflow-and-versioning
-    ├── CI/CD pipeline work? ──────────→ ci-cd-and-automation
     ├── Deprecating/migrating? ────────→ deprecation-and-migration
     ├── Writing docs/ADRs? ───────────→ documentation-and-adrs
     ├── Adding logs/metrics/alerts? ───→ observability-and-instrumentation
     └── Deploying/launching? ─────────→ shipping-and-launch
 ```
+
+**Not installed:** the upstream agent-skills pack also ships `frontend-ui-engineering`,
+`api-and-interface-design`, `browser-testing-with-devtools`, `performance-optimization` and
+`ci-cd-and-automation`. vibe-stack deliberately does not adopt them (web/CI-focused; they
+may come back as optional extensions). Do not route work to them — for performance work, fold
+the measurement steps into `code-review-and-quality`; for browser verification, use the
+harness's browser tooling (see `test-driven-development`).
+
+**Slash commands:** this pack has no slash commands. In Vibe, invoke skills by name (the
+`skill` tool / auto-discovery), and use the `cron` tool for scheduled loops — there is no
+`/loop`, `/build`, `/test`, `/review`, `/ship` or `/ideate` here.
 
 ## Core Operating Behaviors
 
@@ -146,47 +153,92 @@ For a complete feature, the typical skill sequence is:
 1.  interview-me                → Extract what the user actually wants
 2.  idea-refine                 → Refine vague ideas
 3.  spec-driven-development     → Define what we're building
-4.  planning-and-task-breakdown → Break into verifiable chunks
-5.  context-engineering         → Load the right context
-6.  source-driven-development   → Verify against official docs
-7.  incremental-implementation  → Build slice by slice
-8.  observability-and-instrumentation → Instrument as you build (runs parallel with 7-9, not after)
-9.  doubt-driven-development    → Cross-examine non-trivial decisions in-flight
-10. test-driven-development     → Prove each slice works
-11. code-review-and-quality     → Review before merge
-12. code-simplification         → Reduce unnecessary complexity while preserving behavior
-13. git-workflow-and-versioning → Clean commit history
-14. documentation-and-adrs      → Document decisions
-15. deprecation-and-migration   → Retire old systems and move users safely when needed
-16. shipping-and-launch         → Deploy safely
+4.  constraint-driven-development → Write the measurable quality bar (CONSTRAINTS.md)
+5.  planning-and-task-breakdown → Break into verifiable chunks
+6.  context-engineering         → Load the right context
+7.  source-driven-development   → Verify against official docs
+8.  incremental-implementation  → Build slice by slice
+9.  observability-and-instrumentation → Instrument as you build — runs parallel with 8, 10 and 11, not after them
+10. doubt-driven-development    → Cross-examine non-trivial decisions in-flight
+11. test-driven-development     → Prove each slice works
+12. code-review-and-quality     → Review before merge
+13. code-simplification         → Reduce unnecessary complexity while preserving behavior
+14. git-workflow-and-versioning → Clean commit history
+15. documentation-and-adrs      → Document decisions
+16. deprecation-and-migration   → Retire old systems and move users safely when needed
+17. shipping-and-launch         → Deploy safely
 ```
 
 Not every task needs every skill. A bug fix might only need: `debugging-and-error-recovery` → `test-driven-development` → `code-review-and-quality`.
+
+## Trigger Precedence
+
+Some phrases match more than one skill. When they do, the first rule wins:
+
+- **"stress-test my thinking" / "are we sure?" / "interview me"** → `interview-me`. Intent is
+  not confirmed yet; nothing to stress-test as an artifact.
+- **"stress-test my plan" / "refine this idea"** once a plan or idea artifact exists →
+  `idea-refine` for the artifact, `doubt-driven-development` for the non-trivial decisions
+  inside it. Run idea-refine first (shape the artifact), then doubt-driven (attack it).
+- **"review this"** on finished work → `code-review-and-quality` (plus the `code-reviewer`
+  persona, see below). `/review`-style final gates do not exist in Vibe; the review gate is
+  this skill + the persona spawn.
+- Scheduled or autonomous re-runs of any of the above → Vibe's `cron` tool; the skills
+  themselves refuse non-interactive contexts (see each skill's "Loading Constraints").
+
+## When to Spawn a Persona (vs. Apply the Skill In-Session)
+
+The personas in `.vibe/agents/` (spawnable by config name; decision table in
+`.vibe/references/delegation-workflow.md`) are for **fresh-context judgment work**, not routine
+work. Spawn them at these points:
+
+- **Review gate (lifecycle step 12):** for every non-trivial change, spawn `code-reviewer` with
+  the diff and the spec/plan as contract. In-session `code-review-and-quality` remains the
+  default for small, self-contained changes.
+- **Security-sensitive changes** (untrusted input, auth, secrets, dependencies): additionally
+  spawn `security-auditor`.
+- **Bug fixes and new test design:** spawn `test-engineer` to write the reproduction test before
+  the fix (the `run-tests-after-test-engineer` hook runs the suite after its turn).
+
+Personas never invoke other personas — the main session fans out and merges reports. The
+in-session skills stay the default; personas add the isolated-context second opinion.
+
+## Commit and Push Policy
+
+Who may commit and push is a **project decision**, recorded in `AGENTS.md` → Git →
+`COMMIT_POLICY` (set by `vibe-stack-init`, changeable per session by the user in a prompt).
+The `guard-git-commit-push` hook enforces it at the tool boundary. All skills in this pack
+defer to it: `incremental-implementation` and `git-workflow-and-versioning` commit per slice
+only when the policy allows the agent to commit; otherwise they leave a clean, verified
+working tree for the human. Default: `pr-human-approval` — the agent works on a feature
+branch, the human merges via PR.
 
 ## Quick Reference
 
 | Phase | Skill | One-Line Summary |
 |-------|-------|-----------------|
+| Stack | vibe-stack-init | Initialize the vibe-stack (AGENTS.md, .vibe/, hooks, tests) in a project |
+| Stack | vibe-stack-update | Refresh generic stack files in an initialized project (never template-rendered ones) |
 | Define | interview-me | Surface what the user actually wants before any plan, spec, or code exists |
 | Define | idea-refine | Refine ideas through structured divergent and convergent thinking |
 | Define | spec-driven-development | Requirements and acceptance criteria before code |
+| Define | constraint-driven-development | The project's measurable quality bar (CONSTRAINTS.md) |
 | Plan | planning-and-task-breakdown | Decompose into small, verifiable tasks |
 | Build | incremental-implementation | Thin vertical slices, test each before expanding |
 | Build | source-driven-development | Verify against official docs before implementing |
 | Build | doubt-driven-development | Adversarial fresh-context review of every non-trivial decision |
 | Build | context-engineering | Right context at the right time |
-| Build | frontend-ui-engineering | Production-quality UI with accessibility |
-| Build | api-and-interface-design | Stable interfaces with clear contracts |
 | Verify | test-driven-development | Failing test first, then make it pass |
-| Verify | browser-testing-with-devtools | Chrome DevTools MCP for runtime verification |
 | Verify | debugging-and-error-recovery | Reproduce → localize → fix → guard |
 | Review | code-review-and-quality | Five-axis review with quality gates |
 | Review | code-simplification | Preserve behavior while reducing unnecessary complexity |
 | Review | security-and-hardening | OWASP prevention, input validation, least privilege |
-| Review | performance-optimization | Measure first, optimize only what matters |
 | Ship | git-workflow-and-versioning | Atomic commits, clean history |
-| Ship | ci-cd-and-automation | Automated quality gates on every change |
 | Ship | deprecation-and-migration | Remove old systems and migrate users safely |
 | Ship | documentation-and-adrs | Document the why, not just the what |
 | Ship | observability-and-instrumentation | Structured logs, RED metrics, traces, symptom-based alerts |
 | Ship | shipping-and-launch | Pre-launch checklist, monitoring, rollback plan |
+
+Not installed (upstream agent-skills only, do not route here): `frontend-ui-engineering`,
+`api-and-interface-design`, `browser-testing-with-devtools`, `performance-optimization`,
+`ci-cd-and-automation`.
