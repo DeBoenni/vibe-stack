@@ -75,7 +75,7 @@
     },
     {
       "path": "stack/skills/doubt-driven-development/SKILL.md",
-      "sha256": "4f3f6b095d84bf714291a0e1ae2b3062450971c3bd40096e709ac9eeec6ea357",
+      "sha256": "b8da9a469c7584fd23abab845e728f8ad9738f0963abb0fdb6db081a1c3225ea",
       "class": "generic"
     },
     {
@@ -85,7 +85,7 @@
     },
     {
       "path": "stack/skills/idea-refine/examples.md",
-      "sha256": "2d33b9366b9bbd8c543cf1a96612f5f09cf98a9f0ff76179383fdc6d460b2672",
+      "sha256": "afe1f85d222da11c06672e55ba73c8df7f04f03f3aafc361b0de1872f38fddf9",
       "class": "generic"
     },
     {
@@ -105,7 +105,7 @@
     },
     {
       "path": "stack/skills/idea-refine/SKILL.md",
-      "sha256": "f0d4264f0b6fb25e08753c6fd7a30d91272d1791cea752d421295abfcb7ba122",
+      "sha256": "27e3bf2556ab44f8b8463c41901045ef5a966399979d8dd99e4b27bcfe004236",
       "class": "generic"
     },
     {
@@ -115,7 +115,7 @@
     },
     {
       "path": "stack/skills/interview-me/SKILL.md",
-      "sha256": "87e8b8e3cca6f4cf4de0fc8b1e2c06a016beed418257a505d7fbbc35fe477328",
+      "sha256": "372bf058022a77c2aca6fa84540c4d18f1c5d257a58207f68fa6da28be09f13f",
       "class": "generic"
     },
     {
@@ -155,7 +155,7 @@
     },
     {
       "path": "stack/skills/test-driven-development/SKILL.md",
-      "sha256": "a034334661b15fcef393cecbb3a01c5b391692c2c29f90415b3ad87fe2318829",
+      "sha256": "8ae87a3fb74987e9888f25843a33b8310fd239e7fab7c62a07589e24d23244c3",
       "class": "generic"
     },
     {
