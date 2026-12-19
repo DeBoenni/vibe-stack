@@ -1,0 +1,187 @@
+#Requires -Version 7.0
+# Guard tests for the .vibe/ agent config of this project (pattern from the reference
+# implementation's Vibe-Config.Tests.ps1; rendered by vibe-stack-init).
+#
+# Part 1 (generic, always active when .vibe/ exists): persona <-> TOML consistency,
+# hooks.toml <-> hook script references, paths named in the AGENTS.md knowledge map,
+# no unresolved placeholders in rendered files.
+# Part 2 (generated from the project's guard placeholders): hook behavior against
+# sample payloads — deny samples must be denied, allow samples must pass.
+#
+# The .vibe/ directory is OPTIONAL: when it is absent, this file registers zero tests
+# instead of failing, so repo exports without the AI config stay green.
+#
+# Placeholders (filled by vibe-stack-init; defaults in defaults.json):
+# default: DENY_SHELL_SAMPLES = ref:defaults.json#deny_shell_samples
+# default: ALLOW_SHELL_SAMPLES = ref:defaults.json#allow_shell_samples
+# default: DENY_SPAWN_SAMPLES = ref:defaults.json#deny_spawn_samples
+# default: ALLOW_SPAWN_SAMPLES = ref:defaults.json#allow_spawn_samples
+# default: DENY_PUSH_SAMPLES = ref:defaults.json#deny_push_samples
+# default: FORBIDDEN_STAGED_FILE = ref:defaults.json#forbidden_staged_file
+# default: EPHEMERAL_DIRS = ref:defaults.json#ephemeral_dirs
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$vibeDir = Join-Path $repoRoot '.vibe'
+
+BeforeDiscovery {
+    if (-not (Test-Path -LiteralPath $vibeDir)) {
+        # .vibe/ is optional: register zero tests, stay green.
+        $script:vibePresent = $false
+    } else {
+        $script:vibePresent = $true
+    }
+}
+
+if ($script:vibePresent) {
+
+    Describe 'vibe config: personas <-> TOML' {
+
+        It 'every .vibe/agents/*.toml has a sibling .md and vice versa' {
+            $agentsDir = Join-Path $vibeDir 'agents'
+            $tomls = @(Get-ChildItem -LiteralPath $agentsDir -Filter '*.toml' -File -ErrorAction SilentlyContinue)
+            $mds   = @(Get-ChildItem -LiteralPath $agentsDir -Filter '*.md' -File -ErrorAction SilentlyContinue)
+            foreach ($t in $tomls) {
+                (Test-Path -LiteralPath (Join-Path $agentsDir ($t.BaseName + '.md'))) | Should -Be $true
+            }
+            foreach ($m in $mds) {
+                (Test-Path -LiteralPath (Join-Path $agentsDir ($m.BaseName + '.toml'))) | Should -Be $true
+            }
+        }
+
+        It 'every persona TOML is a subagent profile whose instructions point at its .md' {
+            $agentsDir = Join-Path $vibeDir 'agents'
+            foreach ($t in (Get-ChildItem -LiteralPath $agentsDir -Filter '*.toml' -File)) {
+                $text = Get-Content -LiteralPath $t.FullName -Raw
+                $text | Should -Match 'agent_type\s*=\s*"subagent"'
+                $text | Should -Match ([regex]::Escape(".vibe/agents/$($t.BaseName).md"))
+            }
+        }
+    }
+
+    Describe 'vibe config: hooks.toml <-> hook scripts' {
+
+        It 'every hook command references an existing script under .vibe/hooks/' {
+            $hooksToml = Join-Path $vibeDir 'hooks.toml'
+            (Test-Path -LiteralPath $hooksToml) | Should -Be $true
+            $text = Get-Content -LiteralPath $hooksToml -Raw
+            $refs = [regex]::Matches($text, 'command\s*=\s*"[^"]*\.vibe[/\\]hooks[/\\]([^"]+)"')
+            $refs.Count | Should -BeGreaterThan 0
+            foreach ($m in $refs) {
+                $script = Join-Path $vibeDir ('hooks' + [IO.Path]::DirectorySeparatorChar + $m.Groups[1].Value)
+                (Test-Path -LiteralPath $script) | Should -Be $true
+            }
+        }
+    }
+
+    Describe 'vibe config: AGENTS.md knowledge-map paths exist' {
+
+        It 'every repo-relative path in the AGENTS.md knowledge map exists (or is an ephemeral dir)' {
+            $agentsMd = Join-Path $repoRoot 'AGENTS.md'
+            (Test-Path -LiteralPath $agentsMd) | Should -Be $true
+            $text = Get-Content -LiteralPath $agentsMd -Raw
+            $ephemeral = @({{EPHEMERAL_DIRS}})
+            $spans = [regex]::Matches($text, '`([^`\n]+)`')
+            $checked = 0
+            foreach ($m in $spans) {
+                $p = $m.Groups[1].Value
+                # only repo-relative paths: no spaces, no shell metachars, contains / or .
+                if ($p -match '^[A-Za-z0-9_.\-]+([/\\][A-Za-z0-9_.\-]+)*[/\\]?$' -and $p -match '[/\\.]') {
+                    $isEphemeral = $false
+                    foreach ($e in $ephemeral) {
+                        if ($p -match "^(?i)$([regex]::Escape($e))") { $isEphemeral = $true; break }
+                    }
+                    if (-not $isEphemeral) {
+                        $checked++
+                        (Test-Path -LiteralPath (Join-Path $repoRoot $p)) | Should -Be $true
+                    }
+                }
+            }
+            $checked | Should -BeGreaterThan 0
+        }
+    }
+
+    Describe 'vibe config: no unresolved placeholders' {
+
+        It 'no unresolved placeholder remains in .vibe/ or AGENTS.md' {
+            $files = @(Get-ChildItem -LiteralPath $vibeDir -Recurse -File) +
+                     @(Get-Item -LiteralPath (Join-Path $repoRoot 'AGENTS.md'))
+            foreach ($f in $files) {
+                $content = Get-Content -LiteralPath $f.FullName -Raw
+                ([regex]::Matches($content, '\{\{[A-Z0-9_]+\}\}')).Count | Should -Be 0
+            }
+        }
+    }
+
+    Describe 'vibe config: hook behavior (sample payloads)' {
+
+        BeforeAll {
+            $script:hooksDir = Join-Path $vibeDir 'hooks'
+            function Invoke-Hook([string]$script, [string]$json) {
+                $out = $json | & pwsh -NoProfile -File (Join-Path $script:hooksDir $script) 2>$null
+                return $out
+            }
+            function Test-Deny([string]$script, [string]$json) {
+                $out = Invoke-Hook $script $json
+                $parsed = $out | ConvertFrom-Json
+                $parsed.decision | Should -Be 'deny'
+            }
+            function Test-Allow([string]$script, [string]$json) {
+                $out = Invoke-Hook $script $json
+                if ($out) { ($out | ConvertFrom-Json).decision | Should -Not -Be 'deny' }
+            }
+        }
+
+        It 'guard-shell denies every forbidden sample command' {
+            foreach ($sample in @({{DENY_SHELL_SAMPLES}})) {
+                Test-Deny 'Guard-Shell-Command.ps1' (@{ tool_input = @{ command = $sample } } | ConvertTo-Json -Compress) | Out-Null
+            }
+        }
+
+        It 'guard-shell allows benign sample commands' {
+            foreach ($sample in @({{ALLOW_SHELL_SAMPLES}})) {
+                Test-Allow 'Guard-Shell-Command.ps1' (@{ tool_input = @{ command = $sample } } | ConvertTo-Json -Compress) | Out-Null
+            }
+        }
+
+        It 'validate-subagent-spawn denies unknown config_name and short messages' {
+            foreach ($sample in @({{DENY_SPAWN_SAMPLES}})) {
+                Test-Deny 'Validate-Subagent-Spawn.ps1' ($sample | ConvertTo-Json -Compress) | Out-Null
+            }
+        }
+
+        It 'validate-subagent-spawn allows a well-formed persona spawn' {
+            foreach ($sample in @({{ALLOW_SPAWN_SAMPLES}})) {
+                Test-Allow 'Validate-Subagent-Spawn.ps1' ($sample | ConvertTo-Json -Compress) | Out-Null
+            }
+        }
+
+        It 'guard-git-commit-push denies pushes to the default branch' {
+            foreach ($sample in @({{DENY_PUSH_SAMPLES}})) {
+                Test-Deny 'Guard-Git-Commit.ps1' (@{ tool_input = @{ command = $sample } } | ConvertTo-Json -Compress) | Out-Null
+            }
+        }
+
+        It 'guard-git-commit-push denies committing a forbidden staged file' {
+            # Run in a temp git repo so the real index is inspected safely.
+            $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-config-test-$([guid]::NewGuid())"
+            try {
+                New-Item -ItemType Directory -Path $tmp | Out-Null
+                Push-Location $tmp
+                git init -q . 2>$null
+                git config user.email 'test@example.com' 2>$null
+                git config user.name 'test' 2>$null
+                $rel = '{{FORBIDDEN_STAGED_FILE}}'
+                $dir = Split-Path -Parent $rel
+                if ($dir) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+                Set-Content -LiteralPath $rel -Value 'forbidden'
+                git add -- $rel 2>$null
+                $out = (@{ tool_input = @{ command = 'git commit -m test' } } | ConvertTo-Json -Compress) |
+                       & pwsh -NoProfile -File (Join-Path $script:hooksDir 'Guard-Git-Commit.ps1') 2>$null
+                ($out | ConvertFrom-Json).decision | Should -Be 'deny'
+            } finally {
+                Pop-Location
+                Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
