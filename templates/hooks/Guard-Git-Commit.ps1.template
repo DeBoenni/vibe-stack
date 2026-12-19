@@ -1,0 +1,72 @@
+# pre_tool hook on the shell tools (bash, git_bash, process_start) for git commands.
+#
+# Rules (AGENTS.md "Git" + Definition of Done):
+#   - git commit: refuse when the staged file list contains a forbidden pattern
+#     ({{FORBIDDEN_PATTERN_LIST}}) — files under the fixture dirs ({{FIXTURE_DIR_LIST}}) stay allowed;
+#   - git push: refuse pushes whose refspec targets the default branch {{DEFAULT_BRANCH}}
+#     ({{MERGE_POLICY}}).
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+# default: DEFAULT_BRANCH = main
+# default: MERGE_POLICY = open a pull request and get human approval before merge
+# Synthetic-test fixture dirs that are exempt from the data-file rules (quoted strings).
+# default: FIXTURE_DIR_LIST = 'test/'
+# Project-specific forbidden staged-file patterns (quoted regex per entry); the generic
+# artifact rules (out/, *.log, *.nupkg|dll|zip) always apply.
+# default: FORBIDDEN_PATTERN_LIST = '(?i)\.(pdf|csv|xlsx)$'
+#
+# Payload: JSON on stdin with tool_input.command; deny = exit 0 + JSON on stdout.
+# The script runs in the session cwd (the repo root) and inspects the real index.
+$ErrorActionPreference = 'Stop'
+try {
+
+    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $cmd = [string]$payload.tool_input.command
+    $deny = $null
+
+    $defaultBranch = '{{DEFAULT_BRANCH}}'
+    $fixtureDirs = @({{FIXTURE_DIR_LIST}})
+    # Generic artifact rules always apply; project-specific patterns are added from
+    # {{FORBIDDEN_PATTERN_LIST}} (e.g. real data files, which are only allowed as synthetic
+    # fixtures under the fixture dirs).
+    $forbidden = @('(?i)^out[/\\]', '(?i)\.log$', '(?i)\.(nupkg|dll|zip)$')
+    $forbidden += @(
+{{FORBIDDEN_PATTERN_LIST}}
+    )
+
+    if ($cmd -match "(?i)\bgit\s+push\b[^|;&]*\b$([regex]::Escape($defaultBranch))\b") {
+
+        $deny = "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
+    } elseif ($cmd -match '(?i)\bgit\s+commit\b') {
+
+        $staged = @(git diff --cached --name-only 2>$null)
+        foreach ($path in $staged) {
+
+            $p = $path -replace '/', [IO.Path]::DirectorySeparatorChar
+            $isFixture = $false
+            foreach ($dir in $fixtureDirs) {
+                if (-not [string]::IsNullOrWhiteSpace($dir) -and $p -match "^(?i)$([regex]::Escape($dir -replace '/', [IO.Path]::DirectorySeparatorChar))[/\\]") {
+                    $isFixture = $true
+                    break
+                }
+            }
+            if (-not $isFixture) {
+                foreach ($pattern in $forbidden) {
+                    if ($p -match $pattern) {
+                        $deny = "staged file '$path' must not be committed (forbidden path patterns; only synthetic fixtures under the fixture dirs are allowed)"
+                        break
+                    }
+                }
+            }
+            if ($deny) { break }
+        }
+    }
+    if ($deny) {
+
+        @{ decision = 'deny'; reason = $deny } | ConvertTo-Json -Compress
+    }
+} catch {
+
+    # Fail open: a broken guard must not block the turn.
+}
+exit 0

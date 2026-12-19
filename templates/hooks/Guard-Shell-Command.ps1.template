@@ -1,0 +1,55 @@
+# pre_tool guard for the shell tools (bash, git_bash, process_start). pre_tool sees
+# the calls of the main agent AND of every spawned subagent, so this guard applies to
+# the whole session tree. Denies commands the project forbids.
+#
+# The deny matrix is data-driven: generic defaults below, project-specific additions
+# rendered in from {{FORBIDDEN_COMMAND_RULES}} and read-only directories from {{PROTECTED_DIR_LIST}}.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+# Project-specific deny rules: @{ pattern = '<regex>'; reason = '<message>' } entries (PowerShell array body).
+# default: FORBIDDEN_COMMAND_RULES =
+# Read-only directories that must never be written into, as quoted strings, e.g. 'lib/', 'vendor/'.
+# default: PROTECTED_DIR_LIST =
+#
+# Payload: JSON on stdin with tool_input.command; deny = exit 0 + {"decision":"deny",...}.
+$ErrorActionPreference = 'Stop'
+# -------------------------------------------------------------------------------------------------------------------- #
+
+try {
+
+    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $cmd = [string]$payload.tool_input.command
+    $deny = $null
+
+    $rules = @(
+        @{ pattern = '(?i)git\s+push\b.*(--force|(^|\s)-f\b)';            reason = 'force push is not allowed in this project' }
+        @{ pattern = '(?i)\bInvoke-Expression\b|(^|[;&|])\s*iex(\s|$)|\beval\s+'; reason = 'input data is never evaluated as code (security checklist)' }
+        @{ pattern = '(?i)\brm\s+(-[a-z]*[rf][a-z]*\s+)+(\.|\*|/|~|--no-preserve-root)\s*$'; reason = 'refusing recursive/force delete of the working tree root or everything' }
+        @{ pattern = '(?i)\brm\b[^|;&]*--no-preserve-root';                 reason = 'refusing rm --no-preserve-root' }
+    )
+    $protectedDirs = @({{PROTECTED_DIR_LIST}})
+    $rules += @(
+{{FORBIDDEN_COMMAND_RULES}}
+    )
+    foreach ($dir in $protectedDirs) {
+        if ([string]::IsNullOrWhiteSpace($dir)) { continue }
+        $rules += @{ pattern = "(?i)\b(cp|copy|move|mv|rm|del|rd|rmdir|erase|echo|set-content|out-file|tee|add-content)\b[^|;&]*\b$([regex]::Escape($dir))[/\\]"
+                    reason  = "'$dir' is protected: never write into it; replace whole artifacts instead of patching in place" }
+    }
+
+    foreach ($rule in $rules) {
+        if ($cmd -match $rule.pattern) {
+            $deny = $rule.reason
+            break
+        }
+    }
+    if ($deny) {
+
+        @{ decision = 'deny'; reason = $deny } | ConvertTo-Json -Compress
+    }
+} catch {
+
+    # Fail open: a broken guard must not block the turn.
+}
+
+exit 0
