@@ -59,6 +59,8 @@ Apply this to every change before declaring it done.
       `.vibe/references/security-checklist.md` and the `security-and-hardening` skill
 - [ ] No secrets or real PII in code, logs, fixtures, or commits (fixtures stay synthetic)
 - [ ] Dependency changes are pinned, provenance-verified and recorded in an ADR
+- [ ] The change does not weaken `CONSTRAINTS.md` (the standing quality floor; see
+      `constraint-driven-development`)
 - [ ] {{HUMAN_APPROVAL}}
 
 <!-- default: HUMAN_APPROVAL = The human has reviewed and approved before merge -->

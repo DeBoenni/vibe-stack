@@ -30,6 +30,10 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 <!-- default: KNOWLEDGE_MAP = the project's knowledge-doc dirs, e.g. docs/adr/, docs/specs/, docs/plans/, docs/analyses/, docs/ideas/, docs/intent/, docs/runbooks/, docs/graphs/ -->
 {{KNOWLEDGE_MAP}}
 
+- `CONSTRAINTS.md` (repo root) — the measurable quality floor (numbers + enforcing commands),
+  maintained by `constraint-driven-development`. Read it before writing code; never weaken it
+  to make a change pass. The Definition of Done below points at it.
+
 - `.vibe/references/` — workflow references: `ai-workflow.md` (per-task load order),
   `delegation-workflow.md` (who does the work: subagent vs. session), `definition-of-done.md`
   (the standing quality bar), `security-checklist.md`, `testing-patterns.md`,
