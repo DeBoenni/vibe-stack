@@ -13,14 +13,16 @@ material — nothing in it is shipped into an initialized project.
 ## Status
 
 **Adoption complete** — each step below was committed separately, and `test/run-tests.ps1`
-(16 tests) guards the result. Further development of the agent personas and the skills —
-grounded in the prior private project workflows, pstack and agent-skills — is the next phase and starts from
-the templates and skills adopted here.
+(16 tests) guards the result. The skills audit (`docs/TODO/vibe-stack_skills-audit.md`) has since
+been applied to `stack/skills/` directly: harness drift removed, artifact locations aligned to
+the knowledge-layers convention, dangling references fixed, a prior private project residue removed. Further
+development of the agent personas — grounded in the prior private project workflows, pstack and agent-skills —
+is the next phase and starts from the templates and skills adopted here.
 
 | Step | Status |
 |---|---|
 | Reference material in `references/` | in place (gitignored, local only — not committed) |
-| Skills → `stack/skills/` | **done** — 20 skills copied verbatim; further skill work deferred to the next phase |
+| Skills → `stack/skills/` | **done** — 20 skills copied verbatim, then adapted per the skills audit (`docs/TODO/vibe-stack_skills-audit.md`) |
 | Agent personas → `templates/personas/` | **done** — 3 personas × `.md.template` + `.toml.template` |
 | Workflow references → `templates/references/` + `stack/references/` | **done** — 5 templates + `session-handoff-template.md` verbatim |
 | Hooks → `templates/hooks/` + `stack/hooks/` | **done** — `hooks.toml.template` + 5 script templates + `Session-Context.ps1` verbatim |
@@ -37,16 +39,17 @@ the templates and skills adopted here.
 | `references/agent-skills/` | Upstream [agent-skills](https://github.com/addyosmani/agent-skills): the `SKILL.md` + YAML-frontmatter skill format, 26 lifecycle skills, 10 slash commands (`commands/`), hooks, evals, per-harness setup docs | Format specification for all skills; upstream of the 20 skills a prior private project adopted (its own `references/` holds related definition-of-done / security / testing docs) | 6 upstream skills a prior private project never adopted (`accessibility-engineering`, `api-and-interface-design`, `browser-testing-with-devtools`, `ci-cd-and-automation`, `frontend-ui-engineering`, `performance-optimization`); harness-specific `commands/`, `hooks/`, `evals/`, `docs/*-setup.md` |
 | `references/pstack/` | [pstack](https://github.com/cursor/plugins/tree/main/pstack) Cursor plugin pack: 60 skills, 2 agents, automations, `plugin.json` manifest (agent-plugins 1.0.0 schema) | Prior art for the distributable pack shape: per-pack manifest with version, one `SKILL.md` per skill — adopted as `stack/manifest.json` (see "New in vibe-stack") | Cursor-specific plumbing: `.cursor-plugin/`, `automations/`, `docs/harness/` adapters |
 
-`stack/skills/` is currently byte-identical to `references/prior-project-vibe/.vibe/skills/`. The
-a prior private project skill copies are themselves adapted from `references/agent-skills/skills/` (e.g.
-`using-agent-skills` points to the project-local `definition-of-done.md` and omits the
-accessibility row), so the prior private project export — not the upstream repo — is the verbatim source.
+the prior private project skill copies were adopted byte-identical from `references/prior-project-vibe/.vibe/skills/`
+and have since been adapted in place (skills audit, see above). the prior private project copies are
+themselves adapted from `references/agent-skills/skills/` (e.g. `using-agent-skills` points to the
+project-local `definition-of-done.md` and omits the accessibility row), so the prior private project export —
+not the upstream repo — was the verbatim source.
 
 ## Skills (`.vibe/skills/`)
 
 | Source (a prior private project) | Target (vibe-stack) | Mode | Note |
 |---|---|---|---|
-| `.vibe/skills/<name>/SKILL.md` (all 20, + subfolders like `references/`, `scripts/`, `examples.md`); upstream: `references/agent-skills/skills/<name>/` | `stack/skills/<name>/` | **verbatim** | process-only, project-agnostic; `using-agent-skills` is the meta-skill and must be extended with the vibe-stack-specific skills |
+| `.vibe/skills/<name>/SKILL.md` (all 20, + subfolders like `references/`, `scripts/`, `examples.md`); upstream: `references/agent-skills/skills/<name>/` | `stack/skills/<name>/` | **verbatim**, then **adapt**ed by the skills audit (`docs/TODO/vibe-stack_skills-audit.md`): harness mapping to Vibe, artifact locations aligned to the knowledge-layers convention, a prior private project residue removed | process-only, project-agnostic; `using-agent-skills` is the meta-skill and is extended with the vibe-stack-specific skills (`vibe-stack-init` / `vibe-stack-update`) |
 
 ## Agent personas (`.vibe/agents/`)
 
