@@ -13,7 +13,7 @@ init / update machinery).
 
 ### F1. Dangling cross-references (route to things not in the pack)
 
-- `using-agent-skills` discovery tree + quick-reference table list 5 upstream skills that were
+- `using-vibe-stack-skills` discovery tree + quick-reference table list 5 upstream skills that were
   deliberately not adopted (per `docs/adoption-map.md`): `frontend-ui-engineering`,
   `api-and-interface-design`, `browser-testing-with-devtools`, `performance-optimization`,
   `ci-cd-and-automation`. Also referenced from `spec-driven-development`,
@@ -96,7 +96,7 @@ locations are invisible to the guard.
   relationship and location not specified.
 - e. "SDD" abbreviates both spec-driven- and source-driven-development.
 - f. The reviewer personas (code-reviewer, security-auditor, test-engineer) are never wired
-  into the skill lifecycle; `using-agent-skills` step 11 is the skill, never the persona.
+  into the skill lifecycle; `using-vibe-stack-skills` step 11 is the skill, never the persona.
 
 ### F6. Init/update machinery gaps
 

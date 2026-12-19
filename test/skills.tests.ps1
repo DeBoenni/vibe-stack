@@ -43,7 +43,7 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
     # skill reference and this test fails, the token must either exist as a skill dir or be
     # listed here on purpose.
     $knownNonSkills = @(
-        # upstream agent-skills not installed by vibe-stack (marked "not installed" in using-agent-skills)
+        # upstream agent-skills not installed by vibe-stack (marked "not installed" in using-vibe-stack-skills)
         'frontend-ui-engineering', 'api-and-interface-design', 'browser-testing-with-devtools',
         'performance-optimization', 'ci-cd-and-automation',
         # personas (installed as .vibe/agents, not skills)

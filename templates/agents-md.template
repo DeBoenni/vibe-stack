@@ -92,7 +92,7 @@ The `.vibe/` directory is this project's AI setup. Vibe auto-loads `AGENTS.md` (
 the rest is used on demand:
 
 - **`.vibe/skills/`** — the process skill pack (loaded via the `skill` tool). All skills are
-  generic process skills and apply here; `using-agent-skills` is the meta-skill for picking
+  generic process skills and apply here; `using-vibe-stack-skills` is the meta-skill for picking
   the right one.
 - **`.vibe/agents/`** — persona definitions (`{{PERSONA_NAMES}}`, each `.md` + `.toml`). The
   TOML profiles make the personas spawnable by config name; their `instructions` just point
