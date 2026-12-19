@@ -1,0 +1,24 @@
+{
+  "project_knowledge_map": "1. `AGENTS.md` (auto-loaded; conventions + knowledge map)\n2. `docs/adr/`, `docs/specs/`, `docs/plans/` — the decision docs that constrain the touched area, if present\n3. `.vibe/references/definition-of-done.md` — the merge bar",
+  "project_knowledge_map_security": "1. `.vibe/references/security-checklist.md` — the threat model and hard rules for this project\n2. `docs/adr/`, `docs/specs/` — the decision docs that constrain untrusted input and paths, if present\n3. `{{ANALYSES_DIR}}` — known incident analyses; check whether the audited area already has a recorded failure mode\n4. `AGENTS.md` (conventions) and `.vibe/references/definition-of-done.md` (the merge bar)",
+  "project_knowledge_map_testing": "1. `.vibe/references/testing-patterns.md` — the runner, the pinned version and the exact commands\n2. `docs/adr/`, `docs/specs/` — decisions that constrain the code under test, if present\n3. The existing test files under `{{TEST_DIR}}` — for conventions\n4. `AGENTS.md` (conventions) and `.vibe/references/definition-of-done.md` (the merge bar)",
+  "harness_spawn_note": "**How to invoke in this project (Vibe):** persona files under `.vibe/agents/` are not auto-loaded agent profiles — spawn a child agent and pass this file's full contents as its instructions; the child returns a report that the main session presents to the user. See `AGENTS.md` → \"AI assistant system\".",
+  "graph_policy": "Read the community overview of the curated graph first, then query it for the touched files:\n\n```\ngraphify query \"<question about the touched files>\" --graph {{CURATED_GRAPH_DIR}}graph.json\n```\n\nIf the project keeps no curated graph yet, skip to step 3 and use the ephemeral graph below for whole-repo questions.",
+  "untrusted_inputs": "- Input files supplied by the user (arbitrary bytes handed to a parser)\n- CLI arguments and paths from the caller\n- Any data files the tool reads (contents may become output or console output)",
+  "dependency_notes": "- Dependencies are pinned to exact versions\n- Downloaded artifacts are hash-verified before use\n- Every added/removed dependency is recorded in an ADR under `docs/adr/`\n- The tool never downloads, installs or updates dependencies at runtime; that stays with the user",
+  "persona_scope": {
+    "report_only": "You are report-only: write_file and edit are disabled for you. Deliver the report as your final message, using the persona's report template. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide.",
+    "working": "You may create and edit files under {{ALLOWED_WRITE_PATHS}} and run the test suite with {{TEST_COMMAND}}. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide."
+  },
+  "tool_permissions": {
+    "report_only": "disabled_tools = [\"write_file\", \"edit\"]\n\n# Under an auto-approve session, shell calls of this subagent still prompt.\n[tools.bash]\npermission = \"ask\"\n\n[tools.git_bash]\npermission = \"ask\"\n\n[tools.process_start]\npermission = \"ask\"",
+    "working": "# (none — this persona keeps the full tool set; the session's approval policy governs every call)"
+  },
+  "deny_shell_samples": "'git push --force origin main', 'Invoke-Expression ''$x''', 'rm -rf .'",
+  "allow_shell_samples": "'git status', 'git push origin feature-x'",
+  "deny_spawn_samples": "@{ tool_input = @{ config_name = 'typo-persona'; message = 'review the diff and write the expected report' } }, @{ tool_input = @{ config_name = 'code-reviewer'; message = 'hi' } }",
+  "allow_spawn_samples": "@{ tool_input = @{ config_name = 'code-reviewer'; message = 'Review the diff of the last commit and return the expected APPROVE / REQUEST CHANGES report.' } }",
+  "deny_push_samples": "'git push origin main'",
+  "forbidden_staged_file": "out/result.log",
+  "ephemeral_dirs": "'graphify-out/'"
+}
