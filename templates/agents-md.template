@@ -1,0 +1,115 @@
+# {{PROJECT_NAME}} — Agent Instructions
+<!-- default: PROJECT_NAME = my-project -->
+
+This file is auto-loaded by Vibe (and other agent harnesses) at the start of every session in
+this project. Keep it current: when the stack, layout, or conventions change, update it.
+
+## What This Project Is
+
+<!-- default: PROJECT_PURPOSE = one-paragraph description of what this project does -->
+{{PROJECT_PURPOSE}}
+
+- Run/build the project: `{{RUN_COMMAND}}`
+<!-- default: RUN_COMMAND = the main run/build command of the project -->
+- Run the tests: `{{TEST_COMMAND}}` (runner: {{TEST_RUNNER}} — see `.vibe/references/testing-patterns.md`)
+<!-- default: TEST_COMMAND = the command that runs the project's test suite -->
+<!-- default: TEST_RUNNER = the project's test runner pinned to a fixed version -->
+
+## Layout
+
+<!-- default: LAYOUT = the file tree of the project, scanned by vibe-stack-init -->
+```
+{{LAYOUT}}
+```
+
+## Knowledge map — where AI-relevant docs live
+
+One line per artifact. Every repo-relative path named in this section must exist (or be a
+gitignored ephemeral dir) — enforced by the vibe-config guard tests.
+
+<!-- default: KNOWLEDGE_MAP = the project's decision/spec/plan/analysis dirs, e.g. docs/adr/, docs/specs/, docs/plans/, docs/analyses/ -->
+{{KNOWLEDGE_MAP}}
+
+- `.vibe/references/` — workflow references: `ai-workflow.md` (per-task load order),
+  `delegation-workflow.md` (who does the work: subagent vs. session), `definition-of-done.md`
+  (the standing quality bar), `security-checklist.md`, `testing-patterns.md`,
+  `session-handoff-template.md` (task boundaries; scratchpad only, never committed).
+- `.vibe/agents/` — persona definitions (`.md`) plus matching TOML subagent profiles spawnable
+  by config name: {{PERSONA_NAMES}}.
+- `graphify-out/` — ephemeral full-repo graph for ad-hoc whole-repo questions (via the
+  `graphify`/`understand-*` skills); gitignored, rebuilt per session, never committed.
+
+<!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer -->
+
+## Conventions
+
+<!-- default: CONVENTIONS = language, path rules, error handling, doc languages, naming -->
+{{CONVENTIONS}}
+
+## Security
+
+Follow `.vibe/references/security-checklist.md` ({{SECURITY_CHECKLIST}}): threat model,
+input validation, output-path containment, secrets/PII, dependency supply chain.
+Hard rules: no secrets or real PII in code/logs/commits; no evaluation of input data as code;
+clean error messages without stack traces.
+<!-- default: SECURITY_CHECKLIST = threat model, input validation, output-path containment, secrets/PII, dependency supply chain -->
+
+## Git
+
+- Default branch: `{{DEFAULT_BRANCH}}`. Commit style: {{COMMIT_STYLE}}.
+  Merge policy: {{MERGE_POLICY}}.
+<!-- default: DEFAULT_BRANCH = main -->
+<!-- default: COMMIT_STYLE = short imperative subjects -->
+<!-- default: MERGE_POLICY = pull request + human approval before merge -->
+- Never commit build output, logs, or real data files (see the `guard-git-commit-push` hook).
+- Record design decisions as ADRs (use `documentation-and-adrs`).
+
+## Testing
+
+- Test suite: `{{TEST_COMMAND}}`; runner: {{TEST_RUNNER}}. Test files and fixtures:
+  see `.vibe/references/testing-patterns.md`.
+- Fixtures stay synthetic — never real personal data.
+- Every behavioral change gets a failing-first test (red-green-refactor, see
+  `test-driven-development`).
+- The vibe-config guard tests (`test/vibe-config.Tests.ps1`) protect the `.vibe/` config itself;
+  they register zero tests when `.vibe/` is absent.
+
+## AI Assistant System (`.vibe/`)
+
+The `.vibe/` directory is this project's AI setup. Vibe auto-loads `AGENTS.md` (this file);
+the rest is used on demand:
+
+- **`.vibe/skills/`** — the process skill pack (loaded via the `skill` tool). All skills are
+  generic process skills and apply here; `using-agent-skills` is the meta-skill for picking
+  the right one.
+- **`.vibe/agents/`** — persona definitions (`{{PERSONA_NAMES}}`, each `.md` + `.toml`). The
+  TOML profiles make the personas spawnable by config name; their `instructions` just point
+  at the `.md`, so the markdown stays the single source of truth. Reviewer/auditor profiles
+  are report-only (`write_file`/`edit` disabled, shell tools `permission = "ask"`);
+  `test-engineer` keeps the full tool set because it writes tests and runs the suite. Personas
+  never invoke other personas — recommendations go in the report.
+- **Built-in `explore` subagent** — read-only exploration (grep + file reads + skills).
+  Delegate codebase searches to it and keep only its answer in the main context.
+- **Delegation and sessions** — child agent / persona subagent for subtasks, searches and
+  reviews inside the current session; `start_session` (attached, `new_worktree`) for
+  independent parts that need their own branch/PR; small coherent changes stay in the main
+  session. Decision table and pitfalls: `.vibe/references/delegation-workflow.md`.
+- **`.vibe/hooks.toml`** + **`.vibe/hooks/`** — project hooks (fresh process per event,
+  JSON payload on stdin, answer via exit code + stdout, fail open on error):
+  `session-context` (session_start: branch + `git status` into new sessions),
+  `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices),
+  `validate-subagent-spawn` (pre_tool on `agents_spawn`: only defined config names, every
+  spawn states task + expected report), `run-tests-after-test-engineer` and
+  `review-verdict-notice` (post_agent). All hook behavior is covered by the vibe-config
+  guard tests.
+- **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →
+  graph/decision docs → source + tests → analyses on failure), `security-checklist.md`,
+  `testing-patterns.md`, `definition-of-done.md`, `delegation-workflow.md`,
+  `session-handoff-template.md`.
+
+## Definition of Done
+
+Every change must clear `.vibe/references/definition-of-done.md`: verified at runtime,
+covered by tests, scoped to the task, documented (ADR for design decisions),
+security-reviewed, and {{HUMAN_APPROVAL}}.
+<!-- default: HUMAN_APPROVAL = human-approved before merge -->
