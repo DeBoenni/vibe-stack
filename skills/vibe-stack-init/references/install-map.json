@@ -2,6 +2,7 @@
   "$comment": "install map for vibe-stack-init: every entry is { source (relative to the vibe-stack root), target (relative to the project root), mode: render|copy|copy-tree|manifest, class: generic|template }. render = {{PLACEHOLDER}} substitution; copy/copy-tree = byte-identical (class generic, safe for vibe-stack-update); manifest = the project manifest, generated last from all other entries.",
   "entries": [
     { "source": "templates/agents-md.template", "target": "AGENTS.md", "mode": "render", "class": "template" },
+    { "source": "templates/constraints-md.template", "target": "CONSTRAINTS.md", "mode": "render", "class": "template" },
     { "source": "templates/manifest.json.template", "target": ".vibe/manifest.json", "mode": "manifest", "class": "template" },
 
     { "source": "templates/personas/code-reviewer.md.template", "target": ".vibe/agents/code-reviewer.md", "mode": "render", "class": "template" },

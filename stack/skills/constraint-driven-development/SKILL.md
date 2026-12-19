@@ -92,7 +92,7 @@ Stop at four. A twelve-question intake produces a config nobody understands and 
 
 ### Step 3: Write CONSTRAINTS.md
 
-One file at the repo root. Any agent on any harness can read it, and a change to it shows up in review where it belongs.
+One file at the repo root. Any agent on any harness can read it, and a change to it shows up in review where it belongs. (In a vibe-stack-initialized project, a starter `CONSTRAINTS.md` already exists at the root, rendered from `templates/constraints-md.template` by `vibe-stack-init` — extend it; don't start a second file.)
 
 ```markdown
 # Constraints
