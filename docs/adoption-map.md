@@ -12,17 +12,22 @@ material — nothing in it is shipped into an initialized project.
 
 ## Status
 
+**Adoption complete** — each step below was committed separately, and `test/run-tests.ps1`
+(16 tests) guards the result. Further development of the agent personas and the skills —
+grounded in the prior private project workflows, pstack and agent-skills — is the next phase and starts from
+the templates and skills adopted here.
+
 | Step | Status |
 |---|---|
 | Reference material in `references/` | in place (gitignored, local only — not committed) |
-| Skills → `stack/skills/` | **done** — 20 skills copied verbatim; further skill work deferred |
-| Agent personas → `templates/personas/` | design settled (below); templates not yet written |
-| Workflow references → `templates/references/` + `stack/references/` | planned |
-| Hooks → `templates/hooks/` + `stack/hooks/` | planned |
-| Guard tests → `templates/tests/` | planned |
-| AGENTS.md → `templates/agents-md.template` | planned |
-| Knowledge-layer convention → `docs/knowledge-layers-convention.md` | planned |
-| Init/update skills, manifest, placeholder engine, `test/` | planned |
+| Skills → `stack/skills/` | **done** — 20 skills copied verbatim; further skill work deferred to the next phase |
+| Agent personas → `templates/personas/` | **done** — 3 personas × `.md.template` + `.toml.template` |
+| Workflow references → `templates/references/` + `stack/references/` | **done** — 5 templates + `session-handoff-template.md` verbatim |
+| Hooks → `templates/hooks/` + `stack/hooks/` | **done** — `hooks.toml.template` + 5 script templates + `Session-Context.ps1` verbatim |
+| Guard tests → `templates/tests/` | **done** — `vibe-config.tests.template` |
+| AGENTS.md → `templates/agents-md.template` | **done** |
+| Knowledge-layer convention → `docs/knowledge-layers-convention.md` | **done** |
+| Init/update skills, manifest, placeholder engine, `test/` | **done** — `skills/vibe-stack-init/` + `skills/vibe-stack-update/`, `stack/manifest.json`, `templates/manifest.json.template`, `test/` |
 
 ## Reference material (`references/`)
 
