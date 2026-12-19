@@ -8,8 +8,8 @@ FillPDF graph itself **stay in FillPDF**; only the generic layer model is adopte
 
 | Layer | Artifact (in a project) | Lifetime | Purpose |
 |---|---|---|---|
-| 1. Rules | `AGENTS.md` (auto-loaded by Vibe) | committed, always current | project rules, layout, knowledge map, conventions, DoD pointer |
-| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, curated graph `docs/graphs/`, ephemeral graph `graphify-out/` | committed (except `graphify-out/`) | the "why" and "how" — decision and analysis trail |
+| 1. Rules | `AGENTS.md` (auto-loaded by Vibe), plus `CONSTRAINTS.md` at the repo root when the project uses constraint-driven development | committed, always current | project rules, layout, knowledge map, conventions, DoD pointer, quality floor |
+| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, curated graph `docs/graphs/`, ephemeral graph `graphify-out/` | committed (except `graphify-out/`) | the "why" and "how" — decision and analysis trail |
 | 3. Source + tests | `src/` (or equivalent), `test/` | committed | the actual work |
 | 4. Agent config | `.vibe/`: `skills/`, `agents/`, `references/`, `hooks.toml` + `hooks/` | committed | skills, personas, workflow references, hooks — the vibe-stack core |
 | 5. Session | handoff note in the session scratchpad (`session-handoff-template.md`) | **scratchpad only — never committed** | restartable session boundaries between sessions |
@@ -23,7 +23,17 @@ Rules of the convention:
   after human approval); specs are DRAFT until human-approved; a plan (`docs/plans/<slug>/plan.md`)
   is plan and task tracker at once — checkboxes are the only progress record; analyses
   (`docs/analyses/`, e.g. `ERROR_*/` with probe scripts) are read first when debugging a known
-  failure mode. Docs describe the current state in timeless language, not change history.
+  failure mode; idea one-pagers live in `docs/ideas/`, confirmed statements of intent in
+  `docs/intent/`, and alert runbooks in `docs/runbooks/`. Docs describe the current state in
+  timeless language, not change history.
+- **Layer 1 can hold a second rules file.** `CONSTRAINTS.md` at the repo root (written by
+  `constraint-driven-development`, rendered by `vibe-stack-init`) is the project's measurable
+  quality floor — numbers plus the commands that enforce them. It is a rules file like
+  `AGENTS.md`, not a layer-2 doc: it is referenced from `AGENTS.md` and must not be weakened to
+  make a change pass. Its relationship to the Definition of Done
+  (`.vibe/references/definition-of-done.md`): the DoD is the per-change bar every change clears
+  ("is this finished to our standard?"); `CONSTRAINTS.md` is the standing, measurable floor
+  ("what is good enough to ship, with numbers"), which the DoD points at.
 - **Layer 4 is generic or template.** `generic` files come 1:1 from `stack/` and are updated by
   `vibe-stack-update`; `template` files are rendered per project by `vibe-stack-init` and are
   never overwritten afterwards (see `docs/adoption-map.md` and the manifests).
@@ -49,3 +59,25 @@ via the `graphify` / `understand-*` skills. Never commit `graphify-out/`.
 The per-task order over these layers is defined in `.vibe/references/ai-workflow.md`:
 AGENTS.md + `git status` → curated graph query → the ADRs/specs/plans the graph edges point
 to → source + tests → `docs/analyses/` first on failure → compact per `context-engineering`.
+
+## Canonical artifact map
+
+One table: which skill produces which artifact, and where it lives. This is the single
+authoritative map (decided in `docs/TODO/vibe-stack_skills-audit.md`, answer 1: the stack
+convention wins, `docs/` is the single directory of truth). Skills that prescribe a different
+location are wrong; the vibe-config guard tests only see paths named in the AGENTS.md
+knowledge map, so every layer-2 path a skill writes should be named there.
+
+| Skill | Artifact | Canonical path |
+|---|---|---|
+| `interview-me` | confirmed statement of intent | `docs/intent/<topic>.md` (only if the user asks to persist it) |
+| `idea-refine` | idea one-pager | `docs/ideas/<idea-name>.md` (only after user confirmation) |
+| `spec-driven-development` | capability map, module specs | `docs/specs/<initiative>-capability-map.md`, `docs/specs/<module-id>.md` |
+| `planning-and-task-breakdown` | plan + task tracker in one file | `docs/plans/<slug>/plan.md` (checkboxes are the only progress record; an external tracker may be designated in AGENTS.md and noted in the plan header) |
+| `documentation-and-adrs` | architecture decision record | `docs/adr/ADR-<NNN>-<title>.md`, status DRAFT → Accepted |
+| `constraint-driven-development` | measurable quality floor | `CONSTRAINTS.md` at the repo root (layer-1 rules file, named in AGENTS.md) |
+| `observability-and-instrumentation` | alert runbook | `docs/runbooks/<alert-name>.md` |
+| `debugging-and-error-recovery` | failure analysis | `docs/analyses/ERROR_*/` (probe scripts included) |
+| `context-engineering` | session handoff note | session scratchpad only, via `.vibe/references/session-handoff-template.md` — never committed |
+| all skills | process skills themselves | `.vibe/skills/<name>/SKILL.md` |
+| `using-agent-skills` | the skill pack / the stack itself | `.vibe/skills/` (copied from `stack/`); init/update via `vibe-stack-init` / `vibe-stack-update` |
