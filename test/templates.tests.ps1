@@ -1,0 +1,216 @@
+# Tests for the template mechanism: render every template with DEFAULTS ONLY into a temp
+# project via the placeholder engine, then validate the rendered output (quality criteria
+# from docs/template-spec.md): syntactically valid, no unresolved placeholders, no
+# project-specific (FillPDF) content, manifest consistent.
+
+function Assert-TomlSubsetValid([string]$Path) {
+    $inMultiline = $false
+    $lineNo = 0
+    foreach ($raw in ((Get-Content -LiteralPath $Path -Raw) -split "`r?`n")) {
+        $lineNo++
+        if ($inMultiline) {
+            if ($raw -match '"""') { $inMultiline = $false }
+            continue
+        }
+        $line = $raw -replace '#.*$', ''
+        if ($line.Trim() -eq '') { continue }
+        if ($line -match '"""') { $inMultiline = $true; continue }
+        if ($line -match '^\s*\[\[[A-Za-z0-9_."-]+\]\]\s*$') { continue }
+        if ($line -match '^\s*\[[A-Za-z0-9_."-]+\]\s*$') { continue }
+        if ($line -match '^\s*[A-Za-z0-9_"-]+\s*=\s*\S') { continue }
+        throw "invalid TOML line $lineNo in ${Path}: $raw"
+    }
+    if ($inMultiline) { throw "unterminated multiline string in $Path" }
+}
+
+function Assert-PsParses([string]$Path) {
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$errors)
+    if ($errors.Count -gt 0) {
+        throw "PowerShell parse errors in ${Path}: $($errors[0].Message) (line $($errors[0].Extent.StartLineNumber))"
+    }
+}
+
+$stackRoot = $script:repoRoot
+$engine = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/render-templates.ps1'
+$map = Join-Path $stackRoot 'skills/vibe-stack-init/references/install-map.json'
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-render-$([guid]::NewGuid())"
+$tmp2 = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-dryrun-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $tmp | Out-Null
+New-Item -ItemType Directory -Path $tmp2 | Out-Null
+
+try {
+    Test-Case 'engine renders the full install map with defaults only (exit 0, ok=true)' {
+        $out = & pwsh -NoProfile -File $engine -StackRoot $stackRoot -ProjectRoot $tmp -Map $map 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "engine exit code. output: $out"
+        $script:summary = $out | ConvertFrom-Json
+        Assert-True $script:summary.ok 'summary.ok'
+        Assert-True ($script:summary.written -ge 40) "expected >= 40 written files, got $($script:summary.written)"
+    }
+
+    Test-Case 'engine-reported placeholders match the placeholders in templates/ exactly' {
+        $inTemplates = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File)) {
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '\{\{([A-Z0-9_]+)\}\}')) {
+                $null = $inTemplates.Add($m.Groups[1].Value)
+            }
+        }
+        $reported = @($script:summary.placeholders)
+        Assert-Equal $inTemplates.Count $reported.Count "placeholder count mismatch: templates have $($inTemplates.Count), engine saw $($reported.Count)"
+        foreach ($p in $inTemplates) {
+            Assert-True ($reported -contains $p) "engine did not see placeholder $p"
+        }
+    }
+
+    Test-Case 'rendered output carries no template metadata (default: directive lines removed)' {
+        foreach ($f in (Get-ChildItem -LiteralPath $tmp -Recurse -File)) {
+            $content = Get-Content -LiteralPath $f.FullName -Raw
+            Assert-False ($content -match '(?m)^\s*(?:#|<!--)\s*default:\s*[A-Z0-9_]+\s*=') "directive line left in $($f.FullName)"
+        }
+    }
+
+    Test-Case 'dry run validates but writes nothing' {
+        $out = & pwsh -NoProfile -File $engine -StackRoot $stackRoot -ProjectRoot $tmp2 -Map $map -DryRun 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "dry-run exit code. output: $out"
+        $files = @(Get-ChildItem -LiteralPath $tmp2 -Recurse -File)
+        Assert-Equal 0 $files.Count 'dry run must not write files'
+    }
+
+    Test-Case 'no unresolved {{PLACEHOLDER}} in any rendered file' {
+        $files = @(Get-ChildItem -LiteralPath $tmp -Recurse -File)
+        Assert-True ($files.Count -gt 0) 'rendered project is empty'
+        foreach ($f in $files) {
+            $content = Get-Content -LiteralPath $f.FullName -Raw
+            Assert-False ($content -match '\{\{[A-Z0-9_]+\}\}') "unresolved placeholder in $($f.FullName)"
+        }
+    }
+
+    Test-Case 'template-rendered output contains no FillPDF-specific content' {
+        # Quality criterion 4 (docs/template-spec.md) applies to files rendered from
+        # templates/. The verbatim stack/skills/ copies are adopted 1:1 and their further
+        # generalization is deferred (docs/adoption-map.md, skills row).
+        $banned = 'FillPDF', 'iText', 'Notenzeugnis', 'ImportExcel', 'AcroForm'
+        $rendered = @(Get-ChildItem -LiteralPath $tmp -Recurse -File |
+            Where-Object { $_.FullName -notmatch [regex]::Escape((Join-Path $tmp '.vibe/skills')) })
+        Assert-True ($rendered.Count -gt 0) 'no rendered files found'
+        foreach ($f in $rendered) {
+            $content = Get-Content -LiteralPath $f.FullName -Raw
+            foreach ($b in $banned) {
+                Assert-False ($content -match [regex]::Escape($b)) "'$b' found in rendered $($f.FullName)"
+            }
+        }
+    }
+
+    Test-Case 'rendered persona TOMLs are valid TOML, subagent profiles pointing at their .md' {
+        foreach ($name in 'code-reviewer', 'security-auditor', 'test-engineer') {
+            $toml = Join-Path $tmp ".vibe/agents/$name.toml"
+            Assert-FileExists $toml
+            Assert-TomlSubsetValid $toml
+            $text = Get-Content -LiteralPath $toml -Raw
+            Assert-True ($text -match 'agent_type\s*=\s*"subagent"') "$name`: agent_type"
+            Assert-True ($text -match [regex]::Escape(".vibe/agents/$name.md")) "$name`: instructions must point at its .md"
+            Assert-FileExists (Join-Path $tmp ".vibe/agents/$name.md")
+        }
+        # report-only personas disable write tools; the working one does not
+        $cr = Get-Content -LiteralPath (Join-Path $tmp '.vibe/agents/code-reviewer.toml') -Raw
+        Assert-True ($cr -match 'disabled_tools\s*=\s*\[\s*"write_file"\s*,\s*"edit"\s*\]') 'code-reviewer must be report-only'
+        $te = Get-Content -LiteralPath (Join-Path $tmp '.vibe/agents/test-engineer.toml') -Raw
+        Assert-False ($te -match 'disabled_tools') 'test-engineer keeps the full tool set'
+    }
+
+    Test-Case 'rendered hooks.toml: every command references an existing rendered hook script' {
+        $hooksToml = Join-Path $tmp '.vibe/hooks.toml'
+        Assert-FileExists $hooksToml
+        Assert-TomlSubsetValid $hooksToml
+        $text = Get-Content -LiteralPath $hooksToml -Raw
+        $refs = [regex]::Matches($text, 'command\s*=\s*"[^"]*\.vibe[/\\]hooks[/\\]([^"]+)"')
+        Assert-True ($refs.Count -ge 6) "expected >= 6 hook commands, got $($refs.Count)"
+        foreach ($m in $refs) {
+            Assert-FileExists (Join-Path $tmp ('.vibe/hooks/' + $m.Groups[1].Value))
+        }
+    }
+
+    Test-Case 'all rendered PowerShell files parse (AST)' {
+        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $tmp '.vibe/hooks') -Filter '*.ps1' -File)) {
+            Assert-PsParses $f.FullName
+        }
+        Assert-PsParses (Join-Path $tmp 'test/vibe-config.Tests.ps1')
+    }
+
+    Test-Case 'rendered .vibe/manifest.json parses, lists all written files, sha256 matches' {
+        $mp = Join-Path $tmp '.vibe/manifest.json'
+        Assert-FileExists $mp
+        $m = Get-Content -LiteralPath $mp -Raw | ConvertFrom-Json
+        Assert-Equal 'vibe-stack' $m.stack.name 'stack name'
+        Assert-True ([string]$m.stack.version -match '^\d+\.\d+\.\d+$') 'stack version'
+        $written = @(Get-ChildItem -LiteralPath $tmp -Recurse -File | Where-Object { $_.FullName -ne $mp })
+        Assert-Equal $written.Count @($m.files).Count 'manifest must list every written file except itself'
+        foreach ($e in $m.files) {
+            $p = Join-Path $tmp ($e.path -replace '/', [IO.Path]::DirectorySeparatorChar)
+            Assert-FileExists $p
+            $hash = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
+            Assert-Equal $e.sha256 $hash "sha256 mismatch for rendered $($e.path)"
+        }
+    }
+
+    Test-Case 'generic stack files are copied byte-identical (stack/skills, stack/hooks, stack/references)' {
+        $pairs = @(
+            @{ src = 'stack/skills'; dst = '.vibe/skills' },
+            @{ src = 'stack/hooks/Session-Context.ps1'; dst = '.vibe/hooks/Session-Context.ps1' },
+            @{ src = 'stack/references/session-handoff-template.md'; dst = '.vibe/references/session-handoff-template.md' }
+        )
+        foreach ($pair in $pairs) {
+            $src = Join-Path $stackRoot $pair.src
+            $dst = Join-Path $tmp $pair.dst
+            if (Test-Path -LiteralPath $src -PathType Leaf) {
+                Assert-FileExists $dst
+                $a = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
+                $b = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash
+                Assert-Equal $a $b "$($pair.dst) not byte-identical to $($pair.src)"
+            } else {
+                $srcFiles = @(Get-ChildItem -LiteralPath $src -Recurse -File)
+                Assert-True ($srcFiles.Count -ge 20) "expected the 20+ skills under stack/skills, got $($srcFiles.Count)"
+                foreach ($sf in $srcFiles) {
+                    $rel = $sf.FullName.Substring((Resolve-Path $src).Path.Length).TrimStart('\', '/')
+                    $df = Join-Path $dst $rel
+                    Assert-FileExists $df
+                    $a = (Get-FileHash -LiteralPath $sf.FullName -Algorithm SHA256).Hash
+                    $b = (Get-FileHash -LiteralPath $df -Algorithm SHA256).Hash
+                    Assert-Equal $a $b "$rel not byte-identical"
+                }
+            }
+        }
+    }
+
+    Test-Case 'install map covers every file under templates/ exactly once' {
+        $mapObj = Get-Content -LiteralPath $map -Raw | ConvertFrom-Json
+        $sources = @($mapObj.entries | Where-Object { $_.source -like 'templates/*' } | ForEach-Object { $_.source })
+        $templates = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File |
+            ForEach-Object { $_.FullName.Substring($stackRoot.Length).TrimStart('\', '/') -replace '\\', '/' })
+        Assert-Equal $templates.Count $sources.Count "map has $($sources.Count) template entries, templates/ has $($templates.Count) files"
+        foreach ($t in $templates) {
+            Assert-True ($sources -contains $t) "template not in install map: $t"
+        }
+    }
+
+    Test-Case 'engine aborts (exit 1, writes nothing) when a placeholder is unresolvable' {
+        # doctored minimal stack root with a scratch template containing an unknown placeholder
+        $fakeStack = Join-Path $tmp2 'fakestack'
+        New-Item -ItemType Directory -Path (Join-Path $fakeStack 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fakeStack 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fakeStack 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fakeStack 'stack/manifest.json')
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination (Join-Path $fakeStack 'skills/vibe-stack-init/references/defaults.json')
+        Set-Content -LiteralPath (Join-Path $fakeStack 'scratch/x.template') -Value 'hello {{NO_SUCH_KEY}}'
+        $badMap = Join-Path $tmp2 'bad-map.json'
+        @{ entries = @(@{ source = 'scratch/x.template'; target = 'x.txt'; mode = 'render'; class = 'template' }) } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $badMap
+        $out = & pwsh -NoProfile -File $engine -StackRoot $fakeStack -ProjectRoot $tmp2 -Map $badMap 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "engine must exit 1 on unresolved placeholders. output: $out"
+        Assert-True ($out -match 'NO_SUCH_KEY') 'error output must name the unresolved placeholder'
+        Assert-False (Test-Path -LiteralPath (Join-Path $tmp2 'x.txt')) 'nothing may be written on abort'
+    }
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
+}
