@@ -17,7 +17,7 @@ Security-first development practices for any software — web apps, services, an
 - Integrating with external APIs or services
 - Adding file uploads, webhooks, or callbacks
 - Handling payment or PII data
-- Processing untrusted files (PDFs, CSVs) or untrusted paths in a local tool — see `.vibe/references/security-checklist.md` for this project's checklist
+- Processing untrusted files or untrusted paths — see `.vibe/references/security-checklist.md` for this project's checklist
 
 ## Process: Threat Model First
 

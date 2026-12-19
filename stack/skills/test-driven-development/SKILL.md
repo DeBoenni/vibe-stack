@@ -360,7 +360,9 @@ This separation ensures the test is written without knowledge of the fix, making
 
 ## See Also
 
-For this repo's stack — PowerShell 7 with Pester 5 or newer (`*.Tests.ps1` under `test/`) plus the `test/test_FillPDF.ps1` smoke harness — see `../../references/testing-patterns.md`. It shows the same principles with Pester syntax and this repository's own test commands.
+For this project's test runner, its pinned version, and the exact commands — see
+`../../references/testing-patterns.md` (`.vibe/references/testing-patterns.md`). It shows the
+same principles in your repository's own syntax and commands.
 
 ## Common Rationalizations
 
@@ -391,7 +393,7 @@ For this repo's stack — PowerShell 7 with Pester 5 or newer (`*.Tests.ps1` und
 After completing any implementation:
 
 - [ ] Every new behavior has a corresponding test
-- [ ] The full suite passes, run with the repository's own test command (`Invoke-Pester -Path ./test` here; `npm test`, `./gradlew test`, `pytest`, `go test ./...`, ... elsewhere)
+- [ ] The full suite passes, run with the repository's own test command (`npm test`, `./gradlew test`, `pytest`, `go test ./...`, ... — never an assumed default; see `../../references/testing-patterns.md`)
 - [ ] Bug fixes include a reproduction test that failed before the fix
 - [ ] Test names describe the behavior being verified
 - [ ] No tests were skipped or disabled
