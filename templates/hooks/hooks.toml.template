@@ -52,12 +52,12 @@ command = "sh .vibe/hooks/Run-Fast-Checks.sh"
 timeout = {{HOOK_TIMEOUTS}}
 
 # Guard for the whole session tree (pre_tool also sees subagent calls): deny the
-# commands the project forbids (see .vibe/hooks/Guard-Shell-Command.ps1).
+# commands the project forbids (see .vibe/hooks/Guard-Shell-Command.sh).
 [[hooks]]
 name = "guard-shell"
 type = "pre_tool"
 match = "re:bash|git_bash|process_start"
-description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.ps1)."
+description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.sh)."
 command = "sh .vibe/hooks/Guard-Shell-Command.sh"
 
 # Delegation guard: only defined subagents may be spawned by config name, and every
