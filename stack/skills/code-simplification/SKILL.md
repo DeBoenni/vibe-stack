@@ -329,3 +329,10 @@ After completing a simplification pass:
 - [ ] No error handling was removed or weakened
 - [ ] No dead code was left behind (unused imports, unreachable branches)
 - [ ] A teammate or review agent would approve the change as a net improvement
+
+## Simplification Principles (standalone redirects)
+
+- `principle-laziness-protocol` — consolidate decisions, minimize the diff, bias to deletion.
+- `principle-subtract-before-you-add` — remove dead code and redundant validators before building on the simpler base.
+- `principle-minimize-reader-load` — cut layers between question and answer, shrink mutable scope; the 30-second test.
+- `no-comments` with the `comment-hunter` persona — comment stripping on a scoped diff with the keep-list exceptions (legal headers, foreign-constraint comments, public-API doc comments, issue/RFC links).

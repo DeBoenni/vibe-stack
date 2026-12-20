@@ -236,3 +236,8 @@ After instrumenting a feature, confirm:
 - [ ] An induced failure in staging was located via telemetry alone, without reading the source
 
 For the at-a-glance version of this list, including the pre-launch instrumentation gate, see `../../references/observability-checklist.md`.
+
+## Forensics and Numbers Complements
+
+- When a live process misbehaves, the `vibe-mode` runtime-forensics playbook (`../vibe-mode/playbooks/runtime-forensics.md`) captures the real signal (profile, heap snapshot, trace) and reduces it to the smoking gun before theorizing.
+- Before reporting or acting on any measured number, apply `principle-explain-the-number` and `benchmark-checklist`: name the limiter, rule out that the number measured something else, keep run count and spread with the number.

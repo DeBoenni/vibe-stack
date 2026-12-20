@@ -334,3 +334,8 @@ After deploying:
 For every shipped service:
 
 - [ ] Error budget policy in place: know what action to take when budget drops below 20% and when it's exhausted
+
+## Landing Complements
+
+- The `vibe-mode` shipping playbook (`../vibe-mode/playbooks/shipping.md`): verify each PR independently with a non-author runner on the real surface, land only the contiguous verified run bottom-up, re-check verdicts against `git patch-id` after rebases, stop at the ceiling.
+- Vet every measured number you report (speedup, regression, latency) with `benchmark-checklist` before it goes in a PR or reply.

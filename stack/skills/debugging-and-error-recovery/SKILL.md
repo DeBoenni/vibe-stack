@@ -298,3 +298,10 @@ After fixing a bug:
 - [ ] All existing tests pass
 - [ ] Build succeeds
 - [ ] The original bug scenario is verified end-to-end
+
+## Deeper Forensics and Escalation
+
+- Reproduce first with runtime evidence on the real surface, per the `vibe-mode` bug-fix playbook (`../vibe-mode/playbooks/bug-fix.md`): the smallest change the evidence justifies ships; belt-and-suspenders that "might help" does not.
+- Live process acting up → the runtime-forensics playbook (`../vibe-mode/playbooks/runtime-forensics.md`); an existing capture → trace-forensics (`../vibe-mode/playbooks/trace-forensics.md`). Both deliver a cited diagnosis, not a fix.
+- Two or more fixes sharing one premise failed the same gate → `principle-attack-the-premise`: write the premise down and test it before the next fix.
+- `principle-fix-root-causes`: fix the first place the system went wrong, not where the symptom surfaced.

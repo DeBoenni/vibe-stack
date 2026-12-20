@@ -251,3 +251,7 @@ After completing all increments for a task:
 ## See Also
 
 Per-increment verification is the local check. Before declaring a task done, apply the project-wide Definition of Done as the final gate, the standing bar every increment clears regardless of the task. See `../../references/definition-of-done.md`.
+
+## Verifiable-Unit Sequencing
+
+- `principle-sequence-verifiable-units`: each unit is a bracket — known-good state, one change, run the check, proceed. Deliver in the order that proves the work (failing test first, subtraction before reshape), each commit landing on its own.

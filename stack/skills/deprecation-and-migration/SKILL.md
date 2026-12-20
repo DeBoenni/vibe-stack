@@ -250,3 +250,8 @@ After a database schema migration:
 - [ ] Old and new code are both valid against the schema at every deploy step
 - [ ] Each migration has a tested down path; backfills run in throttled batches
 - [ ] Destructive steps (drop/rename) ship in their own deploy after no code references the old shape
+
+## Migration-Wave Complements
+
+- `principle-migrate-callers-then-delete-legacy-apis`: migrate every caller and delete the old API in the same wave — no compatibility shims, no parallel old-and-new paths.
+- `principle-outcome-oriented-execution`: for planned rewrites, converge on the target architecture and prove correctness at explicit verification boundaries instead of preserving throwaway intermediate states.

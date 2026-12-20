@@ -398,3 +398,9 @@ After review is complete:
 - [ ] Dependency upgrades were reviewed against their changelog, isolated per package, and verified by a green suite with the lockfile diff reviewed
 
 **Presumptive blockers:** surface and propose the simpler design for each of these; escalate to Required only when the change actively makes structure worse: a refactor that relocates complexity instead of reducing it; a change that pushes a file past the size boundary with no decomposition; feature logic added to a shared module; a near-duplicate of an existing canonical helper; a silent fallback that hides an unclear invariant.
+
+## Adversarial Review Complements
+
+- For a contested or high-stakes change, run `interrogate`: adversary seats (per-seat model pins in their persona TOMLs) try to break the change, and only findings proven by a run survive, re-verified once more before reporting. Do not apply fixes from the report; triage it.
+- Use the shared severity labels — Critical / Required / Optional / Nit — in both this skill and the `code-reviewer` persona reports.
+- `blast-radius` maps what a concrete change breaks elsewhere, proven by running code; use it when the review question is impact, not quality.

@@ -342,3 +342,9 @@ After setting up context, confirm:
 - [ ] Context is refreshed when switching between major tasks
 - [ ] During long sessions, context is actively managed: failed attempts and replaced drafts removed, live error and task definition protected
 - [ ] Task-critical content (current error, active constraint) is positioned last in context, not buried under background material
+
+## Context Discipline Complements
+
+- `principle-guard-the-context-window`: route bulk reads and fan-out payloads to child agents; keep summaries in the main thread, not raw dumps.
+- `recall` rebuilds recent working context from session records and the shared record (PRs, tickets, reverted fixes) before resuming work.
+- The `vibe-mode` session-pickup playbook (`../vibe-mode/playbooks/session-pickup.md`) owns resuming one specific prior run; the layer-5 handoff (`../../references/session-handoff-template.md`) is the durable checkpoint between sessions.

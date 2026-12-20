@@ -323,3 +323,9 @@ The skill was applied correctly when:
 - Performance numbers come from measurement (Lighthouse, bundle budgets, profiling) folded into
   `code-review-and-quality`'s performance axis — the upstream `performance-optimization` skill
   is not installed in vibe-stack.
+
+## Enforcement Complements
+
+- When a correction recurs, run `correct`: make the mistake impossible at the highest level that works (architecture, then types, then a lint whose error names the fix, then a test), and prove each check fails on a real past mistake.
+- `principle-encode-lessons-in-structure`: if the fix is structural, use only the structural fix — the instruction is the symptom.
+- `no-prose` for pruning the instruction text itself under blinded ablation.
