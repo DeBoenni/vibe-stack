@@ -90,7 +90,7 @@
     },
     {
       "path": "stack/skills/correct/SKILL.md",
-      "sha256": "3515ef4dfee8efb6169c080e758af9adacebe16e7193d5f2212e626123807e08",
+      "sha256": "ada27291a57cbe5899a0d881fdb32b04d80abe81d1c71c1a90d827c766d8e424",
       "class": "generic"
     },
     {
@@ -100,17 +100,17 @@
     },
     {
       "path": "stack/skills/create-verification-skill/references/feature-map-example/create-note.md",
-      "sha256": "ca9f056137ad8eba17b8c9dfce06d3d6793667663f65ab781c13f670a5ca5d0c",
+      "sha256": "7da6b0680c87cbf6022dba6d48a407cdef552e6f9393657c5f6821a12aa18f0d",
       "class": "generic"
     },
     {
       "path": "stack/skills/create-verification-skill/references/feature-map-example/README.md",
-      "sha256": "73a8cc06f5d1838ea1c57547c964739c93f69de6b1d6791d331e8329eb1363c7",
+      "sha256": "371d4991fe782c58d7cd19dbd676621e1f1f25121da947518703cf10a0726d3c",
       "class": "generic"
     },
     {
       "path": "stack/skills/create-verification-skill/references/feature-map-example/search.md",
-      "sha256": "22e071b7750d52d597c52ddb4c9d2e48365fd9f5f26b45f3a54a5928b5a5487b",
+      "sha256": "714c28a3c32479cf209d02166c294caee6e3444a6f3c08f528cedecb19b93922",
       "class": "generic"
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "path": "stack/skills/in-your-own-words/SKILL.md",
-      "sha256": "53491a4d318b4d4dcedf8348c75f241480899cc7debb7c6443c46330ec713e75",
+      "sha256": "d1fb8be24df294a643542a0ed4badd21f2bda8908deacf12a97ad2e10990ef72",
       "class": "generic"
     },
     {
@@ -360,7 +360,7 @@
     },
     {
       "path": "stack/skills/reframe/SKILL.md",
-      "sha256": "eaad472883e4da25dc623ddfc8029fb179bc9658b6e2ab9c48053ae2f4f17c00",
+      "sha256": "c556aaca21acb844ed48259e367172855868a57c193fe0c2ed08ad8bb3af18d4",
       "class": "generic"
     },
     {
@@ -375,7 +375,7 @@
     },
     {
       "path": "stack/skills/sharpen/SKILL.md",
-      "sha256": "8ebff5f27f8b1b2aa885973e3df8a5a26bd381ee32410771307929d26e8bbe27",
+      "sha256": "d01e4e0362b58b2a0006dfb75245069c7e8421dcba997543458cc574bc31ef32",
       "class": "generic"
     },
     {
@@ -420,7 +420,7 @@
     },
     {
       "path": "stack/skills/technical-writing/SKILL.md",
-      "sha256": "c27c90aa89e91b50d15a399ca26a2f9ab2aba5f999afa67dee1fb7bb0c412a6c",
+      "sha256": "c4ae8b8f6ca006060790ef9cdedded3ef44e3f9773c27eef5e0a3cc00668232d",
       "class": "generic"
     },
     {
@@ -435,7 +435,7 @@
     },
     {
       "path": "stack/skills/typescript-best-practices/SKILL.md",
-      "sha256": "6868ad877ee15898fa4cf64dde4c800051a50f80efaf9f7005e3cb3f8560f8f7",
+      "sha256": "75b12005a9a74f6681f5099c4f8afc332dbde4d5fc0531f0c26c92d24e98a1b6",
       "class": "generic"
     },
     {

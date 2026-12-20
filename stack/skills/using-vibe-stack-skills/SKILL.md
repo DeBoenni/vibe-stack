@@ -122,28 +122,13 @@ Every skill includes a verification step. A task is not complete until verificat
 
 Per-skill verification is the local check. The project-wide bar that applies to *every* change, regardless of which skill is active, is the Definition of Done: tests pass, no regressions, behavior verified at runtime, docs updated. See `../../references/definition-of-done.md`. It complements each task's acceptance criteria rather than replacing them.
 
-## Failure Modes to Avoid
-
-These are the subtle errors that look like productivity but create problems:
-
-1. Making wrong assumptions without checking
-2. Not managing your own confusion — plowing ahead when lost
-3. Not surfacing inconsistencies you notice
-4. Not presenting tradeoffs on non-obvious decisions
-5. Being sycophantic ("Of course!") to approaches with clear problems
-6. Overcomplicating code and APIs
-7. Modifying code or comments orthogonal to the task
-8. Removing things you don't fully understand
-9. Building without a spec because "it's obvious"
-10. Skipping verification because "it looks right"
-
 ## Skill Rules
 
 1. **Check for an applicable skill before starting work.** Skills encode processes that prevent common mistakes.
 
 2. **Skills are workflows, not suggestions.** Follow the steps in order. Don't skip verification steps.
 
-3. **Multiple skills can apply.** A feature implementation might involve `idea-refine` → `spec-driven-development` → `planning-and-task-breakdown` → `incremental-implementation` → `test-driven-development` → `code-review-and-quality` → `code-simplification` → `shipping-and-launch` in sequence.
+3. **Multiple skills can apply.** A feature implementation runs many skills in sequence — see the Lifecycle Sequence below.
 
 4. **When in doubt, start with a spec.** If the task is non-trivial and there's no spec, begin with `spec-driven-development`.
 
@@ -238,6 +223,10 @@ work. Spawn them at these points:
   spawn `security-auditor`.
 - **Bug fixes and new test design:** spawn `test-engineer` to write the reproduction test before
   the fix (the `run-tests-after-test-engineer` hook runs the suite after its turn).
+- **Delegated code work inside a `vibe-mode` playbook:** spawn `delegate-worker` (it reads
+  `vibe-mode` + `worker.md` first). **Comment cleanup on a scoped diff** (`no-comments`):
+  spawn `comment-hunter`. **Adversarial review** (`interrogate`): spawn `interrogator` seats,
+  each on its pinned model.
 
 Personas never invoke other personas — the main session fans out and merges reports. The
 in-session skills stay the default; personas add the isolated-context second opinion.
@@ -256,8 +245,8 @@ branch, the human merges via PR.
 
 The 24 `principle-*` skills are one-page redirects (ported from an upstream MIT skill pack —
 attribution lives in the vibe-stack repo docs, not in the shipped files). Invoke any of them by
-name mid-task when its trigger matches;
-they are also cited by name from other skills, personas, and playbooks:
+name mid-task when its trigger matches; they are also cited by name from other skills, personas,
+and playbooks:
 
 | Principle | Apply when |
 |---|---|
@@ -292,7 +281,6 @@ they are also cited by name from other skills, personas, and playbooks:
 |-------|-------|-----------------|
 | Stack | vibe-stack-init | Initialize the vibe-stack (AGENTS.md, .vibe/, hooks, tests) in a project |
 | Stack | vibe-stack-update | Refresh generic stack files in an initialized project (never template-rendered ones) |
-| Orchestrate | vibe-mode | Task-scoped orchestrator: pick a playbook, run it, cite principles in replies |
 | Define | interview-me | Surface what the user actually wants before any plan, spec, or code exists |
 | Define | idea-refine | Refine ideas through structured divergent and convergent thinking |
 | Define | spec-driven-development | Requirements and acceptance criteria before code |
@@ -312,7 +300,7 @@ they are also cited by name from other skills, personas, and playbooks:
 | Ship | documentation-and-adrs | Document the why, not just the what |
 | Ship | observability-and-instrumentation | Structured logs, RED metrics, traces, symptom-based alerts |
 | Ship | shipping-and-launch | Pre-launch checklist, monitoring, rollback plan |
-| Orchestrate | vibe-mode | Playbook routing for multi-step work (playbooks/ under the skill) |
+| Orchestrate | vibe-mode | Task-scoped orchestrator: pick a playbook, run it, cite principles in replies |
 | Fan-out | swarm / arena / interrogate | Partition, race, or adversarially review — see Routing |
 | Understand | how / why / teach / recall | Code walkthrough, decision record, teaching, context rebuild |
 | Design | architect / blast-radius | Shape before code; proven change impact |
