@@ -45,6 +45,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/benchmark-checklist/SKILL.md",
+      "sha256": "2a239deb4ae7e95b01dc601ef6faea469a4be8c8d766e62198fb84882b039366",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/blast-radius/SKILL.md",
       "sha256": "4d8d0a21d5af2f4d98ba54f3b274fb07f32d7834ce13e872f271b2fa526ad15e",
       "class": "generic"
@@ -77,6 +82,31 @@
     {
       "path": "stack/skills/context-engineering/SKILL.md",
       "sha256": "e41120c92daa3c94ee74b1e1c15b80a508e118f273baa860184eeb68b09c8fb2",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/create-formal-verification-skill/SKILL.md",
+      "sha256": "cc36bde29311c4019131e37e078474b2654cc4727f42c75d5f5c5aca2d750844",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/create-verification-skill/references/feature-map-example/create-note.md",
+      "sha256": "ca9f056137ad8eba17b8c9dfce06d3d6793667663f65ab781c13f670a5ca5d0c",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/create-verification-skill/references/feature-map-example/README.md",
+      "sha256": "73a8cc06f5d1838ea1c57547c964739c93f69de6b1d6791d331e8329eb1363c7",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/create-verification-skill/references/feature-map-example/search.md",
+      "sha256": "22e071b7750d52d597c52ddb4c9d2e48365fd9f5f26b45f3a54a5928b5a5487b",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/create-verification-skill/SKILL.md",
+      "sha256": "7da453d921fff424f1fa7467221ccee3384170f99d45beb8c70e42ef36d6fa84",
       "class": "generic"
     },
     {
@@ -147,6 +177,16 @@
     {
       "path": "stack/skills/interview-me/SKILL.md",
       "sha256": "91c07f8361479c707b71cd0ff5d48f357076226fa367bf3339dd7d852d812ec3",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/maintain-formal-verification-skill/SKILL.md",
+      "sha256": "84f2ed47bd12bd0242070b2c29544cf1ce786ef577080b03b6969fe18a0fad2a",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/maintain-verification-skill/SKILL.md",
+      "sha256": "e5f177d072df75783591572368d1cb86ce99fbbceb91a832814761cce6715232",
       "class": "generic"
     },
     {
@@ -297,6 +337,21 @@
     {
       "path": "stack/skills/shipping-and-launch/SKILL.md",
       "sha256": "a7d2383f2bac356b3e27da6b5b244fc28258ebb5cb0cc4dd6ea4bc11e900fb3b",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/show-me-your-work/references/decision-log-template.tsv",
+      "sha256": "e41f14876ec851a603b03a168c4ce63b46c4cd2588b8e4668a8c988d9b37ffa5",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/show-me-your-work/scripts/log.sh",
+      "sha256": "edee4e84f4f8836bb712c5ae4c14c0928b5a3fe6a1cbcff7647c32e575991d8e",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/show-me-your-work/SKILL.md",
+      "sha256": "e3a16758c0b711433c25121b80ead32165d71927d5b1b2e925a5a8e4cab62a51",
       "class": "generic"
     },
     {

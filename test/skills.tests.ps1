@@ -59,6 +59,10 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
         # frontmatter keys, model aliases, and mode labels quoted in prose
         'allowed-tools', 'user-invocable', 'devstral-small', 'mistral-5-0-nano', 'threads-only',
         'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017', 'best-of',
+        # tool names and feature-map example ids quoted in prose
+        'py-spy', 'verified-unreachable',
+        'create-open', 'create-save', 'create-cancel', 'create-cli',
+        'search-open', 'search-open-result', 'search-match', 'search-empty', 'search-clear', 'search-cli',
         # pstack-adoption ports landing in later phases of docs/tasks/pstack-adoption.md
         # (skills): remove from this list when the skill dir lands
         'benchmark-checklist', 'show-me-your-work', 'figure-it-out', 'no-comments',
