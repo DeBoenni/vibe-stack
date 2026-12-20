@@ -286,7 +286,112 @@
     },
     {
       "path": "stack/skills/using-vibe-stack-skills/SKILL.md",
-      "sha256": "f21985fe3df407280acacccf51d037aabe0e9ba80d5d70103bddc6e2aaca330b",
+      "sha256": "66326602c09cc28f519e86341f0d9c6e89a5c9840978dff297ffd4907fe79ff6",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/authoring-a-skill.md",
+      "sha256": "d6ac7cf42dba6b241ab97cb2cccf862425030d6481316304eedd4d0dd2f52b77",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/autonomous-run.md",
+      "sha256": "cdd1fbd46c0f855fd61fa56f6241cbc1b413b4909c81e7a0acf21d44e030db5d",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/babysit.md",
+      "sha256": "56ef122f9cf5f694c1167ba0edcdc411a2b0616be2400ae7c8cdea80b76e84fd",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/bug-fix.md",
+      "sha256": "b28e999083d8cf37a8421df5221517f18099350795a3c39c067984132c68c25b",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/eval.md",
+      "sha256": "dafb166b4a98e33505bf82e5be780d6af502d8edb0e8f13554033b12e9e81786",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/feature.md",
+      "sha256": "de3f65650aa4248d900bdec9a22281412da3d7835052137b83f05aba390e2be7",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/hillclimb.md",
+      "sha256": "f82a57484a9d1e0956abe00762ca47dcf1005db4de3db34c2f20e79249970954",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/investigation.md",
+      "sha256": "d63719a7d2b8ce1dbda3bd066e6ad820f5225a2b838bc694f032d845069d5477",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/multi-phase-plan.md",
+      "sha256": "085504ccfc723d16db89aa6d4043d8b66997014b9287d1e35b75fb5cf3fef775",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/opening-a-pr.md",
+      "sha256": "8f9f81442fb7ddebe617aec68cbbc8c9920ad0321d546cf96bf0c617e6d69024",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/pause-safely.md",
+      "sha256": "5db7ed9af053b316156708ce43d40a2d179835c36c7ff7751bc8f14bdb0f94e5",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/perf-issue.md",
+      "sha256": "e127ad50eb922da61384399051093cb83f0f631e59d73245d2b26babe74158d1",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/prototype.md",
+      "sha256": "dbf83038b71968304f860f2717ca36f573f13f1278a43c5662b6bf6678d07eb6",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/refactoring.md",
+      "sha256": "317d07ea267f608f51ab43eacc48ecb353d4767e4b5c352d2315f4155ebc34da",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/runtime-forensics.md",
+      "sha256": "2b1e834d3e40c498947b2bba1cdfc0599cb9e5a3396dd1199442dd533adc335b",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/session-pickup.md",
+      "sha256": "6201b00672acaf71685bc9bdd27a61c0d43cc773b86aacf63dab6476e34c4b62",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/shipping.md",
+      "sha256": "922c87b8639fd7351f40027266cc511ce17f29563e05fee2f36fe7c39b6c9f9a",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/trace-forensics.md",
+      "sha256": "4157ef723805187bc9429db931ded2c0544be55475985dd503bc310a426e1b7d",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/playbooks/visual-parity.md",
+      "sha256": "96314c2738f35be8035519fe39636d23c9d85a7da773b592fb34aef0ba3871a2",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/SKILL.md",
+      "sha256": "24676d7738d48c0e1b5981d1808a5793ded23cc78f9cdae42d62dc032d2b4c61",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/vibe-mode/worker.md",
+      "sha256": "2be87af7b36e855e12a82b7ed5b74bd0534fb48eb19eb5428767ec85500a0ba8",
       "class": "generic"
     }
   ]

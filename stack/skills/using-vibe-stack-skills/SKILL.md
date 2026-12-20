@@ -36,7 +36,8 @@ Task arrives
     ├── Writing docs/ADRs? ───────────→ documentation-and-adrs
     ├── Adding logs/metrics/alerts? ───→ observability-and-instrumentation
     ├── Deploying/launching? ───────────→ shipping-and-launch
-    └── A principle applies mid-task? ──→ principle-* (24 redirect one-pagers, see Principles)
+    ├── A principle applies mid-task? ──→ principle-* (24 redirect one-pagers, see Principles)
+    └── Non-trivial multi-step work? ──→ vibe-mode (orchestrator + playbooks)
 ```
 
 **Not installed:** the upstream agent-skills pack also ships `frontend-ui-engineering`,
@@ -187,6 +188,43 @@ Some phrases match more than one skill. When they do, the first rule wins:
 - Scheduled or autonomous re-runs of any of the above → Vibe's `cron` tool; the skills
   themselves refuse non-interactive contexts (see each skill's "Loading Constraints").
 
+## Help Questions vs. Work Requests
+
+A "which skill?" or "how do I?" question does **not** start work — answer it from this map and let
+the human send the prompt. A message that asks for work ("fix this bug", "ship this") is not a
+help question: run it under `vibe-mode` and pick the playbook there.
+
+## Routing: Pick a Skill for the Situation
+
+| Situation | Route |
+|---|---|
+| "How does X work?" — walk the code | `how` |
+| "Why was it built this way?" — the record (ADRs, git log, PRs) | `why` |
+| "Explain X to me" — tutorial-style output | `teach` |
+| "What did I work on / where was I?" — resume context | `recall`, then `vibe-mode` playbooks/session-pickup |
+| "Babysit this PR" / "check on PR 123" | `vibe-mode` → Babysit playbook (drives to merge-ready; never merges without the human) |
+| "Land the stack" | `vibe-mode` → Shipping playbook |
+| "Take over this branch/session" | `vibe-mode` → Session pickup playbook |
+| "Pause safely" | `vibe-mode` → Pause safely playbook |
+| "Plan this multi-PR work" | `vibe-mode` → Multi-phase plan playbook (writes the plan, does not implement) |
+| "Run this unattended / overnight" | `vibe-mode` → Autonomous run playbook (wake mechanism: `cron`) |
+| Contested design, want adversaries | `interrogate` |
+| Change-impact: what else breaks | `blast-radius` |
+| Parallel workers on disjoint parts | `swarm` |
+| Race candidate implementations, keep the best parts | `arena` |
+| Design before code | `architect` |
+
+**Close calls:**
+
+- `how` vs `why` vs `teach`: `how` walks the code as it is, `why` reads the record of decisions
+  (layer-2 ADRs, git log, PR descriptions), `teach` produces an explanation for a learner.
+  Same subject, three different sources — pick by which source answers the question.
+- `swarm` vs `arena`: `swarm` partitions one job across N workers and merges into one report;
+  `arena` races N independent candidate solutions and grafts the best parts. Partition vs. race.
+- `interrogate` vs `blast-radius`: `interrogate` attacks a contested design or change with
+  adversaries that must prove findings; `blast-radius` maps what a concrete change breaks, proven
+  by running it. Attack the decision vs. measure the impact.
+
 ## When to Spawn a Persona (vs. Apply the Skill In-Session)
 
 The personas in `.vibe/agents/` (spawnable by config name; decision table in
@@ -254,6 +292,7 @@ they are also cited by name from other skills, personas, and playbooks:
 |-------|-------|-----------------|
 | Stack | vibe-stack-init | Initialize the vibe-stack (AGENTS.md, .vibe/, hooks, tests) in a project |
 | Stack | vibe-stack-update | Refresh generic stack files in an initialized project (never template-rendered ones) |
+| Orchestrate | vibe-mode | Task-scoped orchestrator: pick a playbook, run it, cite principles in replies |
 | Define | interview-me | Surface what the user actually wants before any plan, spec, or code exists |
 | Define | idea-refine | Refine ideas through structured divergent and convergent thinking |
 | Define | spec-driven-development | Requirements and acceptance criteria before code |
