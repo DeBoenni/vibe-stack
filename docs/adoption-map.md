@@ -43,4 +43,4 @@ unsupported frontmatter keys dropped), guarded by the "no Cursor/agent-skills re
 | `skills/ketchup-video`, `make-bot-ui`, `bro`, `automate-me`, `ketchup` | not ported | — | explicitly out of scope (plan §5) |
 
 Personas default to all six at init with per-project opt-out via `PERSONA_NAMES` (plan Q6); the
-spawn validator (`Validate-Subagent-Spawn.ps1.template`) and `AGENTS.md` render from it.
+spawn validator (`Validate-Subagent-Spawn.sh.template`) and `AGENTS.md` render from it.

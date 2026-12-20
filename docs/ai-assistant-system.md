@@ -28,7 +28,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
    (`ai-workflow.md`), delegation (`delegation-workflow.md`), quality bar
    (`definition-of-done.md`), handoff (`session-handoff-template.md`), plus project-specific
    checklists (security, testing).
-4. **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.ps1`) — contract: JSON payload on stdin,
+4. **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) — contract: JSON payload on stdin,
    answer via exit code + stdout, fresh process per event, fail-open on error. In a prior private project:
    `session-context` (session_start), `guard-shell` + `guard-git-commit-push` (pre_tool, deny
    matrix), `validate-subagent-spawn` (pre_tool on `agents_spawn`), `post_agent` hooks for review
@@ -46,7 +46,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 ## Guard principle
 
 Vibe only reports a broken agent/hook file as a startup warning, and hooks fail open at
-runtime — therefore a project-local test suite (pattern: `Vibe-Config.Tests.ps1`, 35 tests in
+runtime — therefore a project-local test suite (pattern: `vibe-config.tests.sh`, 35 tests in
 a prior private project) enforces consistency: persona↔TOML, hook↔script, AGENTS.md paths exist, hook behavior
 (deny/allow) against sample payloads. The `.vibe/` guard tests must stay **optional** (register
 zero tests when `.vibe/` is absent) so repo exports without the AI config stay green.
