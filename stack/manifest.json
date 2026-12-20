@@ -56,12 +56,12 @@
     },
     {
       "path": "stack/skills/code-review-and-quality/SKILL.md",
-      "sha256": "053e9ab920e53a624000ad2caa27f1b49c48b227a9f65fc454f29e58061ed697",
+      "sha256": "90a26d078fcc4b00bbf1ea8e2a492b410a246d8bd155cebd0319782911bf3cb9",
       "class": "generic"
     },
     {
       "path": "stack/skills/code-simplification/SKILL.md",
-      "sha256": "c7dd40a56b99c0d154a2f04309566eaf1bf429459ffaabdbdf2c3adadab235c6",
+      "sha256": "b96917a30d9e17d64eebdf901b38a480e91d60c3f3d0e04901a82135975d7081",
       "class": "generic"
     },
     {
@@ -76,12 +76,12 @@
     },
     {
       "path": "stack/skills/constraint-driven-development/SKILL.md",
-      "sha256": "30893d43b224f586a24d6b7ca37eab9110ae06269ee30d9875a0a5314acfac78",
+      "sha256": "2edf9d77fe4508362fb3e824ee753872ea8e82d6153e39b580681cf2f46cc0cd",
       "class": "generic"
     },
     {
       "path": "stack/skills/context-engineering/SKILL.md",
-      "sha256": "e41120c92daa3c94ee74b1e1c15b80a508e118f273baa860184eeb68b09c8fb2",
+      "sha256": "06d48ebc4be575f12449f176e9277c6b50dac619c2fd2e5d69ffee1a2f176252",
       "class": "generic"
     },
     {
@@ -116,22 +116,22 @@
     },
     {
       "path": "stack/skills/debugging-and-error-recovery/SKILL.md",
-      "sha256": "0cec2daaa753d2e7db2c5d1a59e48d7254bd51c3c29b5a0180430cb0294f145c",
+      "sha256": "fde4969dcd7473d32b694b090ce58766a4e6356557f6cc2640638b9305ba13fa",
       "class": "generic"
     },
     {
       "path": "stack/skills/deprecation-and-migration/SKILL.md",
-      "sha256": "4d2b2734f0b5bf728862ea51f48c922f50e7d8d9605356a8431d6a432582e737",
+      "sha256": "81634a2b1557ddb2ed421f3518da1fa677da5af4225c26a0ce9efbee4b52f7f9",
       "class": "generic"
     },
     {
       "path": "stack/skills/documentation-and-adrs/SKILL.md",
-      "sha256": "65035b0facf863cead9824b9f74dd993bdc1945b7f2f6d01cce43cdf01005bf6",
+      "sha256": "514d5e0461dea6a62aca268ebf52d2654f43aac05e35210722acda8be44740d8",
       "class": "generic"
     },
     {
       "path": "stack/skills/doubt-driven-development/SKILL.md",
-      "sha256": "177658a9452cfd6645b5344cb9489c8a6a545065c904b0ab695331fb4a2a9bd4",
+      "sha256": "408a19bf9554c90de8de03fe66fd522439f1c71eab3ef2cf6c49c5840b0ab3ec",
       "class": "generic"
     },
     {
@@ -141,7 +141,7 @@
     },
     {
       "path": "stack/skills/git-workflow-and-versioning/SKILL.md",
-      "sha256": "c23a918254e0f02823d18bf547503b3f1a38432dd29776a41ce762dfdc2922ac",
+      "sha256": "d1faf1bae8fb5bca1c0e79689cad88a728be377bcd80b4a8525ce89995eb58a7",
       "class": "generic"
     },
     {
@@ -181,7 +181,7 @@
     },
     {
       "path": "stack/skills/incremental-implementation/SKILL.md",
-      "sha256": "b14665e61db3ccf10e52b6859e59479017d6cf84aab677a44a6d22c0915a68f7",
+      "sha256": "ba778835184df2e6c7637a0e31d2ce8714a2f83478a277b242116983d7721000",
       "class": "generic"
     },
     {
@@ -216,7 +216,7 @@
     },
     {
       "path": "stack/skills/observability-and-instrumentation/SKILL.md",
-      "sha256": "dfabab1140a056a7516c26797bd0e4dded2e13ab68b39260d7e0753524c1d612",
+      "sha256": "099c25cfd04fa70dff756800aa8a4eb52ae6bc1f48f0ef0aa902fa305bad9399",
       "class": "generic"
     },
     {
@@ -376,7 +376,7 @@
     },
     {
       "path": "stack/skills/shipping-and-launch/SKILL.md",
-      "sha256": "a7d2383f2bac356b3e27da6b5b244fc28258ebb5cb0cc4dd6ea4bc11e900fb3b",
+      "sha256": "fc94207466c0c836416c90a066f3a02ca1aa9fd8d7da5c322203b884cc8dc84a",
       "class": "generic"
     },
     {

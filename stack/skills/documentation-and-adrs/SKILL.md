@@ -299,3 +299,9 @@ After documenting:
 - [ ] No commented-out code remains
 - [ ] Rules files (`AGENTS.md`, `CONSTRAINTS.md` if present) are current and accurate
 - [ ] Prose edits preserve source details, decision trade-offs, and qualifiers without adding unsupported guarantees
+
+## Writing-Standard Complements
+
+- `technical-writing` is the layered writing standard (Diátaxis mode first, Google developer style, STE, Global English) for docs, READMEs, PR descriptions, and commit messages.
+- `unslop` removes AI-tell patterns from any prose you write or edit.
+- `no-prose` audits agent-facing prose itself: encode enforceable rules as types/lints/tests, prune the rest by blinded ablation.

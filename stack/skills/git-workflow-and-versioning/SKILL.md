@@ -358,3 +358,9 @@ For every release (anything with consumers):
 - [ ] The version bump matches the change: breaking → major, additive → minor, fix → patch
 - [ ] The release is tagged, and the version is derived from the tag, not hand-edited out of sync
 - [ ] The changelog has a curated, human-readable entry grouped by impact for this version
+
+## Playbook Complements (stacked PRs, landing)
+
+- Open PRs per the `vibe-mode` opening-a-pr playbook (`../vibe-mode/playbooks/opening-a-pr.md`): title `type(scope): subject`, body under 40 lines with `## Why`, `## What changed`, `## Scope`, `## Tradeoffs`, `## Blast Radius`, `## Verification`.
+- Drive a PR to merge-ready with the babysit playbook; never merge without the human. Land a verified stack with the shipping playbook (`../vibe-mode/playbooks/shipping.md`): independent verdicts per PR, land only the contiguous verified run bottom-up, patch-id rule for rebase drift, stop at the ceiling.
+- Multi-PR work: the multi-phase-plan playbook (`../vibe-mode/playbooks/multi-phase-plan.md`) writes the plan (one PR = one verifiable change) and does not implement it.
