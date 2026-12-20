@@ -1,7 +1,11 @@
 {
   "name": "vibe-stack",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "migrations": [
+    {
+      "note": "Project-surface scripts are now POSIX sh, not PowerShell (docs/runtime-environments.md): hooks render to .vibe/hooks/*.sh with commands sh .vibe/hooks/<Name>.sh, shared helpers in .vibe/hooks/lib.sh (generic), Session-Context is Session-Context.sh, and the placeholder engine is skills/vibe-stack-init/scripts/render-templates.sh (same CLI and output contract). Repo-side test tooling (test/*.ps1) stays ps1. Requires a POSIX sh where Vibe runs sessions: Git Bash on Windows (Git for Windows), /bin/sh on Linux/macOS. Projects initialized before 0.4.0 keep their .ps1 hooks (class template, never overwritten) — re-run vibe-stack-init in a fresh project or migrate the hook files by hand to get the sh hooks.",
+      "version": "0.4.0"
+    },
     {
       "version": "0.3.0",
       "note": "pstack adoption (docs/tasks/pstack-adoption.md, docs/adoption-map.md; pstack MIT): +47 generic skills — 24 principle-* redirects, vibe-mode orchestrator + worker.md + 19 playbooks, swarm/arena/interrogate, how/why/teach/recall, architect/blast-radius, benchmark-checklist/show-me-your-work, the verification-skill quartet, sharpen/reframe/in-your-own-words, unslop/no-comments/no-prose/correct/reflect/figure-it-out/technical-writing/typescript-best-practices; 12 existing skills extended with cross-reference sections; test-driven-development gained the upstream tdd skip conditions. New rendered at init: delegate-worker, comment-hunter, interrogator personas (default-on, per-project opt-out via PERSONA_NAMES; interrogator pins active_model/thinking). New repo-side guard: no Cursor/agent-skills residue in stack/skills or templates/. If your project pins PERSONA_NAMES, add the new personas there; vibe-stack-update never re-adds an opted-out persona."
@@ -14,8 +18,13 @@
   "description": "Reusable AI assistant stack for Mistral Vibe: generic process skills, persona/reference/hook templates, guard tests, init/update skills. Shape follows references/pstack/plugin.json. Files under stack/ are class generic (byte-identical into projects); templates/ render per project and are class template. This manifest does not list itself.",
   "files": [
     {
-      "path": "stack/hooks/Session-Context.ps1",
-      "sha256": "2a79028d827ac6158fc5f0aa04ea3aed185ef164917c8d4a70dd70f3ef005212",
+      "path": "stack/hooks/lib.sh",
+      "sha256": "852eb4922ea8583290223b7cf770c2bd55e3e47dd1a24ced3e2fb77f35c3b537",
+      "class": "generic"
+    },
+    {
+      "path": "stack/hooks/Session-Context.sh",
+      "sha256": "ecd0118771e41786c91e984303cc10ab979d92e9117b08582a3b784dfbd6dee7",
       "class": "generic"
     },
     {

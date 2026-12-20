@@ -130,7 +130,7 @@ sha256 + class in `.vibe/manifest.json`. Aborts without writing if `AGENTS.md`/`
 (unless you confirm) or if any placeholder is unresolved; if `.vibe/manifest.json` exists, the project
 is already initialized → use scenario 5. See `skills/vibe-stack-init/SKILL.md`.
 
-### 5. Keep an initialized project current (in Vibe): run the `vibe-stack-update` skill
+### 5. Keep an initialized project updated (in Vibe): run the `vibe-stack-update` skill
 
 Diffs `.vibe/manifest.json` against `stack/manifest.json`: class `generic` files are refreshed from
 `stack/` unless locally modified (then skipped and reported); class `template` files are
