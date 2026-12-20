@@ -1,9 +1,13 @@
 # pstack adoption — plan, open questions, task breakdown
 
 Companion to `docs/pstack-comparison.md` (the findings: inventories, overlap matrix, gaps,
-persona recommendations, harness mapping). This file is the plan + open questions. **No code has
-been changed**; all questions in §2 are now answered (decisions recorded inline below), so the
-§3 phases can start.
+persona recommendations, harness mapping). This file is the plan + open questions. All questions
+in §2 are answered (decisions recorded inline below).
+
+**Status: executed (v0.3.0).** Phases 0–10 and 12 are done: porting checklist at
+`docs/pstack-porting-checklist.md`, adoption map entry at `docs/adoption-map.md`,
+`stack/manifest.json` bumped to 0.3.0 with a migration note, `test/run-tests.ps1` green (19/19).
+Phase 11 (benny-as-cron, `automate-me`) stays out of scope for v1 per Q7.
 
 Source material: `references/pstack/` (gitignored, provenance only — nothing ships from there
 into `stack/` verbatim without the de-Cursoring pass).

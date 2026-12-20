@@ -1,7 +1,11 @@
 {
   "name": "vibe-stack",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "migrations": [
+    {
+      "version": "0.3.0",
+      "note": "pstack adoption (docs/tasks/pstack-adoption.md, docs/adoption-map.md; pstack MIT): +47 generic skills — 24 principle-* redirects, vibe-mode orchestrator + worker.md + 19 playbooks, swarm/arena/interrogate, how/why/teach/recall, architect/blast-radius, benchmark-checklist/show-me-your-work, the verification-skill quartet, sharpen/reframe/in-your-own-words, unslop/no-comments/no-prose/correct/reflect/figure-it-out/technical-writing/typescript-best-practices; 12 existing skills extended with cross-reference sections; test-driven-development gained the upstream tdd skip conditions. New rendered at init: delegate-worker, comment-hunter, interrogator personas (default-on, per-project opt-out via PERSONA_NAMES; interrogator pins active_model/thinking). New repo-side guard: no Cursor/agent-skills residue in stack/skills or templates/. If your project pins PERSONA_NAMES, add the new personas there; vibe-stack-update never re-adds an opted-out persona."
+    },
     {
       "version": "0.2.0",
       "note": "Skills audit applied to stack/skills (docs/TODO/vibe-stack_skills-audit.md): artifact locations now follow the knowledge-layers convention (plans -> docs/plans/<slug>/plan.md, specs -> docs/specs/, ADRs -> docs/adr/ DRAFT->Accepted; docs/ideas, docs/intent, docs/runbooks are layer-2); slash-command references removed (/loop -> Vibe cron tool); harness references mapped to Vibe (.vibe/skills, .vibe/agents spawn model, ask_user_question); a prior private project residue removed; commit authority is user-choosable via COMMIT_POLICY (AGENTS.md + guard-git-commit-push hook; skills that said 'commit every slice' now defer to it). New generic references: performance/accessibility/observability checklists. New rendered files at init: CONSTRAINTS.md (templates/constraints-md.template) and the run-fast-checks post-edit hook. If your project's skills told agents to write tasks/ or commit per slice, review those workflows."
@@ -441,7 +445,7 @@
     },
     {
       "path": "stack/skills/using-vibe-stack-skills/SKILL.md",
-      "sha256": "66326602c09cc28f519e86341f0d9c6e89a5c9840978dff297ffd4907fe79ff6",
+      "sha256": "cd29c8b2e9772977c0930b351642a0eaadd843b206616483e437efdcce9d7dd3",
       "class": "generic"
     },
     {

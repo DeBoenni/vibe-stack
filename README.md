@@ -11,7 +11,11 @@ Prior art for the shape of the pack:
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) — a plugin pack for Cursor
   (per-plugin manifest, `skills/` with `SKILL.md`, README/CHANGELOG per pack). The Vibe equivalent
   is the project-local `.vibe/` directory plus the auto-loaded `AGENTS.md` — vibe-stack packages
-  both as a distributable stack.
+  both as a distributable stack. Since 0.3.0, pstack's portable skills (24 `principle-*`,
+  the orchestrator mode → `vibe-mode` + 19 playbooks, fan-out, forensics, verification and
+  hygiene skills, 3 personas) are adopted into `stack/` / `templates/` in Vibe mechanics — see
+  [docs/adoption-map.md](docs/adoption-map.md) (pstack is MIT) and
+  [docs/tasks/pstack-adoption.md](docs/tasks/pstack-adoption.md) for the plan and decisions.
 - [agent-skills](https://github.com/addyosmani/agent-skills) — the open specification for the
   `SKILL.md` + YAML frontmatter (`name`/`description`) skill format. All skills in `stack/skills/`
   follow this format, so they stay portable across agent harnesses that support it.
@@ -138,7 +142,7 @@ not exist yet, otherwise listed for manual review; migration notes newer than th
 
 Prerequisite: the project folder must be **trusted** in Vibe — only then are the project-local
 `.vibe/skills/`, `.vibe/agents/` and `.vibe/hooks.toml` loaded. `AGENTS.md` at the project root is
-auto-loaded at every session start. None of the 20 skills sets `user-invocable: false`, so all of
+auto-loaded at every session start. None of the 71 skills sets `user-invocable: false`, so all of
 them are user-invocable:
 
 - **Slash command:** `/test-driven-development fix the login bug` — user-invocable skills show in
@@ -151,6 +155,7 @@ Examples (triggers abridged from the skills' own frontmatter in `stack/skills/`)
 
 | Situation / you say | Skill that applies | Frontmatter trigger |
 |---|---|---|
+| Non-trivial multi-step task | `vibe-mode` (orchestrator + playbooks) | "Use … when a task spans investigation, design, implementation, verification, or shipping" |
 | Vague ask — "build me X" | `interview-me`, then `idea-refine` | "Use when an ask is underspecified…" |
 | New feature, no spec yet | `spec-driven-development` | "Use when starting a new project, feature, or significant change and no specification exists yet" |
 | Spec exists, need tasks | `planning-and-task-breakdown` | "Use when you have a spec or clear requirements and need to break work into implementable tasks" |
