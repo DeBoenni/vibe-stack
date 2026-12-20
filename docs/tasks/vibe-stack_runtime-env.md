@@ -1,7 +1,6 @@
 **How/where can/should vibe-stack run?**
 
-Currently it uses ps1-files to have tests and kind of a safeguard.
-What is expected of the user, to use vibe-stack?
-How should hooks be written, depending on the runtime environment?
-
-Does it only have to be Windows, or is Linux supported?
+RESOLVED — decision and usage examples in [docs/runtime-environments.md](../runtime-environments.md):
+project-facing scripts/hooks are POSIX sh (Git Bash on Windows, /bin/sh on Linux/macOS — the same
+shell Vibe runs hook commands in); repo-internal test tooling stays ps1 (pwsh preinstalled on all
+GitHub-hosted runners). Git Bash on Windows is a documented prerequisite.
