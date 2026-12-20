@@ -4,7 +4,7 @@ Which templates must be written so that `vibe-stack-init` can initialize a new p
 
 ## The placeholder engine
 
-`skills/vibe-stack-init/scripts/render-templates.ps1` substitutes `{{NAME}}` placeholders over
+`skills/vibe-stack-init/scripts/render-templates.sh` substitutes `{{NAME}}` placeholders over
 the templates listed in `skills/vibe-stack-init/references/install-map.json`:
 
 - Placeholders are UPPER_SNAKE: `{{NAME}}`. `defaults.json` keys are lowercase — the two never
@@ -90,7 +90,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{PROTECTED_DIR_LIST}}`,
   `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
   `{{COMMIT_POLICY}}`.
-- `Run-Fast-Checks.ps1.template`: post_tool hook on `write_file`/`edit` running
+- `Run-Fast-Checks.sh.template`: post_tool hook on `write_file`/`edit` running
   `{{FAST_CHECK_COMMAND}}` (the constraint-driven-development level-2 fast checks; default is a
   visible stub until configured).
 
@@ -115,7 +115,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 
 ## Quality criteria for templates
 
-1. Rendered output is syntactically valid (TOML parses, PowerShell parses, Markdown lints).
+1. Rendered output is syntactically valid (TOML parses, sh scripts pass `sh -n`, Markdown lints).
 2. No unresolved `{{PLACEHOLDER}}` in the output (the init skill checks, aborts otherwise).
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —

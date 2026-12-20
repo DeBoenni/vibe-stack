@@ -52,7 +52,7 @@ No code was changed for this document. Plan and open questions live in
 ## 2. What vibe-stack is (current state)
 
 - A **distributable stack for Mistral Vibe**: rendered into any project by the meta-skill
-  `vibe-stack-init` (interview + repo analysis → `values.json` → `render-templates.ps1` →
+  `vibe-stack-init` (interview + repo analysis → `values.json` → `render-templates.sh` →
   `AGENTS.md` + `.vibe/` + guard tests + `.vibe/manifest.json`), kept current by
   `vibe-stack-update` (manifest sha256 diff; `generic` files refresh, `template` files never
   overwritten).
@@ -64,7 +64,7 @@ No code was changed for this document. Plan and open questions live in
   `observability-and-instrumentation`, `planning-and-task-breakdown`, `security-and-hardening`,
   `shipping-and-launch`, `source-driven-development`, `spec-driven-development`,
   `test-driven-development`, `using-vibe-stack-skills`), 4 references (session-handoff-template,
-  performance/accessibility/observability checklists), 1 hook (`Session-Context.ps1`).
+  performance/accessibility/observability checklists), 1 hook (`Session-Context.sh`).
 - `templates/` (class **template**, `{{PLACEHOLDER}}`-rendered at init): `agents-md.template`,
   `constraints-md.template`, 3 personas (`code-reviewer`, `security-auditor`, `test-engineer` —
   each a `.md` persona + `.toml` spawnable subagent profile, report-only ones disable
@@ -74,7 +74,7 @@ No code was changed for this document. Plan and open questions live in
 - Five knowledge layers (`docs/knowledge-layers-convention.md`): AGENTS.md/CONSTRAINTS.md →
   docs/adr|specs|plans|analyses|ideas|intent|runbooks|graphs → src+test → `.vibe/` → session
   scratchpad handoff. Guard principle: hooks fail open, so project-local guard tests
-  (`vibe-config.Tests.ps1`) enforce consistency.
+  (`vibe-config.tests.sh`) enforce consistency.
 - Harness: Vibe — `.vibe/` + auto-loaded `AGENTS.md`, child agents via spawn, `cron` tool instead
   of `/loop`, `ask_user_question`, worktrees. Known debt: the 20 skills were adopted verbatim from
   FillPDF and still carry Claude Code/agent-skills harness drift (see

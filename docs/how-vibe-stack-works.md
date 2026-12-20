@@ -20,6 +20,12 @@ updating only the generic files and never overwriting the project-adapted ones. 
 is guarded by tests on both sides, and the human stays in the loop: nothing reaches a default
 branch without a PR and human approval.
 
+Which script language runs where is decided by surface, not OS
+([docs/runtime-environments.md](runtime-environments.md)): everything rendered into a project
+or run inside a Vibe session (hooks, guard tests, the render engine) is POSIX sh, because Vibe
+runs hook commands in the same shell as its bash tool (Git Bash on Windows, `/bin/sh` on
+Linux/macOS); the repo-internal tooling under `test/` stays PowerShell.
+
 ```
 Human ──task/goals──▶ Vibe agent session ◀──runs── vibe-stack-init / vibe-stack-update
                         │                              (skills/ in this repo)
@@ -39,9 +45,9 @@ vibe-stack repo itself ◀── PR + human approval ── proposed stack chang
 
 | Part | What it is | Goal | Class |
 |---|---|---|---|
-| `stack/` | The generic, byte-identical-transferable part: 20 process skills (`stack/skills/`), 4 generic reference docs (`session-handoff-template.md`, performance/accessibility/observability checklists), and the universal `Session-Context.ps1` hook | One copy of the "how we work" process knowledge that every project gets 1:1; tracked with sha256 in `stack/manifest.json` so `vibe-stack-update` can safely refresh it | **generic** |
+| `stack/` | The generic, byte-identical-transferable part: 20 process skills (`stack/skills/`), 4 generic reference docs (`session-handoff-template.md`, performance/accessibility/observability checklists), and the universal `Session-Context.sh` hook | One copy of the "how we work" process knowledge that every project gets 1:1; tracked with sha256 in `stack/manifest.json` so `vibe-stack-update` can safely refresh it | **generic** |
 | `templates/` | Placeholder templates (`{{NAME}}`): `agents-md.template`, `constraints-md.template`, persona `.md`/`.toml` pairs, 5 workflow references, `hooks.toml` + 6 hook scripts, `vibe-config.tests.template`, `manifest.json.template` | The project-adapted files, rendered per project at init (placeholders instead of hard-coded values); once rendered they are project-owned and **never overwritten** by update | **template** |
-| `skills/` | The two meta-skills that operate the stack: `vibe-stack-init` (interview + repo analysis + render + self-check) and `vibe-stack-update` (manifest diff), plus the placeholder engine `vibe-stack-init/scripts/render-templates.ps1` and `vibe-stack-init/references/install-map.json` + `defaults.json` | Make the stack initializable in any future project and maintainable afterwards — this is the "meta" layer that works *on* the stack, not in projects | meta |
+| `skills/` | The two meta-skills that operate the stack: `vibe-stack-init` (interview + repo analysis + render + self-check) and `vibe-stack-update` (manifest diff), plus the placeholder engine `vibe-stack-init/scripts/render-templates.sh` and `vibe-stack-init/references/install-map.json` + `defaults.json` | Make the stack initializable in any future project and maintainable afterwards — this is the "meta" layer that works *on* the stack, not in projects | meta |
 | `test/` | Dependency-free test runner (`run-tests.ps1`) + tests for skills format, manifest hashes, and template rendering (incl. "no project-specific content ships from `stack/`") | Guard the stack repo itself: a broken skill/manifest/template fails loudly; `test/regenerate-manifest.ps1` refreshes `stack/manifest.json` after `stack/` edits | guard |
 | `docs/` | The conventions and decisions: `ai-assistant-system.md` (the installed system), `knowledge-layers-convention.md` (five layers + two graph lifetimes), `adoption-map.md` (FillPDF → vibe-stack), `template-spec.md`, this document | The "why" of the stack — the decision trail, kept in the repo so any agent (or human) can read the rationale | knowledge |
 | `references/` | Gitignored local source material: the FillPDF export (`references/FillPdf-vibe/`), upstream `agent-skills`, `pstack` | Provenance only — nothing here is shipped into an initialized project | local-only |
@@ -62,7 +68,7 @@ Run in a new project, the init skill turns `stack/` + `templates/` into a workin
    runner/command, default branch, ephemeral dirs.
 5. **Build `values.json`** — every `{{PLACEHOLDER}}` must be covered by values, template comment
    defaults, or `defaults.json`.
-6. **Render** — `render-templates.ps1` follows `install-map.json`:
+6. **Render** — `render-templates.sh` follows `install-map.json`:
    - `copy`/`copy-tree` entries (all of `stack/`) are written byte-identical → class `generic`;
    - `render` entries (`templates/`) get `{{NAME}}` substituted. Resolution order (highest wins):
      `-Values` file → comment defaults in the template (`# default: NAME = value`) →
@@ -71,12 +77,12 @@ Run in a new project, the init skill turns `stack/` + `templates/` into a workin
    - the project manifest `.vibe/manifest.json` is rendered last (`{{STACK_NAME}}`,
      `{{STACK_VERSION}}`, `{{GENERATED_FILES}}`).
 7. **Self-check + report** — no unresolved `{{...}}` may remain; the rendered guard tests
-   (`test/vibe-config.Tests.ps1`) must pass; one hook is smoke-tested by hand. Then report
+   (`test/vibe-config.tests.sh`) must pass; one hook is smoke-tested by hand. Then report
    what was created and that template-rendered files are project-owned.
 
 Result in the project: `AGENTS.md`, `CONSTRAINTS.md`, `.vibe/skills/` (20 skills, generic),
 `.vibe/agents/` (personas), `.vibe/references/`, `.vibe/hooks.toml` + `.vibe/hooks/`,
-`.vibe/manifest.json`, and `test/vibe-config.Tests.ps1` — exactly the entries of
+`.vibe/manifest.json`, and `test/vibe-config.tests.sh` — exactly the entries of
 `install-map.json`.
 
 ## How the parts connect: the update flow (`vibe-stack-update`)
@@ -112,11 +118,11 @@ stack (details: [`ai-assistant-system.md`](ai-assistant-system.md)):
 - **Personas** (`.vibe/agents/*.md` + `*.toml`) are spawned by config name as subagents for
   judgment work (code-reviewer, security-auditor report-only; test-engineer may write tests);
   the `validate-subagent-spawn` hook enforces the spawn contract (task + expected report).
-- **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.ps1`) run as fresh processes per event:
+- **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) run as fresh processes per event:
   JSON payload on stdin, exit code + stdout answer, fail-open on error — but tool-boundary
   violations (force push, forbidden commands, forbidden staged files, push to the default branch)
   are denied outright. The `guard-git-commit-push` hook enforces the chosen commit policy.
-- **Guard tests** (`test/vibe-config.Tests.ps1` in the project) enforce that persona↔TOML,
+- **Guard tests** (`test/vibe-config.tests.sh` in the project) enforce that persona↔TOML,
   hook↔script and AGENTS.md knowledge-map paths stay consistent — Vibe only warns on a broken
   config, so the tests make it fail loudly. They register zero tests when `.vibe/` is absent,
   so plain exports stay green.
@@ -130,7 +136,7 @@ stack (details: [`ai-assistant-system.md`](ai-assistant-system.md)):
 2. **Maintainable** — manifest-diff updates refresh generic files, never clobber project-owned
    template output, and print migration notes for behavior changes.
 3. **Guarded, not trusted** — fail-open hooks plus guard tests on both sides (this repo's
-   `test/`, the project's `vibe-config.Tests.ps1`) make a broken setup fail loudly.
+   `test/`, the project's `vibe-config.tests.sh`) make a broken setup fail loudly.
 4. **Human in the loop** — rules load automatically, but approval of specs, merges and stack
    changes stays with the human.
 
