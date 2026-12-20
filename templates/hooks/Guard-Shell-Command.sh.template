@@ -4,7 +4,7 @@
 # the whole session tree. Denies commands the project forbids.
 #
 # The deny matrix is data-driven: generic defaults below, project-specific additions
-# rendered in from {{FORBIDDEN_COMMAND_RULES}} (one rule per line: <ERE pattern><TAB><reason>)
+# rendered in from the FORBIDDEN_COMMAND_RULES value (one rule per line: <ERE pattern><TAB><reason>)
 # and read-only directories from {{PROTECTED_DIR_LIST}} (comma- or space-separated).
 # Patterns are ERE, matched case-insensitively; word boundaries are \< and \>.
 # (\b is not portable across GNU/BSD grep).
@@ -31,6 +31,7 @@ EOF
 # read-only directories: deny writes into them (dir list is word-split on purpose: plain paths)
 protectedList=$(printf '%s' '{{PROTECTED_DIR_LIST}}' | tr ',' ' ')
 for dir in $protectedList; do
+    while :; do case $dir in */) dir=${dir%/} ;; *) break ;; esac; done
     esc=$(regex_escape "$dir")
     rules="$rules
 \<(cp|copy|move|mv|rm|del|rd|rmdir|erase|echo|set-content|out-file|tee|add-content)\>[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place"

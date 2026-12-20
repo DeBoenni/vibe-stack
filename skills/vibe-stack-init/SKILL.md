@@ -25,7 +25,9 @@ documented prerequisite there; on Linux/macOS `/bin/sh` is built in.
 
 - If `AGENTS.md` or `.vibe/` already exist in the project root: abort unless the user explicitly
   confirms an overwrite. If `.vibe/manifest.json` exists, the project is already initialized —
-  point to `vibe-stack-update` instead.
+  point to `vibe-stack-update` instead. The render engine enforces this too: without `-Force` it
+  exits 1 when `AGENTS.md` or `.vibe/` exist in the project root — pass `-Force` only on explicit
+  user confirmation.
 - The project should be a git repo (`git rev-parse --is-inside-work-tree`); if not, `git init`
   first (ask the user).
 
@@ -42,7 +44,8 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 5. Commit style, merge policy, and commit policy? (`COMMIT_STYLE`, `MERGE_POLICY`, `COMMIT_POLICY` — pr-human-approval / agent-commits-per-slice / human-commits-only; the guard hook enforces it)
 6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, `docs/graphs/`)
 7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
-8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)
+8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/, vendor/` — comma-separated;
+   trailing slashes are stripped by the rendered hook)
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES` —
    one rule per line as `<ERE pattern><TAB><reason>`; `FORBIDDEN_PATTERN_LIST` — one ERE per line,
    comma-separated also accepted)
@@ -89,8 +92,9 @@ sh <stack root>/skills/vibe-stack-init/scripts/render-templates.sh `
 Linux/macOS.) This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from
 `stack/skills/`, personas/references/hooks rendered from `templates/`, `Session-Context.sh`,
 `lib.sh` and `session-handoff-template.md` copied from `stack/`), `test/vibe-config.tests.sh`,
-and `.vibe/manifest.json`. On exit 1 (unresolved placeholders) nothing was written — fix the
-values and re-run. Use `-DryRun` first if unsure.
+and `.vibe/manifest.json`. On exit 1 (unresolved placeholders, broken rendered shell, or an
+already-initialized project without `-Force`) nothing was written — fix the values/flags and
+re-run. Use `-DryRun` first if unsure.
 
 ## 6. Self-check
 

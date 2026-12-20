@@ -335,6 +335,50 @@ try {
         Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
         Assert-Equal 'hello values-win' (Get-Content -LiteralPath (Join-Path $pproj 'x.txt') -Raw).Trim() '-Values must win over comment defaults'
     }
+    Test-Case 'engine refuses re-init without -Force (exit 1, files untouched); -Force overwrites' {
+        $rproj = Join-Path $tmp2 'reinit'
+        New-Item -ItemType Directory -Path $rproj -Force | Out-Null
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "first render must succeed. output: $out"
+        Assert-FileExists (Join-Path $rproj 'AGENTS.md')
+        Add-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Value 'HUMAN EDIT MARKER'
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "re-render without -Force must exit 1. output: $out"
+        Assert-True ((Get-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Raw) -match 'HUMAN EDIT MARKER') 'AGENTS.md must be untouched without -Force'
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map, '-Force') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "re-render with -Force must succeed. output: $out"
+        Assert-False ((Get-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Raw) -match 'HUMAN EDIT MARKER') '-Force must overwrite'
+    }
+
+    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES and trailing-slash PROTECTED_DIR_LIST render an enforcing hook' {
+        $mproj = Join-Path $tmp2 'multiline'
+        New-Item -ItemType Directory -Path $mproj -Force | Out-Null
+        $vals = Join-Path $tmp2 'ml-values.json'
+        @{
+            FORBIDDEN_COMMAND_RULES = "\<sudo[[:space:]]+`tno sudo here`n\<shutdown[[:space:]]+`tno shutdown here"
+            PROTECTED_DIR_LIST = 'docs/adr/'
+        } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $mproj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render with multi-line rules must pass the engine's sh -n guard. output: $out"
+        $hook = Join-Path $mproj '.vibe/hooks/Guard-Shell-Command.sh'
+        $null = Invoke-ShArgs @('-n', $hook) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE 'rendered hook must pass sh -n'
+        foreach ($cmd in @('sudo apt update', 'shutdown now', 'rm docs/adr/ADR-001.md')) {
+            $o = ('{"tool_input":{"command":"' + $cmd + '"}}') | & $script:Sh (ConvertTo-ShPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'engine rejects invalid JSON escapes in -Values (strict unescape, nothing written)' {
+        $bproj = Join-Path $tmp2 'badjson'
+        New-Item -ItemType Directory -Path $bproj -Force | Out-Null
+        $badVals = Join-Path $tmp2 'bad-values.json'
+        Set-Content -LiteralPath $badVals -Value '{"PROJECT_PURPOSE": "a\<b"}'
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $bproj, '-Map', $map, '-Values', $badVals) 2>&1 | Out-String
+        Assert-True ($LASTEXITCODE -ne 0) "engine must reject invalid JSON escapes. output: $out"
+        Assert-False (Test-Path -LiteralPath (Join-Path $bproj 'AGENTS.md')) 'nothing may be written'
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
