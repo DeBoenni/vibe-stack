@@ -85,6 +85,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/correct/SKILL.md",
+      "sha256": "3515ef4dfee8efb6169c080e758af9adacebe16e7193d5f2212e626123807e08",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/create-formal-verification-skill/SKILL.md",
       "sha256": "cc36bde29311c4019131e37e078474b2654cc4727f42c75d5f5c5aca2d750844",
       "class": "generic"
@@ -127,6 +132,11 @@
     {
       "path": "stack/skills/doubt-driven-development/SKILL.md",
       "sha256": "177658a9452cfd6645b5344cb9489c8a6a545065c904b0ab695331fb4a2a9bd4",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/figure-it-out/SKILL.md",
+      "sha256": "d1f040e881079ce80f59e661cb0af350a0de8496d4ea2eac1eac2fb609d2a6b4",
       "class": "generic"
     },
     {
@@ -192,6 +202,16 @@
     {
       "path": "stack/skills/maintain-verification-skill/SKILL.md",
       "sha256": "e5f177d072df75783591572368d1cb86ce99fbbceb91a832814761cce6715232",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/no-comments/SKILL.md",
+      "sha256": "071c740888deca7b4e83b620f9cc7e73b54d541bdecb8a7092ec7555e9c2b928",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/no-prose/SKILL.md",
+      "sha256": "3f3a790caba7f0a40d63bcf73bf718521858fbe72d2e38b91b658fae9630e70d",
       "class": "generic"
     },
     {
@@ -330,6 +350,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/reflect/SKILL.md",
+      "sha256": "85f50f3a6f4594f3cc1027f0f99ed18c50a375caab40d4a8bc58aa803169476e",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/reframe/SKILL.md",
       "sha256": "eaad472883e4da25dc623ddfc8029fb179bc9658b6e2ab9c48053ae2f4f17c00",
       "class": "generic"
@@ -390,8 +415,28 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/technical-writing/SKILL.md",
+      "sha256": "c27c90aa89e91b50d15a399ca26a2f9ab2aba5f999afa67dee1fb7bb0c412a6c",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/test-driven-development/SKILL.md",
-      "sha256": "0e96075d327a098ee9654a3e5e965863eb3dc80ea84dc8c642900874653890a1",
+      "sha256": "550f853fda98ba73b79a61f660c75e43a1b867f09d7a4203be40500f5716840d",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/typescript-best-practices/references/patterns.md",
+      "sha256": "c294fe8143f0eff1188243f3eee8aa4d5009fd286557e9126dc660560f19d24f",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/typescript-best-practices/SKILL.md",
+      "sha256": "6868ad877ee15898fa4cf64dde4c800051a50f80efaf9f7005e3cb3f8560f8f7",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/unslop/SKILL.md",
+      "sha256": "1d10c090362e49b13e7709eb33af2eb3b3b6a171fd3bd59a5c7760de8b17fe35",
       "class": "generic"
     },
     {
