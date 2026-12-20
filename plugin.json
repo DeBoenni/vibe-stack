@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "vibe-stack",
+  "version": "0.4.0",
+  "description": "A reusable AI assistant stack for Mistral Vibe: 71 governed process skills, personas, hooks and guard tests, rendered into any project by vibe-stack-init and kept current by vibe-stack-update.",
+  "author": {
+    "name": "Benjamin Gensch",
+    "url": "https://github.com/DeBoenni"
+  },
+  "homepage": "https://github.com/DeBoenni/vibe-stack",
+  "repository": "https://github.com/DeBoenni/vibe-stack",
+  "license": "MIT",
+  "keywords": [
+    "vibe",
+    "mistral-vibe",
+    "agent-skills",
+    "ai-assistant",
+    "hooks",
+    "personas",
+    "guard-tests"
+  ],
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "displayName": "vibe-stack"
+    }
+  }
+}

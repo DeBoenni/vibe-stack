@@ -59,15 +59,19 @@ echo '{"tool_input":{"command":"git status"}}' | sh "$proj/.vibe/hooks/Guard-She
 
 ### 4. Initialize a real project (in Vibe): run the `vibe-stack-init` skill
 
-Install the meta skill at user level first (user-level skills in `~/.vibe/skills/` are available in
-every project): copy `skills/vibe-stack-init/` there, then run `/vibe-stack-init` in the new
+Install vibe-stack as a user-level **plugin** first: `git clone <repo> ~/.vibe/plugins/vibe-stack`,
+then `/reload-plugins`. Plugin skills are available in every project and — unlike a bare copy into
+`~/.vibe/skills/` — keep their folder structure, so the skill resolves `stack/` + `templates/`
+relative to itself (the engine auto-detects the stack root: `-StackRoot`, else
+`$VIBE_STACK_ROOT`, else the nearest ancestor of the script containing `stack/manifest.json`).
+Then run `/vibe-stack:vibe-stack-init` in the new
 project. Short interview + repo analysis → `values.json` → renders the stack into the project via
 the engine from scenario 2 (layout and abort behavior as shown there) and records every written file
 with sha256 + class in `.vibe/manifest.json`. Aborts without writing if `AGENTS.md`/`.vibe/` already
 exist (unless you confirm) or if any placeholder is unresolved; if `.vibe/manifest.json` exists,
 the project is already initialized → use scenario 5. See `skills/vibe-stack-init/SKILL.md`.
 
-### 5. Keep an initialized project updated (in Vibe): run the `vibe-stack-update` skill
+### 5. Keep an initialized project updated (in Vibe): run `/vibe-stack:vibe-stack-update`
 
 Diffs `.vibe/manifest.json` against `stack/manifest.json`: class `generic` files are refreshed from
 `stack/` unless locally modified (then skipped and reported); class `template` files are

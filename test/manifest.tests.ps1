@@ -28,3 +28,23 @@ Test-Case 'stack/manifest.json: name+version present, all stack files listed wit
         Assert-Equal 'generic' $e.class "class for $($e.path)"
     }
 }
+
+Test-Case 'plugin.json: valid Agent Plugins 1.0 manifest, version pinned to stack/manifest.json' {
+    $pj = Join-Path $script:repoRoot 'plugin.json'
+    Assert-FileExists $pj
+    $p = Get-Content -LiteralPath $pj -Raw | ConvertFrom-Json
+    Assert-Equal 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json' ([string]$p.'$schema') 'plugin.json $schema must be the Agent Plugins 1.0 schema'
+    Assert-Equal 'vibe-stack' ([string]$p.name) 'plugin name'
+    Assert-True (([string]$p.name) -match '^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$') "plugin name must match ^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$"
+    Assert-True ([string]$p.version -match '^\d+\.\d+\.\d+$') 'plugin version must be semver'
+    Assert-Equal 'MIT' ([string]$p.license) 'license'
+    Assert-True (([string]$p.description).Length -ge 20) 'description too short'
+    $m = Get-Content -LiteralPath (Join-Path $script:repoRoot 'stack/manifest.json') -Raw | ConvertFrom-Json
+    Assert-Equal ([string]$m.version) ([string]$p.version) 'plugin.json version must equal stack/manifest.json version'
+
+    # plugin layout: the meta-skills sit at skills/<name>/SKILL.md under the plugin root, so the
+    # engine's upward search from skills/vibe-stack-init/scripts/ finds stack/manifest.json
+    foreach ($s in @('vibe-stack-init', 'vibe-stack-update')) {
+        Assert-FileExists (Join-Path $script:repoRoot "skills/$s/SKILL.md")
+    }
+}

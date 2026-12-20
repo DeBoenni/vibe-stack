@@ -22,11 +22,11 @@ Prior art for the shape of the pack:
 
 ## Goal state
 
-- **Init:** a user-level skill (`vibe-stack-init` in `~/.vibe/skills/`) that, in a new project,
-  sets up `AGENTS.md` + the `.vibe/` stack + guard tests + hooks via a short interview, adapting them
-  to the project (placeholders instead of hard-coded values).
-- **Update:** a skill (`vibe-stack-update`) that uses a manifest to tell which files are generic
-  (safe to update) and which were adapted per project (never overwritten).
+- **Init:** a user-level plugin (`vibe-stack` in `~/.vibe/plugins/`, skill `vibe-stack-init`)
+  that, in a new project, sets up `AGENTS.md` + the `.vibe/` stack + guard tests + hooks via a
+  short interview, adapting them to the project (placeholders instead of hard-coded values).
+- **Update:** a plugin skill (`vibe-stack-update`) that uses a manifest to tell which files are
+  generic (safe to update) and which were adapted per project (never overwritten).
 - **Guard:** every initialization ships guard tests into the project (pattern:
   `test/vibe-config.tests.sh`), so a broken `.vibe/` fails loudly in the normal test suite.
 
@@ -86,10 +86,22 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | sh "$proj/.vi
 # → {"decision":"deny","reason":"force push is not allowed in this project"}
 ```
 
-To initialize a real project, install `skills/vibe-stack-init/` as a user-level skill
-(`~/.vibe/skills/`) and run `/vibe-stack-init` in the project; keep it current with
-`/vibe-stack-update`. The full walkthrough (8 scenarios, incl. skills, personas and hooks in a
-Vibe session): [docs/usage-examples.md](docs/usage-examples.md).
+To initialize a real project, install vibe-stack as a user-level **plugin** — the whole folder
+structure travels together, so the init/update skills resolve `stack/` + `templates/` relative
+to themselves:
+
+```sh
+git clone https://github.com/DeBoenni/vibe-stack ~/.vibe/plugins/vibe-stack
+# then /reload-plugins — the skills appear as /vibe-stack:vibe-stack-init and
+# /vibe-stack:vibe-stack-update, available in every project
+```
+
+Run `/vibe-stack:vibe-stack-init` in the project, `/vibe-stack:vibe-stack-update` to refresh it
+later; update the stack itself with `git pull` inside `~/.vibe/plugins/vibe-stack`. (A plain
+clone anywhere also works for running the engine directly, as above; do not copy the
+meta-skills alone into `~/.vibe/skills/` — they need their sibling directories.) The full
+walkthrough (8 scenarios, incl. skills, personas and hooks in a Vibe session):
+[docs/usage-examples.md](docs/usage-examples.md).
 
 ## Repository layout
 
@@ -98,6 +110,7 @@ vibe-stack/
 ├── README.md                  # this document
 ├── CHANGELOG.md               # repo releases (per-project changelog: stack/manifest.json migrations)
 ├── LICENSE
+├── plugin.json                # Agent Plugins 1.0 manifest — install by cloning into ~/.vibe/plugins/vibe-stack
 ├── docs/                      # documentation — start at docs/README.md
 │   ├── README.md              # index of this directory
 │   ├── how-vibe-stack-works.md       # how vibe-stack itself works: parts, goals, connections

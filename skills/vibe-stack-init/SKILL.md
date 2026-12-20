@@ -10,11 +10,15 @@ directory at the **project root**.
 
 ## 0. Locate the stack root + check prerequisites
 
-The stack root is the vibe-stack checkout containing `stack/`, `templates/`, `skills/`. Find
-it relative to this skill's own location: `<stack root> = ../../..` from
-`skills/vibe-stack-init/SKILL.md` (i.e. the directory that contains `skills/`, `stack/`,
-`templates/`). Verify `stack/manifest.json` exists there; if not, stop and tell the user the
-stack is broken (the vibe-stack test suite regenerates the manifest).
+The stack root is the vibe-stack checkout/plugin root containing `stack/`, `templates/`,
+`skills/`. The engine `skills/vibe-stack-init/scripts/render-templates.sh` finds it by itself:
+explicit `-StackRoot`, else the `VIBE_STACK_ROOT` environment variable, else the nearest
+ancestor directory of the script that contains `stack/manifest.json` — so it works unchanged
+from a plain clone and from a user-level plugin install (`~/.vibe/plugins/vibe-stack`, see the
+repo README). Resolve the root the same way here and verify `stack/manifest.json` exists; if
+not, stop and tell the user the stack is broken (the vibe-stack test suite regenerates the
+manifest). Do not copy this skill alone into `~/.vibe/skills/`: without its sibling `stack/`
++ `templates/` it cannot render.
 
 Prerequisites (the project surface is POSIX sh — see `docs/runtime-environments.md`):
 `command -v sh` and `command -v git` must both succeed. On Windows that means Git for Windows
@@ -83,10 +87,11 @@ missing names; fix and re-run.
 
 ```
 sh <stack root>/skills/vibe-stack-init/scripts/render-templates.sh `
-    -StackRoot <stack root> -ProjectRoot <project root> `
-    -Map <stack root>/skills/vibe-stack-init/references/install-map.json `
-    -Values <temp values.json>
+    -ProjectRoot <project root> -Values <temp values.json>
 ```
+
+(`-StackRoot` and `-Map` auto-resolve from the script's own location; pass them only to
+override.)
 
 (The engine is POSIX sh and runs in the session's shell — Git Bash on Windows, /bin/sh on
 Linux/macOS.) This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from

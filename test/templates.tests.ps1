@@ -379,6 +379,49 @@ try {
         Assert-False (Test-Path -LiteralPath (Join-Path $bproj 'AGENTS.md')) 'nothing may be written'
     }
 
+    Test-Case 'engine auto-discovers the stack root from its own location (no -StackRoot/-Map)' {
+        $aproj = Join-Path $tmp2 'autodisc'
+        New-Item -ItemType Directory -Path $aproj -Force | Out-Null
+        $out = Invoke-Sh $engine @('-ProjectRoot', $aproj, '-DryRun') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "auto-discovery dry-run exit code. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-True $j.ok 'auto-discovery dry-run ok=true'
+        Assert-Equal 0 $j.written 'dry run writes nothing'
+    }
+
+    Test-Case 'engine honors VIBE_STACK_ROOT when -StackRoot is absent' {
+        $iso = Join-Path $tmp2 'iso-env'
+        New-Item -ItemType Directory -Path $iso -Force | Out-Null
+        Copy-Item -LiteralPath $engine -Destination (Join-Path $iso 'render-templates.sh')
+        $iproj = Join-Path $iso 'proj'
+        New-Item -ItemType Directory -Path $iproj | Out-Null
+        $oldEnv = $env:VIBE_STACK_ROOT
+        $env:VIBE_STACK_ROOT = ConvertTo-ShPath $stackRoot
+        try {
+            $out = Invoke-Sh (Join-Path $iso 'render-templates.sh') @('-ProjectRoot', $iproj, '-DryRun') 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "VIBE_STACK_ROOT dry-run exit code. output: $out"
+        } finally {
+            $env:VIBE_STACK_ROOT = $oldEnv
+        }
+    }
+
+    Test-Case 'engine exits 2 with a clear message when no stack root can be found' {
+        $iso = Join-Path $tmp2 'iso-none'
+        New-Item -ItemType Directory -Path $iso -Force | Out-Null
+        Copy-Item -LiteralPath $engine -Destination (Join-Path $iso 'render-templates.sh')
+        $iproj = Join-Path $iso 'proj'
+        New-Item -ItemType Directory -Path $iproj | Out-Null
+        $oldEnv = $env:VIBE_STACK_ROOT
+        $env:VIBE_STACK_ROOT = ''
+        try {
+            $out = Invoke-Sh (Join-Path $iso 'render-templates.sh') @('-ProjectRoot', $iproj) 2>&1 | Out-String
+            Assert-Equal 2 $LASTEXITCODE "expected exit 2 without a discoverable stack root. output: $out"
+            Assert-True ($out -match 'stack root not found') "error must name the problem. output: $out"
+        } finally {
+            $env:VIBE_STACK_ROOT = $oldEnv
+        }
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
