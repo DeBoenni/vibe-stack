@@ -95,6 +95,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/how/SKILL.md",
+      "sha256": "7509188e3f6b945aafde8ae42733a2c654bb5c931357c78bdb22393de3d1f39d",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/idea-refine/examples.md",
       "sha256": "afe1f85d222da11c06672e55ba73c8df7f04f03f3aafc361b0de1872f38fddf9",
       "class": "generic"
@@ -265,6 +270,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/recall/SKILL.md",
+      "sha256": "2642bccc98490195ffc42cbc0ab86e1343baa3377936feec2560cdb46215859b",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/security-and-hardening/references/hardening-patterns.md",
       "sha256": "f3b0aa87fe10b885764d0c10c6851b11f67ca6959c487af89910e1fbaeffea10",
       "class": "generic"
@@ -292,6 +302,11 @@
     {
       "path": "stack/skills/swarm/SKILL.md",
       "sha256": "b99acaa8f577b98de7db5d17e7ad44919c874048d61cb052c3b8ecee39263bd9",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/teach/SKILL.md",
+      "sha256": "b59d5fa816460ddcc403bbcb0a0e83b5e2263a689ee08004700f70dc4add4cce",
       "class": "generic"
     },
     {
@@ -407,6 +422,11 @@
     {
       "path": "stack/skills/vibe-mode/worker.md",
       "sha256": "2be87af7b36e855e12a82b7ed5b74bd0534fb48eb19eb5428767ec85500a0ba8",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/why/SKILL.md",
+      "sha256": "0ff6fc8b173a48fb68c86e807f8c29f390c69825e0904eca884174ada05ae018",
       "class": "generic"
     }
   ]
