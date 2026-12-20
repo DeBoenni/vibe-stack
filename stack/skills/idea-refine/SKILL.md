@@ -16,6 +16,7 @@ Refines raw ideas into sharp, actionable concepts worth building through structu
 - Use when you want to expand options before converging on one
 - Trigger phrases: "Help me refine this idea", "Ideate on [concept]", "Stress-test my plan"
 - Not for: a user who is unsure what they want at all (use `interview-me`), or a direction already chosen that needs a spec (use `spec-driven-development`)
+- Complements: `sharpen` deepens the prompt behind the idea (deeper, not bigger) before Phase 1; `reframe` teaches the expert vocabulary for what is being built and borrows terms from neighboring fields during Phase 1 — run either when the idea's wording is doing the work.
 
 ## How It Works
 
