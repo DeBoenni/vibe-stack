@@ -28,7 +28,7 @@ Prior art for the shape of the pack:
 - **Update:** a skill (`vibe-stack-update`) that uses a manifest to tell which files are generic
   (safe to update) and which were adapted per project (never overwritten).
 - **Guard:** every initialization ships guard tests into the project (pattern:
-  `test/Vibe-Config.Tests.ps1` from a prior private project), so a broken `.vibe/` fails loudly in the normal
+  `test/vibe-config.tests.sh`, pattern from the prior private project Vibe-Config guard tests), so a broken `.vibe/` fails loudly in the normal
   test suite.
 
 ## How vibe-stack works as an AI assistant system
@@ -51,7 +51,7 @@ Human ──task──▶ Vibe session ──runs──▶ vibe-stack-init / vib
   at init (never overwritten afterwards); `skills/` contains the meta skills `vibe-stack-init` and
   `vibe-stack-update` that operate the stack; `test/` guards the stack repo itself; `docs/` holds
   the conventions (the why); `references/` is gitignored source material only.
-- **Init:** interview + repo analysis → `values.json` → `render-templates.ps1` writes `AGENTS.md`,
+- **Init:** interview + repo analysis → `values.json` → `render-templates.sh` writes `AGENTS.md`,
   `.vibe/`, guard tests and `.vibe/manifest.json` (aborts without writing if any placeholder stays
   unresolved), then self-checks via the rendered guard tests.
 - **Update:** manifest diff — generic files are refreshed unless locally modified; template-rendered
@@ -67,41 +67,50 @@ file in a browser): [docs/ai-system-visualization-i18n.html](docs/ai-system-visu
 
 ## Usage examples and scenarios
 
-Scenarios 1–3 are plain `pwsh` commands, verified against this repo (pwsh 7, Windows; observed
-output in the comments). Scenarios 4–8 run inside Vibe; the files they load are the ones produced
-by the renderer in scenario 2 and guarded by the test suite in scenario 1. The Vibe-side mechanics
-themselves (skill search order and `/name` invocation, `agents_spawn` by config name, the hook wire
+Scenario 1 is a plain `pwsh` command (repo surface — developing vibe-stack itself needs PowerShell
+7; it is preinstalled on all GitHub-hosted runners). Scenarios 2–3 are plain `sh` commands
+(project surface — POSIX sh, verified against this repo on Windows via Git Bash and on Linux).
+Scenarios 4–8 run inside Vibe; the files they load are the ones produced by the renderer in
+scenario 2 and guarded by the test suite in scenario 1. The Vibe-side mechanics themselves
+(skill search order and `/name` invocation, `agents_spawn` by config name, the hook wire
 protocol, trusted-folder loading of project `.vibe/`) are Vibe harness behavior.
 
-### 1. Verify the stack repo itself (dependency-free, no Pester needed)
+**Runtime environments and prerequisites** — where vibe-stack runs and what it needs is decided
+in [docs/runtime-environments.md](docs/runtime-environments.md): project-facing scripts/hooks
+are POSIX sh and run wherever Vibe runs hook commands (Git Bash on native Windows — Git for
+Windows is a documented prerequisite there — and `/bin/sh` on Linux/macOS); repo-internal
+tooling (`test/`) stays ps1. End user of an initialized project: Vibe + git + a POSIX shell,
+nothing else. Maintainer of this repo: + `pwsh` 7.
+
+### 1. Verify the stack repo itself (repo surface: ps1, no Pester needed)
 
 ```powershell
 pwsh -NoProfile -File test/run-tests.ps1
-# exit 0, "passed: 17  failed: 0" — skill format, manifest sha256, template rendering,
-# no project-specific content shipped from stack/
+# exit 0, "passed: 21  failed: 0" — skill format, manifest sha256, template rendering,
+# no project-specific content shipped from stack/, sh hooks parse (sh -n), hook smoke test
 
 # after editing anything under stack/, refresh the manifest (idempotent — no diff when unchanged):
 pwsh -NoProfile -File test/regenerate-manifest.ps1
-# "regenerated ...\stack\manifest.json with 32 files"
+# "regenerated ...\stack\manifest.json with 110 files"
 ```
 
 ### 2. Preview exactly what init would write — render into a throwaway directory
 
-```powershell
-$proj = New-Item -ItemType Directory -Path "$env:TEMP/vibe-stack-demo" -Force
+```sh
+proj=$(mktemp -d)/vibe-stack-demo && mkdir -p "$proj"
 
 # validate only, write nothing:
-pwsh -NoProfile -File skills/vibe-stack-init/scripts/render-templates.ps1 `
-    -StackRoot . -ProjectRoot $proj -Map skills/vibe-stack-init/references/install-map.json -DryRun
+sh skills/vibe-stack-init/scripts/render-templates.sh \
+    -StackRoot . -ProjectRoot "$proj" -Map skills/vibe-stack-init/references/install-map.json -DryRun
 # exit 0, JSON {"dryRun":true,"written":0,"ok":true,...}
 
 # real render with defaults only:
-pwsh -NoProfile -File skills/vibe-stack-init/scripts/render-templates.ps1 `
-    -StackRoot . -ProjectRoot $proj -Map skills/vibe-stack-init/references/install-map.json
-# exit 0, JSON {"ok":true,"written":54,...} → AGENTS.md, CONSTRAINTS.md,
-#   .vibe/{skills,agents,references,hooks.toml,hooks,manifest.json}, test/vibe-config.Tests.ps1
+sh skills/vibe-stack-init/scripts/render-templates.sh \
+    -StackRoot . -ProjectRoot "$proj" -Map skills/vibe-stack-init/references/install-map.json
+# exit 0, JSON {"ok":true,"written":137,...} → AGENTS.md, CONSTRAINTS.md,
+#   .vibe/{skills,agents,references,hooks.toml,hooks,manifest.json}, test/vibe-config.tests.sh
 
-Get-ChildItem $proj -Recurse -File | Select-String -Pattern '\{\{[A-Z0-9_]+\}\}'   # no matches: nothing unresolved
+grep -rE '\{\{[A-Z0-9_]+\}\}' "$proj"   # no matches: nothing unresolved
 ```
 
 With the init interview, `-Values values.json` makes the placeholders project-specific. If any
@@ -110,14 +119,14 @@ With the init interview, `-Values values.json` makes the placeholders project-sp
 
 ### 3. Smoke-test a rendered guard hook by hand
 
-```powershell
-'{"tool_input":{"command":"git push --force origin main"}}' |
-  pwsh -NoProfile -File $proj/.vibe/hooks/Guard-Shell-Command.ps1
-# → {"reason":"force push is not allowed in this project","decision":"deny"}
+```sh
+echo '{"tool_input":{"command":"git push --force origin main"}}' | sh "$proj/.vibe/hooks/Guard-Shell-Command.sh"
+# -> {"decision":"deny","reason":"force push is not allowed in this project"}
 
-'{"tool_input":{"command":"git status"}}' |
-  pwsh -NoProfile -File $proj/.vibe/hooks/Guard-Shell-Command.ps1
-# → no deny output: allowed
+echo '{"tool_input":{"command":"git status"}}' | sh "$proj/.vibe/hooks/Guard-Shell-Command.sh"
+# -> no deny output: allowed
+
+sh "$proj/test/vibe-config.tests.sh"   # rendered guard tests: passed: 15  failed: 0
 ```
 
 ### 4. Initialize a real project (in Vibe): run the `vibe-stack-init` skill
@@ -211,7 +220,7 @@ vibe-stack/
 │   ├── manifest.json          # version + sha256 of every stack file (basis for vibe-stack-update)
 │   ├── skills/                # 20 process skills (SKILL.md + frontmatter)
 │   ├── references/            # session-handoff-template + the generic checklists (performance/accessibility/observability)
-│   └── hooks/                 # Session-Context.ps1 (verbatim generic)
+│   └── hooks/                 # Session-Context.sh (verbatim generic)
 ├── templates/                 # placeholder templates, rendered per project by vibe-stack-init (class "template")
 │   ├── agents-md.template     # AGENTS.md blueprint
 │   ├── constraints-md.template # -> CONSTRAINTS.md at the project root (quality floor)
@@ -219,10 +228,10 @@ vibe-stack/
 │   ├── personas/              # <name>.md.template + <name>.toml.template (code-reviewer, security-auditor, test-engineer)
 │   ├── references/            # ai-workflow, delegation-workflow, definition-of-done, security-checklist, testing-patterns
 │   ├── hooks/                 # hooks.toml + guard/notice/fast-check hook scripts
-│   └── tests/                 # vibe-config.tests.template (guard tests for the initialized project)
+│   └── tests/                 # vibe-config.tests.sh.template (guard tests for the initialized project)
 ├── skills/                    # the meta skills for Vibe: vibe-stack-init (interview + render), vibe-stack-update (manifest diff)
 │   └── vibe-stack-init/
-│       ├── scripts/render-templates.ps1  # the {{PLACEHOLDER}} engine
+│       ├── scripts/render-templates.sh  # the {{PLACEHOLDER}} engine
 │       └── references/                   # install-map.json + defaults.json
 └── test/                      # tests for the skills, manifest and template mechanism: pwsh -NoProfile -File test/run-tests.ps1
                                # (regenerate-manifest.ps1 refreshes stack/manifest.json after stack/ edits)
