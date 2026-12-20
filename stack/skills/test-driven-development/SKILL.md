@@ -19,6 +19,8 @@ Write a failing test before writing the code that makes it pass. For bug fixes, 
 
 **When NOT to use:** Pure configuration changes, documentation updates, or static content changes that have no behavioral impact.
 
+**Skip conditions (from the upstream bug-fix cadence):** when a bug fix has no obvious cheap local test path — the test would need broad harness setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn — do not force a new test. Use the closest executable check instead: a targeted script, a reproduction command, a browser run, a snapshot comparison, a log assertion, or a focused integration check. Prefer no new test over a bad test (one that mostly tests mocks, encodes current implementation details, or depends on timing). See `principle-test-behavior-not-implementation` for what a good test asserts.
+
 **Related:** For browser-based changes, combine TDD with runtime verification in the browser — see the Browser Testing section below.
 
 ## Discover the Stack First
