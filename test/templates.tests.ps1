@@ -101,6 +101,27 @@ try {
         }
     }
 
+    Test-Case 'no Cursor/agent-skills residue in templates/ (pstack-adoption Q8)' {
+        # Analogous to the stack/skills residue rule in skills.tests.ps1: templates render into
+        # projects, so they must not carry Cursor harness instructions either (Task tool,
+        # ~/.cursor, model slugs, slash commands, /loop). Same pattern as the no-FillPDF check.
+        $banned = @(
+            '\bTask tool\b', 'subagent_type', 'run_in_background', 'generalPurpose',
+            'cloud_base_branch', '~/\.cursor', '\.cursor-plugin', 'disable-model-invocation',
+            'is_background', '\b/loop\b', '/deslop', '/poteto', '/orchestrate',
+            'claude-(opus|sonnet|haiku)', 'gpt-[0-9]', 'gemini-[0-9]', 'opus-4', 'sonnet-4',
+            '\bo[134]-', 'Bugbot', 'xcrun', '\bpstack\b', '\bpoteto\b'
+        )
+        $targets = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File)
+        Assert-True ($targets.Count -gt 0) 'no template files found to scan'
+        foreach ($f in $targets) {
+            $content = Get-Content -LiteralPath $f.FullName -Raw
+            foreach ($b in $banned) {
+                Assert-False ($content -match $b) "Cursor/agent-skills residue pattern '$b' found in $($f.FullName)"
+            }
+        }
+    }
+
     Test-Case 'rendered persona TOMLs are valid TOML, subagent profiles pointing at their .md' {
         foreach ($name in 'code-reviewer', 'security-auditor', 'test-engineer') {
             $toml = Join-Path $tmp ".vibe/agents/$name.toml"

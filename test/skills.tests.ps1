@@ -55,7 +55,17 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
         # tool / package / rule names that appear in examples
         'eslint-disable', 'no-explicit-any', 'osv-scanner', 'pip-audit', 'prom-client',
         'cross-env', 'adr-tools', 'express-rate-limit', 'rate-limit-redis',
-        'ssrf-req-filter', 'request-filtering-agent'
+        'ssrf-req-filter', 'request-filtering-agent',
+        # frontmatter keys, model aliases, and mode labels quoted in prose
+        'allowed-tools', 'user-invocable', 'devstral-small', 'mistral-5-0-nano', 'threads-only',
+        # pstack-adoption ports landing in later phases of docs/tasks/pstack-adoption.md
+        # (skills): remove from this list when the skill dir lands
+        'benchmark-checklist', 'show-me-your-work', 'figure-it-out', 'no-comments',
+        'no-prose', 'technical-writing', 'typescript-best-practices', 'blast-radius',
+        'in-your-own-words', 'create-verification-skill', 'maintain-verification-skill',
+        'create-formal-verification-skill', 'maintain-formal-verification-skill',
+        # (personas, installed as .vibe/agents, not skills)
+        'delegate-worker', 'comment-hunter', 'interrogator'
     )
 
     $mdFiles = @(Get-ChildItem -LiteralPath $skillsRoot -Recurse -File -Filter '*.md')
@@ -91,6 +101,29 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
                 Assert-True ($installed.Contains($tok) -or $knownNonSkills.Contains($tok)) `
                     "skill-name mention '$tok' in $($f.FullName): no such skill dir, and not in the known-non-skills list"
             }
+        }
+    }
+}
+
+Test-Case 'no Cursor/agent-skills residue in stack/skills (pstack-adoption Q8)' {
+    # Porting rule (docs/tasks/pstack-adoption.md Q8, docs/pstack-porting-checklist.md):
+    # generic skills must not carry Cursor harness instructions. Same pattern as the no-FillPDF
+    # check in templates.tests.ps1. Mentions of other tools' config files as migration input
+    # (e.g. ".cursor/rules" without a home path) are fine; these patterns are instructional
+    # residue only.
+    $banned = @(
+        '\bTask tool\b', 'subagent_type', 'run_in_background', 'generalPurpose',
+        'cloud_base_branch', '~/\.cursor', '\.cursor-plugin', 'disable-model-invocation',
+        'is_background', '\b/loop\b', '/deslop', '/poteto', '/orchestrate',
+        'claude-(opus|sonnet|haiku)', 'gpt-[0-9]', 'gemini-[0-9]', 'opus-4', 'sonnet-4',
+        '\bo[134]-', 'Bugbot', 'xcrun', '\bpstack\b', '\bpoteto\b'
+    )
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'stack/skills') -Recurse -File)
+    Assert-True ($files.Count -ge 40) "expected >= 40 files under stack/skills, got $($files.Count)"
+    foreach ($f in $files) {
+        $content = Get-Content -LiteralPath $f.FullName -Raw
+        foreach ($b in $banned) {
+            Assert-False ($content -match $b) "Cursor/agent-skills residue pattern '$b' found in $($f.FullName)"
         }
     }
 }

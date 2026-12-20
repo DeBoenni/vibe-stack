@@ -135,6 +135,126 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/principle-attack-the-premise/SKILL.md",
+      "sha256": "cf9c04797189d5ded547fdf30f9d28a33f333907402f6444489c8056dc34b45a",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-boundary-discipline/SKILL.md",
+      "sha256": "c4345c4219c8c0277edd9c2166a3ea5a9ed55bb2f52ef8ece0ad6847b4a2dd27",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-build-the-lever/SKILL.md",
+      "sha256": "ab831172cc46d4cfda2cc72a1c347344cdf319eccb196440449b10e0bcdf86ac",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "sha256": "53592c539a7c8b3364b56b29a01822578735970f72ab54b2fd48635b91e9f922",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-exhaust-the-design-space/SKILL.md",
+      "sha256": "1497f1e7f294efff71b88237b1470c07b24d0e4c0c347cba68b9c9407f6d59ea",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-experience-first/SKILL.md",
+      "sha256": "4b2a949f4135e975bb557ca7ffe43941948d31921be58e37b7bdb243080eb6a1",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-explain-the-number/SKILL.md",
+      "sha256": "b1a42967bdd6d4a5b2b62db43f1c60d7745ad1b37c2c6f0e010be267ab4253a1",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-fix-root-causes/SKILL.md",
+      "sha256": "24020a59201883006b53ccdcdb546e8e764e3c7f3294d7e195c064ea3328ec09",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-foundational-thinking/SKILL.md",
+      "sha256": "d646cffa7f84c410bc8172f7fdd9aef8c7a33d25cff44dda8fa515ee27600bd7",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-guard-the-context-window/SKILL.md",
+      "sha256": "30ec7704aa0431659148d0252e7821a6d96296ef2b09b76e44c63f7dc1fbd6f6",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-laziness-protocol/SKILL.md",
+      "sha256": "d54d00373d2014bbb3e8f83bb5fc350b45acd2113a0e07fa1f267061c79998fc",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-make-operations-idempotent/SKILL.md",
+      "sha256": "8c155aba5fe2856c1f3059ff14fc19dc0da196bc0d818545fadc9acefc066a70",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "sha256": "3036b887c9f926b0e55d1e9ba45feeef8372ea38b353f49ee67cbf7d7346515e",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-minimize-reader-load/SKILL.md",
+      "sha256": "87e62a55537e72038826a913c0c13c70f33f9b3a39ec445ac1cc381ed808c1cf",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-model-the-domain/SKILL.md",
+      "sha256": "2203940a3d8033fd485f338a54a9557fdc148f22e74da1af38bcd7ca9b5b8583",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-never-block-on-the-human/SKILL.md",
+      "sha256": "07e974e05819c7c2175eebab20fcaa10301be5cbdd1417bd735bab2159a98ef3",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-outcome-oriented-execution/SKILL.md",
+      "sha256": "97b0fb8b641058f6bc0dda67fdc71700347e5ce48d590960f2fbbfa69433fe51",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-prove-it-works/SKILL.md",
+      "sha256": "f30495cd10508e2de9493990ba1de768f6b7b0866be73d71afc80d527788f37a",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-redesign-from-first-principles/SKILL.md",
+      "sha256": "a1bcc498e895d3c12a6aac661b236c6c4ed51d2a98f131c08af97ad0a501ef66",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "sha256": "49c408cdcce0a69a08c8a0460207bc89b2afdffc73b68cdafacf4172a7412849",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-sequence-verifiable-units/SKILL.md",
+      "sha256": "6d6ed3d3a964e7be3885595e195bf10440f2649637eb94fc86a453b017abbaa2",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-subtract-before-you-add/SKILL.md",
+      "sha256": "b1282102e002758818bf107f1469e18b25ce02aa43c1e68d5850a98a45f0c34f",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "sha256": "ed836a84650f762bf1b1fe2743702f77a19d0085f95cde5e28eb447b0470b149",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/principle-type-system-discipline/SKILL.md",
+      "sha256": "288b98161142fbad92dad97f968864dbbe777859ffcf520f7106ee3493ee3389",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/security-and-hardening/references/hardening-patterns.md",
       "sha256": "f3b0aa87fe10b885764d0c10c6851b11f67ca6959c487af89910e1fbaeffea10",
       "class": "generic"
@@ -166,7 +286,7 @@
     },
     {
       "path": "stack/skills/using-vibe-stack-skills/SKILL.md",
-      "sha256": "821d0a0d3a88f64896791d3977cb54acc628458dee356e48f0bbc952c864ac42",
+      "sha256": "f21985fe3df407280acacccf51d037aabe0e9ba80d5d70103bddc6e2aaca330b",
       "class": "generic"
     }
   ]

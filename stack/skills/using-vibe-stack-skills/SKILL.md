@@ -35,7 +35,8 @@ Task arrives
     ├── Deprecating/migrating? ────────→ deprecation-and-migration
     ├── Writing docs/ADRs? ───────────→ documentation-and-adrs
     ├── Adding logs/metrics/alerts? ───→ observability-and-instrumentation
-    └── Deploying/launching? ─────────→ shipping-and-launch
+    ├── Deploying/launching? ───────────→ shipping-and-launch
+    └── A principle applies mid-task? ──→ principle-* (24 redirect one-pagers, see Principles)
 ```
 
 **Not installed:** the upstream agent-skills pack also ships `frontend-ui-engineering`,
@@ -46,8 +47,8 @@ the measurement steps into `code-review-and-quality`; for browser verification, 
 harness's browser tooling (see `test-driven-development`).
 
 **Slash commands:** this pack has no slash commands. In Vibe, invoke skills by name (the
-`skill` tool / auto-discovery), and use the `cron` tool for scheduled loops — there is no
-`/loop`, `/build`, `/test`, `/review`, `/ship` or `/ideate` here.
+`skill` tool / auto-discovery), and use the `cron` tool for scheduled loops — this pack ships no
+loop/build/test/review/ship/ideate commands of its own.
 
 ## Core Operating Behaviors
 
@@ -213,6 +214,40 @@ only when the policy allows the agent to commit; otherwise they leave a clean, v
 working tree for the human. Default: `pr-human-approval` — the agent works on a feature
 branch, the human merges via PR.
 
+## Principles
+
+The 24 `principle-*` skills are one-page redirects (ported from an upstream MIT skill pack —
+attribution lives in the vibe-stack repo docs, not in the shipped files). Invoke any of them by
+name mid-task when its trigger matches;
+they are also cited by name from other skills, personas, and playbooks:
+
+| Principle | Apply when |
+|---|---|
+| `principle-attack-the-premise` | Two or more fixes sharing one premise failed the same gate — test the premise first |
+| `principle-boundary-discipline` | Wiring validation, error handling, or framework adapters — guards at boundaries, pure logic inside |
+| `principle-build-the-lever` | Non-trivial work — build the rerunnable tool/codemod instead of working by hand |
+| `principle-encode-lessons-in-structure` | You catch yourself repeating an instruction — encode it as a lint/check/script, not more text |
+| `principle-exhaust-the-design-space` | Novel decision with no precedent — build 2–3 prototypes and compare before committing |
+| `principle-experience-first` | UX/product tradeoffs — choose user delight over implementation convenience |
+| `principle-explain-the-number` | Before trusting or reporting a measured number — find the limiter, rule out mismeasurement |
+| `principle-fix-root-causes` | Debugging — fix the first place the system went wrong, not where the symptom surfaced |
+| `principle-foundational-thinking` | Before writing logic — get core types and data structures right first |
+| `principle-guard-the-context-window` | Context is filling — route bulk to child agents, keep summaries in the main thread |
+| `principle-laziness-protocol` | Refactoring or diff-size decisions — bias toward deletion and the smallest change |
+| `principle-make-operations-idempotent` | Designing commands/loops that run amid crashes and retries — converge regardless of partial runs |
+| `principle-migrate-callers-then-delete-legacy-apis` | New internal API with old callers — migrate callers and delete the old API in one wave |
+| `principle-minimize-reader-load` | Code that's hard to trace — cut layers and hidden state between question and answer |
+| `principle-model-the-domain` | Stateful or branchy code — encode the domain in the data structure |
+| `principle-never-block-on-the-human` | Tempted to ask "should I do X?" on reversible work — proceed, then present |
+| `principle-outcome-oriented-execution` | Planned rewrites/migrations — converge on the target state, prove at boundaries |
+| `principle-prove-it-works` | Before declaring done — verify against the real artifact, not a proxy |
+| `principle-redesign-from-first-principles` | Integrating a new requirement — redesign, don't bolt on |
+| `principle-separate-before-serializing-shared-state` | Concurrent actors might share state — eliminate the sharing before serializing it |
+| `principle-sequence-verifiable-units` | Multi-step work — small units that each end in a verifiable state |
+| `principle-subtract-before-you-add` | Sequencing an addition or rewrite — remove complexity first |
+| `principle-test-behavior-not-implementation` | Writing or keeping a test — assert observable behavior, not internals |
+| `principle-type-system-discipline` | Designing types in a statically-typed language — make illegal states unrepresentable |
+
 ## Quick Reference
 
 | Phase | Skill | One-Line Summary |
@@ -238,7 +273,4 @@ branch, the human merges via PR.
 | Ship | documentation-and-adrs | Document the why, not just the what |
 | Ship | observability-and-instrumentation | Structured logs, RED metrics, traces, symptom-based alerts |
 | Ship | shipping-and-launch | Pre-launch checklist, monitoring, rollback plan |
-
-Not installed (upstream agent-skills only, do not route here): `frontend-ui-engineering`,
-`api-and-interface-design`, `browser-testing-with-devtools`, `performance-optimization`,
-`ci-cd-and-automation`.
+| Principles | principle-* (24) | One-page mid-task redirects — see the Principles section |
