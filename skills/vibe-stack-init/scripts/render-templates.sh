@@ -2,7 +2,10 @@
 # render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
 #
 # Simple {{NAME}} substitution over the templates, driven by an install map:
-#   sh render-templates.sh -StackRoot <vibe-stack> -ProjectRoot <project> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]
+#   sh render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]
+#   -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script that
+#   contains stack/manifest.json — so the engine works unchanged from a plain clone and from
+#   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, /bin/sh on Linux/macOS
 # (dash-safe, no bashisms). Dependencies: POSIX sh, awk, sed, grep, coreutils; sha256 via
@@ -52,17 +55,42 @@ while [ $# -gt 0 ]; do
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
-if [ -z "$StackRoot" ] || [ -z "$ProjectRoot" ] || [ -z "$Map" ]; then
-    echo 'usage: sh render-templates.sh -StackRoot <dir> -ProjectRoot <dir> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]' >&2
+# Stack-root resolution, in order: explicit -StackRoot > $VIBE_STACK_ROOT > nearest ancestor of
+# this script containing stack/manifest.json. The last makes the engine self-locating: it works
+# unchanged from a plain clone, from a user-level plugin install (~/.vibe/plugins/vibe-stack),
+# and from any layout where the script stays inside the stack. pwd -P resolves symlinks.
+ScriptDir=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
+if [ -z "$StackRoot" ]; then
+    if [ -n "${VIBE_STACK_ROOT:-}" ]; then
+        StackRoot=$VIBE_STACK_ROOT
+    else
+        d=$ScriptDir
+        while :; do
+            if [ -f "$d/stack/manifest.json" ]; then StackRoot=$d; break; fi
+            if [ "$d" = "/" ]; then break; fi
+            d=$(dirname "$d")
+        done
+        if [ -z "$StackRoot" ]; then
+            echo "stack root not found: no stack/manifest.json at or above $ScriptDir — pass -StackRoot <dir> or set VIBE_STACK_ROOT (or install vibe-stack as a plugin: git clone <repo> ~/.vibe/plugins/vibe-stack)" >&2
+            exit 2
+        fi
+    fi
+fi
+if [ -z "$ProjectRoot" ]; then
+    echo 'usage: sh render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]' >&2
+    echo '  -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script containing stack/manifest.json' >&2
     exit 2
 fi
+
+# derive defaults from the (not yet absolutized) stack root, then absolutize every path once
+[ -z "$Map" ] && Map=$StackRoot/skills/vibe-stack-init/references/install-map.json
+[ -z "$Defaults" ] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
 [ -n "$Values" ] && Values=$(abs "$Values")
-[ -z "$Defaults" ] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
 Defaults=$(abs "$Defaults")
 
 [ -d "$ProjectRoot" ] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }

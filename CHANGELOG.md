@@ -6,6 +6,14 @@ recorded `stack.version`.
 
 ## Unreleased
 
+- Distribution: the repo is now an Agent Plugins 1.0 package (`plugin.json` at the root).
+  Install with `git clone <repo> ~/.vibe/plugins/vibe-stack` + `/reload-plugins`; the
+  meta-skills run as `/vibe-stack:vibe-stack-init` / `/vibe-stack:vibe-stack-update`. Copying the
+  meta-skills alone into `~/.vibe/skills/` is no longer supported — they resolve `stack/` +
+  `templates/` relative to themselves.
+- `render-templates.sh` locates the stack root itself: `-StackRoot` → `$VIBE_STACK_ROOT` →
+  nearest ancestor of the script containing `stack/manifest.json`. `-StackRoot` and `-Map`
+  are now optional arguments.
 - Documentation restructured: `docs/README.md` index added; executed plans/audits moved to
   `docs/plans/pstack-adoption/` and `docs/analyses/` and marked historical; runtime-environments
   decision recorded as `docs/adr/ADR-001`; new articles: `usage-examples.md`, `personas.md`,
