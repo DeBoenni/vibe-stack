@@ -63,7 +63,7 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
         'py-spy', 'verified-unreachable',
         'create-open', 'create-save', 'create-cancel', 'create-cli',
         'search-open', 'search-open-result', 'search-match', 'search-empty', 'search-clear', 'search-cli',
-        # pstack-adoption ports landing in later phases of docs/tasks/pstack-adoption.md
+        # pstack-adoption ports landing in later phases of docs/plans/pstack-adoption/plan.md
         # (skills): remove from this list when the skill dir lands
         'benchmark-checklist', 'show-me-your-work', 'figure-it-out', 'no-comments',
         'no-prose', 'technical-writing', 'typescript-best-practices', 'blast-radius',
@@ -111,7 +111,7 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
 }
 
 Test-Case 'no Cursor/agent-skills residue in stack/skills (pstack-adoption Q8)' {
-    # Porting rule (docs/tasks/pstack-adoption.md Q8, docs/pstack-porting-checklist.md):
+    # Porting rule (docs/plans/pstack-adoption/plan.md Q8, docs/plans/pstack-adoption/porting-checklist.md):
     # generic skills must not carry Cursor harness instructions. Same pattern as the no-prior-project
     # check in templates.tests.ps1. Mentions of other tools' config files as migration input
     # (e.g. ".cursor/rules" without a home path) are fine; these patterns are instructional

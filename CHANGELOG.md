@@ -1,0 +1,45 @@
+# Changelog
+
+Repo-level releases of vibe-stack. **For initialized projects** the changelog is the `migrations`
+array in `stack/manifest.json`: `vibe-stack-update` prints every note newer than the project's
+recorded `stack.version`.
+
+## Unreleased
+
+- Documentation restructured: `docs/README.md` index added; executed plans/audits moved to
+  `docs/plans/pstack-adoption/` and `docs/analyses/` and marked historical; runtime-environments
+  decision recorded as `docs/adr/ADR-001`; new articles: `usage-examples.md`, `personas.md`,
+  `skills-overview.md`, `troubleshooting.md`; root README slimmed down.
+
+## 0.4.0
+
+- Project-surface scripts are now POSIX sh, not PowerShell (decision:
+  `docs/adr/ADR-001-runtime-environments-and-script-language.md`, details:
+  `docs/runtime-environments.md`): hooks render to `.vibe/hooks/*.sh` (`sh .vibe/hooks/<Name>.sh`,
+  helpers in `lib.sh`), `Session-Context.sh`, guard tests `test/vibe-config.tests.sh`, and the
+  placeholder engine `skills/vibe-stack-init/scripts/render-templates.sh`. Repo-side tooling
+  (`test/*.ps1`) stays PowerShell. Requires Git Bash on Windows, `/bin/sh` on Linux/macOS.
+  Projects initialized before 0.4.0 keep their `.ps1` hooks (class template, never overwritten).
+
+## 0.3.0
+
+- pstack adoption (MIT): +47 generic skills — 24 `principle-*` redirects, `vibe-mode`
+  orchestrator + `worker.md` + 19 playbooks, `swarm`/`arena`/`interrogate`, `how`/`why`/`teach`/
+  `recall`, `architect`/`blast-radius`, `benchmark-checklist`/`show-me-your-work`, the
+  verification-skill quartet, `sharpen`/`reframe`/`in-your-own-words`,
+  `unslop`/`no-comments`/`no-prose`/`correct`/`reflect`/`figure-it-out`/`technical-writing`/
+  `typescript-best-practices`; 12 existing skills extended; `test-driven-development` gained the
+  upstream tdd skip conditions. New rendered personas: `delegate-worker`, `comment-hunter`,
+  `interrogator` (default-on, per-project opt-out via `PERSONA_NAMES`). New repo-side guard:
+  no Cursor/agent-skills residue in `stack/skills` or `templates/`. Full provenance:
+  `docs/plans/pstack-adoption/adoption-map.md` (historical).
+
+## 0.2.0
+
+- Skills audit applied to `stack/skills/`: artifact locations now follow the knowledge-layers
+  convention (`docs/plans/<slug>/plan.md`, `docs/specs/`, `docs/adr/`, plus `docs/ideas/`,
+  `docs/intent/`, `docs/runbooks/`); slash-command references removed (`/loop` → Vibe `cron` tool);
+  harness references mapped to Vibe; project-specific residue removed; commit authority is
+  user-choosable via `COMMIT_POLICY`. New generic references: performance/accessibility/
+  observability checklists. New rendered files at init: `CONSTRAINTS.md` and the `run-fast-checks`
+  post-edit hook. Audit record: `docs/analyses/vibe-stack-skills-audit.md` (historical).

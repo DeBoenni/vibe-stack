@@ -1,0 +1,50 @@
+# vibe-stack documentation
+
+Start at the root [README.md](../README.md). This directory is the documentation of the stack
+itself. Docs describe the **current state** in timeless language; the decision trail and executed
+plans live under `adr/`, `plans/`, `analyses/` and are marked historical where applicable.
+
+## Start here
+
+| Doc | What it answers |
+|---|---|
+| [how-vibe-stack-works.md](how-vibe-stack-works.md) | How this repo's parts (stack/, templates/, skills/, test/, docs/) connect: the init flow, the update flow, the runtime in an initialized project |
+| [ai-assistant-system.md](ai-assistant-system.md) | The system installed into a project: the five layers, the four building blocks of `.vibe/`, delegation model, guard principle |
+| [ai-system-visualization-i18n.html](ai-system-visualization-i18n.html) | Interactive visualization of the same system (self-contained HTML, EN/DE + dark mode; open in a browser) |
+
+## Conventions
+
+| Doc | What it answers |
+|---|---|
+| [knowledge-layers-convention.md](knowledge-layers-convention.md) | The five knowledge layers, the two graph lifetimes, the load order per task, the canonical artifact map (which skill writes which file where) |
+| [template-spec.md](template-spec.md) | The `{{PLACEHOLDER}}` engine, every template, and the quality criteria templates must meet |
+| [runtime-environments.md](runtime-environments.md) | Where vibe-stack runs (Windows/Linux/macOS/CI), the project-surface vs. repo-surface script-language rule, prerequisites, hook-writing rules |
+
+## Usage
+
+| Doc | What it answers |
+|---|---|
+| [usage-examples.md](usage-examples.md) | The 8 scenarios: verify the repo, render a preview, smoke-test a hook, init/update a project in Vibe, skills, personas, hooks, knowledge flow |
+| [personas.md](personas.md) | The six personas in `templates/personas/`: report-only vs. write permissions, model pins, spawn contract |
+| [skills-overview.md](skills-overview.md) | Grouped catalog of the 71 process skills in `stack/skills/` |
+| [troubleshooting.md](troubleshooting.md) | Known failure modes and what to do: hooks fail open without Git Bash, unresolved placeholders abort init, guard tests in plain exports |
+
+## Decisions (ADR)
+
+| Doc | Decision |
+|---|---|
+| [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; project surface = POSIX sh, repo surface = PowerShell 7 (Accepted) |
+
+## Historical records
+
+| Doc | What it is |
+|---|---|
+| [plans/pstack-adoption/plan.md](plans/pstack-adoption/plan.md) | pstack adoption plan + answered questions — executed in v0.3.0 |
+| [plans/pstack-adoption/comparison.md](plans/pstack-adoption/comparison.md) | pstack vs. vibe-stack research — point-in-time against v0.2.0 |
+| [plans/pstack-adoption/porting-checklist.md](plans/pstack-adoption/porting-checklist.md) | Per-file de-Cursoring checklist used during the adoption |
+| [plans/pstack-adoption/adoption-map.md](plans/pstack-adoption/adoption-map.md) | Provenance: which upstream file (a prior private project 0.2.0, pstack 0.3.0) went where, in which mode |
+| [analyses/vibe-stack-skills-audit.md](analyses/vibe-stack-skills-audit.md) | Audit of the adopted skills (findings F1–F6) — executed in v0.2.0; its artifact-map decision lives on in the knowledge-layers convention |
+
+The repo's own release history is in [CHANGELOG.md](../CHANGELOG.md); for initialized projects,
+the `migrations` array in `stack/manifest.json` is the changelog (`vibe-stack-update` prints the
+notes newer than the project's recorded `stack.version`).

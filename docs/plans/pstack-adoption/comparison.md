@@ -1,12 +1,16 @@
 # pstack vs. vibe-stack — comparison findings
 
+> **Historical record** — point-in-time research: the vibe-stack side describes v0.2.0, before
+> the pstack adoption (v0.3.0). Kept for the decision trail; current state:
+> [docs/README.md](../../README.md).
+
 Research basis: `references/pstack/` (Cursor plugin pack `pstack` v0.15.51, MIT, by Lauren Tan /
 "poteto") compared against the current vibe-stack repo state (v0.2.0: `stack/` 20 generic process
 skills + 4 references + 1 hook, `templates/` personas/references/hooks/tests, meta-skills
 `vibe-stack-init` / `vibe-stack-update`, guard tests in `test/`, conventions in `docs/`).
 
 No code was changed for this document. Plan and open questions live in
-`docs/tasks/pstack-adoption.md`.
+`plan.md`.
 
 ## 1. What pstack is
 
@@ -71,14 +75,14 @@ No code was changed for this document. Plan and open questions live in
   `write_file`/`edit`), 5 workflow references (`ai-workflow`, `delegation-workflow`,
   `definition-of-done`, `security-checklist`, `testing-patterns`), `hooks.toml` + 6 hook scripts,
   guard tests, project manifest.
-- Five knowledge layers (`docs/knowledge-layers-convention.md`): AGENTS.md/CONSTRAINTS.md →
+- Five knowledge layers (`../../knowledge-layers-convention.md`): AGENTS.md/CONSTRAINTS.md →
   docs/adr|specs|plans|analyses|ideas|intent|runbooks|graphs → src+test → `.vibe/` → session
   scratchpad handoff. Guard principle: hooks fail open, so project-local guard tests
   (`vibe-config.tests.sh`) enforce consistency.
 - Harness: Vibe — `.vibe/` + auto-loaded `AGENTS.md`, child agents via spawn, `cron` tool instead
   of `/loop`, `ask_user_question`, worktrees. Known debt: the 20 skills were adopted verbatim from
   a prior private project and still carry Claude Code/agent-skills harness drift (see
-  `docs/tasks/vibe-stack_skills-audit.md` findings F1–F3).
+  `../../analyses/vibe-stack-skills-audit.md` findings F1–F3).
 
 ## 3. Where the two projects overlap structurally
 
