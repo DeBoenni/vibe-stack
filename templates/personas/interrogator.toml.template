@@ -1,0 +1,29 @@
+# Subagent profile for the interrogator persona (one adversary seat of the
+# interrogate skill). The persona body stays in interrogator.md (single source of
+# truth); this file only makes it spawnable by the model (config_name: "interrogator").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+# default: DISPLAY_NAME = Interrogator
+# default: PERSONA_SCOPE = ref:defaults.json#persona_scope.report_only
+# default: TOOL_PERMISSIONS = ref:defaults.json#tool_permissions.report_only
+# Per-seat model pin (Q4): an alias from [[models]] in ~/.vibe/config.toml on a
+# session-defined provider; thinking must be one of that model's thinking_levels.
+# Remove both lines to inherit the session model.
+# default: INTERROGATOR_MODEL = ref:defaults.json#interrogator_model
+# default: INTERROGATOR_THINKING = ref:defaults.json#interrogator_thinking
+
+agent_type = "subagent"
+display_name = "{{DISPLAY_NAME}}"
+description = "Adversary seat for adversarial review: tries to break a change or design and reports only findings proven by a run against the real code. Report-only: cannot edit files. Pinned to {{INTERROGATOR_MODEL}} at {{INTERROGATOR_THINKING}} thinking."
+
+active_model = "{{INTERROGATOR_MODEL}}"
+thinking = "{{INTERROGATOR_THINKING}}"
+
+instructions = """
+Your first action on every spawn: read the file `.vibe/agents/interrogator.md` in the session's working directory (the project root) and follow it exactly, then the adversary brief in your kickoff. That file is your complete persona definition. Do not substitute your own review style.
+
+{{PERSONA_SCOPE}}
+"""
+
+{{TOOL_PERMISSIONS}}

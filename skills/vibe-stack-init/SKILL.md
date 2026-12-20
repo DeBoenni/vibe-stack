@@ -39,7 +39,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES`, `FORBIDDEN_PATTERN_LIST`)
 10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST`)
 10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set; e.g. lint + typecheck + floor-guard against the default branch)
-11. Which personas to install? (`PERSONA_NAMES` — default all three; the spawn validator and hooks render from this)
+11. Which personas to install? (`PERSONA_NAMES` — default all six: code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator. The choice is recorded in the rendered files and project manifest, so `vibe-stack-update` never re-adds an opted-out persona; the spawn validator and hooks render from this)
 12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
 
 ## 3. Repo analysis (fill the rest automatically)

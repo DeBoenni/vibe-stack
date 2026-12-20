@@ -44,7 +44,7 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 - `graphify-out/` — ephemeral full-repo graph for ad-hoc whole-repo questions (via the
   `graphify`/`understand-*` skills); gitignored, rebuilt per session, never committed.
 
-<!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer -->
+<!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator -->
 
 ## Conventions
 
