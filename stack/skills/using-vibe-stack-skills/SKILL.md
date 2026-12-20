@@ -312,4 +312,12 @@ they are also cited by name from other skills, personas, and playbooks:
 | Ship | documentation-and-adrs | Document the why, not just the what |
 | Ship | observability-and-instrumentation | Structured logs, RED metrics, traces, symptom-based alerts |
 | Ship | shipping-and-launch | Pre-launch checklist, monitoring, rollback plan |
+| Orchestrate | vibe-mode | Playbook routing for multi-step work (playbooks/ under the skill) |
+| Fan-out | swarm / arena / interrogate | Partition, race, or adversarially review — see Routing |
+| Understand | how / why / teach / recall | Code walkthrough, decision record, teaching, context rebuild |
+| Design | architect / blast-radius | Shape before code; proven change impact |
+| Verify | benchmark-checklist, show-me-your-work | Vet a measured number; committable decision trail |
+| Verify | create-/maintain-verification-skill, create-/maintain-formal-verification-skill | Project-local drive-the-app / formal-check skills |
+| Prompt | sharpen / reframe / in-your-own-words | Deeper prompt, expert vocabulary, restated intent |
+| Hygiene | unslop, no-comments, no-prose, correct, reflect, figure-it-out, technical-writing, typescript-best-practices | Prose/code hygiene and learning loop |
 | Principles | principle-* (24) | One-page mid-task redirects — see the Principles section |
