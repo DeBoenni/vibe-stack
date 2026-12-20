@@ -1,9 +1,10 @@
 # vibe-stack
 
-A reusable **AI assistant stack for Mistral Vibe** (Vibe App + Vibe CLI): the AI system built in
-`DeBoenni/FillPDF` (skills, agent personas, references, hooks, knowledge layers, guard tests) is
-generalized, documented and improved here — with the goal of being initializable in **any future
-project** via an init skill and maintainable via an update skill.
+A reusable **AI assistant stack for Mistral Vibe** (Vibe App + Vibe CLI). vibe-stack asks:
+how does *this project* run its agents in a governed, testable, team-shared way? It is a
+system, instantiated into each project and enforced by hooks and guard tests: an init skill
+renders `AGENTS.md` + `.vibe/` (skills, personas, hooks, references) + guard tests into any
+project, and an update skill keeps them current.
 
 Prior art for the shape of the pack:
 
@@ -197,7 +198,6 @@ vibe-stack/
 ├── README.md                  # this document
 ├── docs/
 │   ├── ai-assistant-system.md       # system overview: layers and components
-│   ├── adoption-map.md              # adoption matrix: which FillPDF files go where, and how (status: complete)
 │   ├── how-vibe-stack-works.md      # how vibe-stack itself works: parts, goals, connections
 │   ├── ai-system-visualization-i18n.html # interactive visualization of the same (open in a browser)
 │   ├── template-spec.md             # template + placeholder specification
@@ -222,9 +222,3 @@ vibe-stack/
 └── test/                      # tests for the skills, manifest and template mechanism: pwsh -NoProfile -File test/run-tests.ps1
                                # (regenerate-manifest.ps1 refreshes stack/manifest.json after stack/ edits)
 ```
-
-## Origin
-
-The system originated in `DeBoenni/FillPDF` as the reference implementation (used productively
-there and guarded by `test/Vibe-Config.Tests.ps1`). FillPDF remains the living proof of concept;
-vibe-stack abstracts from it. Details in `docs/adoption-map.md`.
