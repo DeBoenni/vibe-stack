@@ -1,5 +1,8 @@
 # Adoption map — upstream packs → vibe-stack
 
+> **Historical record** — provenance of what was adopted from the upstream packs (FillPDF 0.2.0,
+> pstack 0.3.0) and in which mode. Current state: [docs/README.md](../../README.md).
+
 Which files from the upstream packs in `references/` (gitignored, provenance only) were adopted
 into vibe-stack, where they went, and in which mode. Modes: **verbatim** (1:1), **adapt**
 (structure kept, harness/content de-Cursored), **new** (invented in vibe-stack).
@@ -11,8 +14,8 @@ FillPDF table); its result is the 20 process skills in `stack/skills/`, the 3 or
 ## pstack → vibe-stack (0.3.0, MIT — Lauren Tan / "poteto")
 
 Source: `references/pstack/` (Cursor plugin `pstack` v0.15.51). Porting rules and the harness
-mapping checklist: `docs/pstack-porting-checklist.md`; findings: `docs/pstack-comparison.md`;
-plan + decisions: `docs/tasks/pstack-adoption.md`. Nothing was copied verbatim — every ported file
+mapping checklist: `porting-checklist.md`; findings: `comparison.md`;
+plan + decisions: `plan.md`. Nothing was copied verbatim — every ported file
 went through the de-Cursoring pass (Task tool → child agents, `~/.cursor` → `.vibe`/`~/.vibe`,
 `/loop` → `cron`, slash commands → skill invocation, model slugs → Vibe `[[models]]` aliases,
 unsupported frontmatter keys dropped), guarded by the "no Cursor/agent-skills residue" test in
@@ -34,7 +37,7 @@ unsupported frontmatter keys dropped), guarded by the "no Cursor/agent-skills re
 | `skills/sharpen`, `reframe`, `in-your-own-words` | `stack/skills/<name>/SKILL.md` | adapt | `interview-me` / `idea-refine` extended with pointers |
 | `skills/unslop`, `no-comments`, `no-prose`, `correct`, `reflect`, `figure-it-out`, `technical-writing`, `typescript-best-practices` (+ `references/patterns.md`) | `stack/skills/<name>/…` | adapt | `comment-sicko` → `comment-hunter` persona; `tdd` trigger conditions merged into `test-driven-development` |
 | `skills/tdd` | merged into `stack/skills/test-driven-development/SKILL.md` | adapt | skip conditions + `principle-test-behavior-not-implementation` |
-| existing 20 skills | extended in place | adapt | cross-reference sections per `docs/pstack-comparison.md` §4.1 (12 skills + `code-reviewer` persona proven-findings rule) |
+| existing 20 skills | extended in place | adapt | cross-reference sections per `comparison.md` §4.1 (12 skills + `code-reviewer` persona proven-findings rule) |
 | `agents/poteto-agent.md` | `templates/personas/delegate-worker.{md,toml}.template` | adapt | `is_background`/model frontmatter → detached spawn / `active_model` pin; must read `vibe-mode` + `worker.md` first |
 | `agents/comment-sicko.md` | `templates/personas/comment-hunter.{md,toml}.template` | adapt | report-only (write tools disabled) |
 | `interrogate` adversary seats | `templates/personas/interrogator.{md,toml}.template` | adapt | report-only + per-seat `active_model`/`thinking` pin (defaults: `zai-glm-5-3-flash`, `high`) |

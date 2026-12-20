@@ -1,5 +1,10 @@
 # vibe-stack skills audit — findings, next tasks, open questions
 
+> **Historical record** — audit executed in v0.2.0 (all tasks done). The canonical artifact map
+> it decided on (answer 1) is now stated authoritatively in
+> [knowledge-layers-convention.md](../knowledge-layers-convention.md); indexed in
+> [docs/README.md](../README.md).
+
 Audit of the 20 process skills in `stack/skills/` (+ support files), cross-checked against
 `docs/`, `templates/`, `skills/` (meta-skills), `test/`, and `stack/manifest.json`.
 Baseline: `pwsh -NoProfile -File test/run-tests.ps1` → 16 passed, 0 failed.
@@ -14,7 +19,7 @@ init / update machinery).
 ### F1. Dangling cross-references (route to things not in the pack)
 
 - `using-vibe-stack-skills` discovery tree + quick-reference table list 5 upstream skills that were
-  deliberately not adopted (per `docs/adoption-map.md`): `frontend-ui-engineering`,
+  deliberately not adopted (per `../plans/pstack-adoption/adoption-map.md`): `frontend-ui-engineering`,
   `api-and-interface-design`, `browser-testing-with-devtools`, `performance-optimization`,
   `ci-cd-and-automation`. Also referenced from `spec-driven-development`,
   `git-workflow-and-versioning`, `test-driven-development`, `code-review-and-quality`,
@@ -60,7 +65,7 @@ excludes `.vibe/skills` from the no-FillPDF-content check, so nothing guards thi
 
 ### F4. Artifact locations contradict the knowledge-layers convention
 
-The convention (`docs/knowledge-layers-convention.md`, `ai-workflow.md.template`,
+The convention (`../knowledge-layers-convention.md`, `ai-workflow.md.template`,
 `definition-of-done.md.template`, `session-handoff-template.md`, init KNOWLEDGE_MAP
 detection) mandates `docs/adr/` (DRAFT→Accepted), `docs/specs/`, `docs/plans/<slug>/plan.md`
 (plan and task tracker in one file, checkboxes the only progress record), `docs/analyses/`,
@@ -102,7 +107,7 @@ locations are invisible to the guard.
 
 - `test/skills.tests.ps1` only checks frontmatter + name==dir — all dangling links in F1 pass
   green. No cross-reference integrity test exists.
-- Placeholder-name drift: `docs/template-spec.md` documents `{{FORBIDDEN_COMMANDS}}`,
+- Placeholder-name drift: `../template-spec.md` documents `{{FORBIDDEN_COMMANDS}}`,
   `{{FORBIDDEN_PATTERNS}}`, `{{PROTECTED_DIRS}}`, `{{FIXTURE_DIRS}}`; templates + the init
   interview use `{{FORBIDDEN_COMMAND_RULES}}`, `{{FORBIDDEN_PATTERN_LIST}}`,
   `{{PROTECTED_DIR_LIST}}`, `{{FIXTURE_DIR_LIST}}` — and both schemes coexist
@@ -164,7 +169,7 @@ answer 6; stack version bumped to 0.2.0 with a migration note; 17/17 tests green
   where CONSTRAINTS.md lives in the layer model.
 - [x] Wire personas into the lifecycle (F5-f): when to spawn code-reviewer /
   security-auditor / test-engineer vs apply the in-session skills.
-- [x] Unify placeholder names between `docs/template-spec.md`, templates, init interview and
+- [x] Unify placeholder names between `../template-spec.md`, templates, init interview and
   `defaults.json`; document the UPPER_SNAKE-placeholder / lowercase-defaults resolution (F6).
 - [x] Align `floor-guard.md --base` default with `{{DEFAULT_BRANCH}}`; add a post-edit
   fast-check hook template so constraint-driven level 2 is realizable (F6).

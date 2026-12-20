@@ -1,7 +1,6 @@
 # Runtime environments: where vibe-stack runs, and the script-language rule
 
-Decided in the runtime-env discussion (resolves `docs/TODO/vibe-stack_runtime-env.md` and
-`docs/tasks/vibe-stack_runtime-env.md`). Summary: **vibe-stack is not Windows-only, and the
+Decided in [ADR-001](adr/ADR-001-runtime-environments-and-script-language.md). Summary: **vibe-stack is not Windows-only, and the
 script language follows the surface a script runs on, not the OS it was written on.**
 
 ## The two surfaces and the classification rule

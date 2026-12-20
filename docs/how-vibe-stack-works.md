@@ -45,11 +45,11 @@ vibe-stack repo itself ◀── PR + human approval ── proposed stack chang
 
 | Part | What it is | Goal | Class |
 |---|---|---|---|
-| `stack/` | The generic, byte-identical-transferable part: 20 process skills (`stack/skills/`), 4 generic reference docs (`session-handoff-template.md`, performance/accessibility/observability checklists), and the universal `Session-Context.sh` hook | One copy of the "how we work" process knowledge that every project gets 1:1; tracked with sha256 in `stack/manifest.json` so `vibe-stack-update` can safely refresh it | **generic** |
-| `templates/` | Placeholder templates (`{{NAME}}`): `agents-md.template`, `constraints-md.template`, persona `.md`/`.toml` pairs, 5 workflow references, `hooks.toml` + 6 hook scripts, `vibe-config.tests.template`, `manifest.json.template` | The project-adapted files, rendered per project at init (placeholders instead of hard-coded values); once rendered they are project-owned and **never overwritten** by update | **template** |
+| `stack/` | The generic, byte-identical-transferable part: 71 process skills (`stack/skills/`), 4 generic reference docs (`session-handoff-template.md`, performance/accessibility/observability checklists), and the universal hooks `Session-Context.sh` + `lib.sh` | One copy of the "how we work" process knowledge that every project gets 1:1; tracked with sha256 in `stack/manifest.json` so `vibe-stack-update` can safely refresh it | **generic** |
+| `templates/` | Placeholder templates (`{{NAME}}`): `agents-md.template`, `constraints-md.template`, persona `.md`/`.toml` pairs, 5 workflow references, `hooks.toml` + 6 hook scripts, `vibe-config.tests.sh.template`, `manifest.json.template` | The project-adapted files, rendered per project at init (placeholders instead of hard-coded values); once rendered they are project-owned and **never overwritten** by update | **template** |
 | `skills/` | The two meta-skills that operate the stack: `vibe-stack-init` (interview + repo analysis + render + self-check) and `vibe-stack-update` (manifest diff), plus the placeholder engine `vibe-stack-init/scripts/render-templates.sh` and `vibe-stack-init/references/install-map.json` + `defaults.json` | Make the stack initializable in any future project and maintainable afterwards — this is the "meta" layer that works *on* the stack, not in projects | meta |
 | `test/` | Dependency-free test runner (`run-tests.ps1`) + tests for skills format, manifest hashes, and template rendering (incl. "no project-specific content ships from `stack/`") | Guard the stack repo itself: a broken skill/manifest/template fails loudly; `test/regenerate-manifest.ps1` refreshes `stack/manifest.json` after `stack/` edits | guard |
-| `docs/` | The conventions and decisions: `ai-assistant-system.md` (the installed system), `knowledge-layers-convention.md` (five layers + two graph lifetimes), `adoption-map.md` (FillPDF → vibe-stack), `template-spec.md`, this document | The "why" of the stack — the decision trail, kept in the repo so any agent (or human) can read the rationale | knowledge |
+| `docs/` | The documentation: `README.md` (index), `ai-assistant-system.md` (the installed system), `knowledge-layers-convention.md` (five layers + two graph lifetimes), `runtime-environments.md` (script-language rule), `template-spec.md`, this document, plus historical records under `plans/` and `analyses/` | The "why" of the stack — the decision trail, kept in the repo so any agent (or human) can read the rationale | knowledge |
 | `references/` | Gitignored local source material: the FillPDF export (`references/FillPdf-vibe/`), upstream `agent-skills`, `pstack` | Provenance only — nothing here is shipped into an initialized project | local-only |
 
 ## How the parts connect: the init flow (`vibe-stack-init`)
@@ -80,7 +80,7 @@ Run in a new project, the init skill turns `stack/` + `templates/` into a workin
    (`test/vibe-config.tests.sh`) must pass; one hook is smoke-tested by hand. Then report
    what was created and that template-rendered files are project-owned.
 
-Result in the project: `AGENTS.md`, `CONSTRAINTS.md`, `.vibe/skills/` (20 skills, generic),
+Result in the project: `AGENTS.md`, `CONSTRAINTS.md`, `.vibe/skills/` (71 skills, generic),
 `.vibe/agents/` (personas), `.vibe/references/`, `.vibe/hooks.toml` + `.vibe/hooks/`,
 `.vibe/manifest.json`, and `test/vibe-config.tests.sh` — exactly the entries of
 `install-map.json`.
@@ -116,7 +116,8 @@ stack (details: [`ai-assistant-system.md`](ai-assistant-system.md)):
 - **Skills** (`.vibe/skills/`) are loaded on demand by name — TDD, spec-driven, planning,
   security, git workflow, etc.
 - **Personas** (`.vibe/agents/*.md` + `*.toml`) are spawned by config name as subagents for
-  judgment work (code-reviewer, security-auditor report-only; test-engineer may write tests);
+  judgment work — six personas: code-reviewer, security-auditor, comment-hunter and interrogator
+  are report-only; test-engineer and delegate-worker may write (see [personas.md](personas.md));
   the `validate-subagent-spawn` hook enforces the spawn contract (task + expected report).
 - **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) run as fresh processes per event:
   JSON payload on stdin, exit code + stdout answer, fail-open on error — but tool-boundary
@@ -142,10 +143,11 @@ stack (details: [`ai-assistant-system.md`](ai-assistant-system.md)):
 
 ## Sources
 
-- `docs/ai-assistant-system.md` — the five layers and four building blocks of `.vibe/`
-- `docs/knowledge-layers-convention.md` — the five knowledge layers + two graph lifetimes
-- `docs/adoption-map.md` — which FillPDF files went where, and in which mode
-- `docs/template-spec.md` — the placeholder engine and template quality criteria
+- `ai-assistant-system.md` — the five layers and four building blocks of `.vibe/`
+- `knowledge-layers-convention.md` — the five knowledge layers + two graph lifetimes
+- `runtime-environments.md` — where vibe-stack runs and the script-language rule (ADR-001)
+- `template-spec.md` — the placeholder engine and template quality criteria
+- `plans/pstack-adoption/adoption-map.md` — which upstream files went where, and in which mode (historical)
 - `skills/vibe-stack-init/SKILL.md`, `skills/vibe-stack-update/SKILL.md` — the meta skills
 - `skills/vibe-stack-init/references/install-map.json` — the canonical init target list
 - `stack/manifest.json` — hashes, classes and migrations of the generic part

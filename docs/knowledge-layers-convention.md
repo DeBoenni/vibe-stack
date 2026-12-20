@@ -36,7 +36,7 @@ Rules of the convention:
   ("what is good enough to ship, with numbers"), which the DoD points at.
 - **Layer 4 is generic or template.** `generic` files come 1:1 from `stack/` and are updated by
   `vibe-stack-update`; `template` files are rendered per project by `vibe-stack-init` and are
-  never overwritten afterwards (see `docs/adoption-map.md` and the manifests).
+  never overwritten afterwards (see `plans/pstack-adoption/adoption-map.md` and the manifests).
 - **Layer 5 never leaves the scratchpad.** No PII, no row data, no `docs/sessions/`; the next
   session re-runs `git status` and the verification commands — the repo state, not the note,
   is the source of truth.
@@ -63,7 +63,7 @@ to → source + tests → `docs/analyses/` first on failure → compact per `con
 ## Canonical artifact map
 
 One table: which skill produces which artifact, and where it lives. This is the single
-authoritative map (decided in `docs/TODO/vibe-stack_skills-audit.md`, answer 1: the stack
+authoritative map (decided in `analyses/vibe-stack-skills-audit.md`, answer 1: the stack
 convention wins, `docs/` is the single directory of truth). Skills that prescribe a different
 location are wrong; the vibe-config guard tests only see paths named in the AGENTS.md
 knowledge map, so every layer-2 path a skill writes should be named there.
