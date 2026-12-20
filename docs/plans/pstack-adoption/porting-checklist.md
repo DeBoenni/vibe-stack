@@ -1,7 +1,10 @@
 # pstack → vibe-stack porting checklist
 
-Phase 0 artifact of `docs/tasks/pstack-adoption.md`. The harness mapping table from
-`docs/pstack-comparison.md` §7, turned into a per-file checklist every ported file must pass
+> **Historical record** — phase-0 artifact of the executed pstack adoption (v0.3.0). Kept for
+> the decision trail; current state: [docs/README.md](../../README.md).
+
+Phase 0 artifact of `plan.md`. The harness mapping table from
+`comparison.md` §7, turned into a per-file checklist every ported file must pass
 before it lands in `stack/` (or `templates/`). The repo-side guard test
 (`test/skills.tests.ps1`, "no Cursor/agent-skills residue in stack/skills" — plan Q8) enforces the
 mechanical parts; the judgment parts are reviewed by hand.
@@ -46,6 +49,6 @@ the de-Cursoring pass below.
 
 ## 3. Phase order
 
-Follow `docs/tasks/pstack-adoption.md` §3 phases 1–12 (phase 11 optional/out of scope for v1).
+Follow `plan.md` §3 phases 1–12 (phase 11 optional/out of scope for v1).
 Each phase ends with: regenerate manifest → run `test/run-tests.ps1` → fix failures before the
 next phase.

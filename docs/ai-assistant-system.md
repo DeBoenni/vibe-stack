@@ -1,7 +1,9 @@
 # AI assistant system — system overview
 
-This document describes the AI assistant system built in a prior private project, generalized for vibe-stack. It
-is the fachlicher Kontext (subject-matter context) for all further work in this repo.
+This document describes the AI assistant system that vibe-stack installs into every project
+(generalized from an earlier internal project — provenance in
+`plans/pstack-adoption/adoption-map.md`). It is the subject-matter context for all further work
+in this repo.
 
 ## The five layers of the system
 
@@ -18,7 +20,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 1. **Skills** (`.vibe/skills/<name>/SKILL.md` with YAML frontmatter `name`/`description`,
    following the [agent-skills](https://github.com/addyosmani/agent-skills) format) — process
    skills (TDD, spec-driven, debugging, security, git workflow, the `using-vibe-stack-skills`
-   meta-skill, etc.). **Fully generic.** In a prior private project: 20 skills.
+   meta-skill, etc.). **Fully generic** — 71 skills, catalogued in [skills-overview.md](skills-overview.md).
 2. **Agent personas** (`.vibe/agents/<name>.md` + `<name>.toml`) — the `.md` is the single
    source of truth (persona, review framework, report template); the `.toml` makes the persona
    spawnable by config name as a subagent (`agent_type = "subagent"`, `instructions` points at
@@ -29,7 +31,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
    (`definition-of-done.md`), handoff (`session-handoff-template.md`), plus project-specific
    checklists (security, testing).
 4. **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) — contract: JSON payload on stdin,
-   answer via exit code + stdout, fresh process per event, fail-open on error. In a prior private project:
+   answer via exit code + stdout, fresh process per event, fail-open on error. The hooks:
    `session-context` (session_start), `guard-shell` + `guard-git-commit-push` (pre_tool, deny
    matrix), `validate-subagent-spawn` (pre_tool on `agents_spawn`), `post_agent` hooks for review
    verdicts and test runs.
@@ -38,7 +40,8 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 
 - **Exploration:** the built-in read-only `explore` subagent for codebase searches; only its
   answer stays in the main context.
-- **Judgment work:** TOML personas (e.g. code-reviewer, security-auditor, test-engineer) as
+- **Judgment work:** TOML personas (code-reviewer, security-auditor, test-engineer,
+  delegate-worker, comment-hunter, interrogator — see [personas.md](personas.md)) as
   spawn-by-name subagents; every spawn message states task + expected report (enforced by hook).
 - **Independent work:** its own session (`start_session`, `new_worktree`) with its own branch/PR;
   small changes stay in the main session. Decision table in `delegation-workflow.md`.
@@ -46,14 +49,14 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 ## Guard principle
 
 Vibe only reports a broken agent/hook file as a startup warning, and hooks fail open at
-runtime — therefore a project-local test suite (pattern: `vibe-config.tests.sh`, 35 tests in
-a prior private project) enforces consistency: persona↔TOML, hook↔script, AGENTS.md paths exist, hook behavior
+runtime — therefore a project-local test suite (pattern: `vibe-config.tests.sh`) enforces
+consistency: persona↔TOML, hook↔script, AGENTS.md paths exist, hook behavior
 (deny/allow) against sample payloads. The `.vibe/` guard tests must stay **optional** (register
 zero tests when `.vibe/` is absent) so repo exports without the AI config stay green.
 
 ## Generalization rule for vibe-stack
 
-Every artifact is assigned to one of three classes (see `docs/adoption-map.md`):
+Every artifact is assigned to one of three classes (see `plans/pstack-adoption/adoption-map.md`):
 
 - **generic** → copied 1:1 into `stack/`, never adapted per project;
 - **template** → lives in `templates/` with `{{...}}` placeholders, filled in during init;

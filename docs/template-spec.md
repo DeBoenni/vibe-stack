@@ -11,7 +11,7 @@ the templates listed in `skills/vibe-stack-init/references/install-map.json`:
   match directly; the bridge is the per-template comment default (below).
 - **Resolution order (highest wins):**
   1. the `-Values` file (init interview + repo analysis),
-  2. comment defaults in the template itself — `# default: NAME = value` (PowerShell/TOML) or
+  2. comment defaults in the template itself — `# default: NAME = value` (sh/TOML) or
      `<!-- default: NAME = value -->` (Markdown). These lines are template metadata and are
      stripped from the rendered output,
   3. flat scalar keys of `skills/vibe-stack-init/references/defaults.json`.
@@ -96,7 +96,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 
 ## 6. Guard test template — `templates/tests/`
 
-- `vibe-config.tests.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
+- `vibe-config.tests.sh.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
   `{{DENY_SPAWN_SAMPLES}}`, `{{ALLOW_SPAWN_SAMPLES}}`, `{{DENY_PUSH_SAMPLES}}`,

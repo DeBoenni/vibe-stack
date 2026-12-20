@@ -1,11 +1,15 @@
 # pstack adoption — plan, open questions, task breakdown
 
-Companion to `docs/pstack-comparison.md` (the findings: inventories, overlap matrix, gaps,
+> **Historical record** — executed in v0.3.0 (all §2 questions answered, phases 0–10 and 12
+> done; see the status note below). Kept for the decision trail; the current state is indexed in
+> [docs/README.md](../../README.md).
+
+Companion to `comparison.md` (the findings: inventories, overlap matrix, gaps,
 persona recommendations, harness mapping). This file is the plan + open questions. All questions
 in §2 are answered (decisions recorded inline below).
 
 **Status: executed (v0.3.0).** Phases 0–10 and 12 are done: porting checklist at
-`docs/pstack-porting-checklist.md`, adoption map entry at `docs/adoption-map.md`,
+`porting-checklist.md`, adoption map entry at `adoption-map.md`,
 `stack/manifest.json` bumped to 0.3.0 with a migration note, `test/run-tests.ps1` green (19/19).
 Phase 11 (benny-as-cron, `automate-me`) stays out of scope for v1 per Q7.
 
@@ -192,7 +196,7 @@ guard tests → run `pwsh -NoProfile -File test/run-tests.ps1`)
 
 | Phase | Content | Touches |
 |---|---|---|
-| 0 | Answer §2; write the porting checklist (harness mapping table from `docs/pstack-comparison.md` §7 becomes the checklist) | docs only |
+| 0 | Answer §2; write the porting checklist (harness mapping table from `comparison.md` §7 becomes the checklist) | docs only |
 | 1 | 24 `principle-*` skills (generic) + index in `using-vibe-stack-skills` | `stack/skills/`, `stack/manifest.json`, `test/` |
 | 2 | Mode skill (`vibe-mode`) + `worker.md` + core playbooks (references under the skill) + `poteto-help` behavior merged into `using-vibe-stack-skills` | `stack/skills/`, `stack/references/` (or skill-local `playbooks/`), manifest, tests |
 | 3 | Fan-out: `swarm`, `arena`, `interrogate` + fan-out section in `templates/references/delegation-workflow.md.template` | `stack/skills/`, `templates/references/`, tests |
@@ -201,7 +205,7 @@ guard tests → run `pwsh -NoProfile -File test/run-tests.ps1`)
 | 6 | Verification: `benchmark-checklist`, `show-me-your-work`, `create-/maintain-verification-skill` (+ formal quartet/`statechart` per Q5) | `stack/skills/` (+ `scripts/` if statechart), manifest, tests |
 | 7 | Prompt/idea: `sharpen`, `reframe`, `in-your-own-words`; extend `interview-me` + `idea-refine` | `stack/skills/`, manifest, tests |
 | 8 | Hygiene/meta: `unslop`, `no-comments`, `no-prose`, `correct`, `reflect`, `figure-it-out`, `technical-writing`, `typescript-best-practices`; merge pstack `tdd` trigger conditions into `test-driven-development` | `stack/skills/`, manifest, tests |
-| 9 | Extensions to the existing 20 skills per `docs/pstack-comparison.md` §4.1 (debugging ← bug-fix/forensics/attack-the-premise; code-review + reviewer persona ← interrogate proven-findings; git-workflow ← shipping/babysit/opening-a-pr; context-engineering ← guard-the-context-window/recall/session-pickup; documentation-and-adrs ← technical-writing/unslop/no-prose; constraint-driven ← correct/encode-lessons; code-simplification ← laziness/subtract/minimize-reader-load; deprecation ← migrate-callers/outcome-oriented; incremental-implementation ← sequence-verifiable-units; shipping-and-launch ← shipping playbook + benchmark-checklist; observability ← runtime-forensics + explain-the-number; doubt-driven ← interrogate + fix its harness drift) | `stack/skills/`, `templates/personas/code-reviewer.md.template`, manifest, tests |
+| 9 | Extensions to the existing 20 skills per `comparison.md` §4.1 (debugging ← bug-fix/forensics/attack-the-premise; code-review + reviewer persona ← interrogate proven-findings; git-workflow ← shipping/babysit/opening-a-pr; context-engineering ← guard-the-context-window/recall/session-pickup; documentation-and-adrs ← technical-writing/unslop/no-prose; constraint-driven ← correct/encode-lessons; code-simplification ← laziness/subtract/minimize-reader-load; deprecation ← migrate-callers/outcome-oriented; incremental-implementation ← sequence-verifiable-units; shipping-and-launch ← shipping playbook + benchmark-checklist; observability ← runtime-forensics + explain-the-number; doubt-driven ← interrogate + fix its harness drift) | `stack/skills/`, `templates/personas/code-reviewer.md.template`, manifest, tests |
 | 10 | Personas: `delegate-worker`, `comment-hunter` (+ `interrogator` per Q6) as `.md` + `.toml` template pairs; add persona choice to `vibe-stack-init` interview; guard tests for persona↔TOML consistency | `templates/personas/`, `skills/vibe-stack-init/references/install-map.json` + `defaults.json`, `templates/tests/`, `test/` |
 | 11 | Optional: benny-as-cron automation pack template (Q7); `automate-me` personal-mode meta-skill (Q-scope) | `templates/`, meta-skills |
 | 12 | Docs: adoption-map entry for pstack → vibe-stack, README layout update, migration note in `stack/manifest.json` for projects updating from 0.2.0, regenerate manifest, full test run | `docs/`, README, `stack/manifest.json`, `test/` |
