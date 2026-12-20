@@ -2,7 +2,7 @@
 # render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
 #
 # Simple {{NAME}} substitution over the templates, driven by an install map:
-#   sh render-templates.sh -StackRoot <vibe-stack> -ProjectRoot <project> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun]
+#   sh render-templates.sh -StackRoot <vibe-stack> -ProjectRoot <project> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, /bin/sh on Linux/macOS
 # (dash-safe, no bashisms). Dependencies: POSIX sh, awk, sed, grep, coreutils; sha256 via
@@ -29,10 +29,17 @@
 #
 # Output: JSON summary on stdout (files with sha256), exit 0; validation failure: JSON with
 # "unresolved", exit 1, no files written.
+#
+# Safety guards (both abort before anything is written):
+#   - without -Force the engine refuses to render into a project that already has AGENTS.md or
+#     .vibe (re-init protection; -Force = explicit user-confirmed overwrite)
+#   - every rendered *.sh target must pass `sh -n`, so a template/value combination that
+#     produces broken shell (e.g. a multi-line value spilling out of a comment line) aborts
+#   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<") is a parse error
 
 set -u
 
-StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0
+StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0
 while [ $# -gt 0 ]; do
     case $1 in
         -StackRoot)   [ $# -ge 2 ] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
@@ -41,11 +48,12 @@ while [ $# -gt 0 ]; do
         -Values)      [ $# -ge 2 ] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
         -Defaults)    [ $# -ge 2 ] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
         -DryRun)      DryRun=1; shift ;;
+        -Force)       Force=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 if [ -z "$StackRoot" ] || [ -z "$ProjectRoot" ] || [ -z "$Map" ]; then
-    echo 'usage: sh render-templates.sh -StackRoot <dir> -ProjectRoot <dir> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun]' >&2
+    echo 'usage: sh render-templates.sh -StackRoot <dir> -ProjectRoot <dir> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]' >&2
     exit 2
 fi
 
@@ -64,6 +72,12 @@ if [ -n "$Values" ] && [ ! -f "$Values" ]; then echo "values file not found: $Va
 StackManifest=$StackRoot/stack/manifest.json
 if [ ! -f "$StackManifest" ]; then
     echo "stack manifest not found: $StackManifest (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)" >&2
+    exit 1
+fi
+
+# re-init protection: never write into an initialized project without explicit -Force
+if [ "$DryRun" -eq 0 ] && [ "$Force" -eq 0 ] && { [ -e "$ProjectRoot/AGENTS.md" ] || [ -d "$ProjectRoot/.vibe" ]; }; then
+    printf '{"ok":false,"error":"project already initialized (AGENTS.md or .vibe exists): run vibe-stack-update instead, or re-run with -Force only after explicit user confirmation"}\n'
     exit 1
 fi
 
@@ -180,7 +194,7 @@ function unescape(raw,   s, i, c, e, out, h, v) {
                 if (v >= 0 && v < 128) out = out sprintf("%c", v)
                 else out = out "\\u" h
             }
-            else out = out e
+            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
         } else { out = out c; i++ }
     }
     return out
@@ -228,7 +242,7 @@ function unescape(raw,   s, i, c, e, out, h, v) {
                 if (v >= 0 && v < 128) out = out sprintf("%c", v)
                 else out = out "\\u" h
             }
-            else out = out e
+            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
         } else { out = out c; i++ }
     }
     return out
@@ -393,7 +407,7 @@ function unescape(raw,   s, i, c, e, out, h, v) {
                 if (v >= 0 && v < 128) out = out sprintf("%c", v)
                 else out = out "\\u" h
             }
-            else out = out e
+            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
         } else { out = out c; i++ }
     }
     return out
@@ -461,6 +475,10 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
             n=$((n + 1)); staged=$stage/$n.out
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
             awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
+            case $tgtRel in *.sh)
+                sh -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails sh -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
+                ;;
+            esac
             grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
             grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
             printf '%s\n' "render$tab$staged$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
