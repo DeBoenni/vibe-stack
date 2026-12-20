@@ -46,7 +46,7 @@ goal, scope, slice/arm, how to verify, what to report (`PASS` / `ISSUES` / `BLOC
 evidence). The main session aggregates — never paste raw worker dumps into the reply.
 
 <!-- default: DEFAULT_BRANCH = main -->
-<!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer -->
+<!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator -->
 
 ## Pitfalls
 

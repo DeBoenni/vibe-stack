@@ -123,7 +123,9 @@ try {
     }
 
     Test-Case 'rendered persona TOMLs are valid TOML, subagent profiles pointing at their .md' {
-        foreach ($name in 'code-reviewer', 'security-auditor', 'test-engineer') {
+        $reportOnly = @('code-reviewer', 'security-auditor', 'comment-hunter', 'interrogator')
+        $working = @('test-engineer', 'delegate-worker')
+        foreach ($name in $reportOnly + $working) {
             $toml = Join-Path $tmp ".vibe/agents/$name.toml"
             Assert-FileExists $toml
             Assert-TomlSubsetValid $toml
@@ -132,11 +134,19 @@ try {
             Assert-True ($text -match [regex]::Escape(".vibe/agents/$name.md")) "$name`: instructions must point at its .md"
             Assert-FileExists (Join-Path $tmp ".vibe/agents/$name.md")
         }
-        # report-only personas disable write tools; the working one does not
-        $cr = Get-Content -LiteralPath (Join-Path $tmp '.vibe/agents/code-reviewer.toml') -Raw
-        Assert-True ($cr -match 'disabled_tools\s*=\s*\[\s*"write_file"\s*,\s*"edit"\s*\]') 'code-reviewer must be report-only'
-        $te = Get-Content -LiteralPath (Join-Path $tmp '.vibe/agents/test-engineer.toml') -Raw
-        Assert-False ($te -match 'disabled_tools') 'test-engineer keeps the full tool set'
+        # report-only personas disable write tools; the working ones do not
+        foreach ($name in $reportOnly) {
+            $t = Get-Content -LiteralPath (Join-Path $tmp ".vibe/agents/$name.toml") -Raw
+            Assert-True ($t -match 'disabled_tools\s*=\s*\[\s*"write_file"\s*,\s*"edit"\s*\]') "$name must be report-only"
+        }
+        foreach ($name in $working) {
+            $t = Get-Content -LiteralPath (Join-Path $tmp ".vibe/agents/$name.toml") -Raw
+            Assert-False ($t -match 'disabled_tools') "$name keeps the full tool set"
+        }
+        # the interrogator seat carries the per-seat model pin (pstack-adoption Q4/Q6)
+        $iq = Get-Content -LiteralPath (Join-Path $tmp '.vibe/agents/interrogator.toml') -Raw
+        Assert-True ($iq -match 'active_model\s*=\s*"[^"]+"') 'interrogator must pin active_model'
+        Assert-True ($iq -match 'thinking\s*=\s*"[^"]+"') 'interrogator must pin thinking'
     }
 
     Test-Case 'rendered hooks.toml: every command references an existing rendered hook script' {
