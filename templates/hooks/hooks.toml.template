@@ -5,8 +5,9 @@
 # anything else = fail open with a UI warning. Helper scripts live in .vibe/hooks/ and
 # each hook gets a fresh process per event.
 #
-# This is the PowerShell reference implementation (pwsh); other languages are a
-# per-language deliverable of vibe-stack-init.
+# Hook scripts are POSIX sh (`.vibe/hooks/*.sh`, helpers in `lib.sh`): Vibe runs hook commands
+# in the same shell as its bash tool — Git Bash on native Windows, /bin/sh on Linux/macOS —
+# so `sh .vibe/hooks/...` works identically on every OS. See docs/runtime-environments.md.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: HOOK_TIMEOUTS = 600.0
@@ -19,7 +20,7 @@ name = "session-context"
 type = "session_start"
 match = "startup"
 description = "Add current branch and git status as additional context to new sessions."
-command = "pwsh -NoProfile -File .vibe/hooks/Session-Context.ps1"
+command = "sh .vibe/hooks/Session-Context.sh"
 
 # After every test-engineer subagent turn, run the test suite (in this hook's fresh
 # process) and surface the outcome in the transcript.
@@ -28,7 +29,7 @@ name = "run-tests-after-test-engineer"
 type = "post_agent"
 match = "{{TEST_PERSONA}}"
 description = "Run the test suite after a test-engineer subagent turn and report the outcome."
-command = "pwsh -NoProfile -File .vibe/hooks/Run-Tests-After-Test-Engineer.ps1"
+command = "sh .vibe/hooks/Run-Tests-After-Test-Engineer.sh"
 timeout = {{HOOK_TIMEOUTS}}
 
 # After every reviewer/auditor subagent turn, make a blocking verdict visible at a glance.
@@ -37,7 +38,7 @@ name = "review-verdict-notice"
 type = "post_agent"
 match = "{{REVIEW_PERSONA_MATCH}}"
 description = "Surface REQUEST CHANGES / CRITICAL verdicts of review reports as a system message."
-command = "pwsh -NoProfile -File .vibe/hooks/Review-Verdict-Notice.ps1"
+command = "sh .vibe/hooks/Review-Verdict-Notice.sh"
 
 # After every file edit, run the project's fast checks (types/lint/floor guard) and surface
 # failures — constraint-driven-development escalation level 2.
@@ -47,7 +48,7 @@ type = "post_tool"
 match = "re:write_file|edit"
 description = "Run the project's fast-check command after edits and surface failures."
 
-command = "pwsh -NoProfile -File .vibe/hooks/Run-Fast-Checks.ps1"
+command = "sh .vibe/hooks/Run-Fast-Checks.sh"
 timeout = {{HOOK_TIMEOUTS}}
 
 # Guard for the whole session tree (pre_tool also sees subagent calls): deny the
@@ -57,7 +58,7 @@ name = "guard-shell"
 type = "pre_tool"
 match = "re:bash|git_bash|process_start"
 description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.ps1)."
-command = "pwsh -NoProfile -File .vibe/hooks/Guard-Shell-Command.ps1"
+command = "sh .vibe/hooks/Guard-Shell-Command.sh"
 
 # Delegation guard: only defined subagents may be spawned by config name, and every
 # spawn must state task + expected report (see .vibe/references/delegation-workflow.md).
@@ -66,7 +67,7 @@ name = "validate-subagent-spawn"
 type = "pre_tool"
 match = "agents_spawn"
 description = "Allow only explore/persona config_names and require a task+report spawn message."
-command = "pwsh -NoProfile -File .vibe/hooks/Validate-Subagent-Spawn.ps1"
+command = "sh .vibe/hooks/Validate-Subagent-Spawn.sh"
 
 # Git guard: no commits staging forbidden paths, and no pushes to the default branch
 # (pull request + human approval, per AGENTS.md / Definition of Done).
@@ -75,4 +76,4 @@ name = "guard-git-commit-push"
 type = "pre_tool"
 match = "re:bash|git_bash|process_start"
 description = "Deny forbidden staged files in git commit and any git push targeting the default branch."
-command = "pwsh -NoProfile -File .vibe/hooks/Guard-Git-Commit.ps1"
+command = "sh .vibe/hooks/Guard-Git-Commit.sh"
