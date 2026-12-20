@@ -83,8 +83,8 @@ clean error messages without stack traces.
 - Fixtures stay synthetic — never real personal data.
 - Every behavioral change gets a failing-first test (red-green-refactor, see
   `test-driven-development`).
-- The vibe-config guard tests (`test/vibe-config.Tests.ps1`) protect the `.vibe/` config itself;
-  they register zero tests when `.vibe/` is absent.
+- The vibe-config guard tests (`test/vibe-config.tests.sh`, run with `sh test/vibe-config.tests.sh`)
+  protect the `.vibe/` config itself; they register zero tests when `.vibe/` is absent.
 
 ## AI Assistant System (`.vibe/`)
 
@@ -106,8 +106,10 @@ the rest is used on demand:
   reviews inside the current session; `start_session` (attached, `new_worktree`) for
   independent parts that need their own branch/PR; small coherent changes stay in the main
   session. Decision table and pitfalls: `.vibe/references/delegation-workflow.md`.
-- **`.vibe/hooks.toml`** + **`.vibe/hooks/`** — project hooks (fresh process per event,
-  JSON payload on stdin, answer via exit code + stdout, fail open on error):
+- **`.vibe/hooks.toml`** + **`.vibe/hooks/`** — project hooks, written in POSIX sh and run as
+  `sh .vibe/hooks/<Name>.sh` (fresh process per event, JSON payload on stdin, answer via exit
+  code + stdout, fail open on error). Prerequisite: a POSIX shell where Vibe runs sessions —
+  Git Bash on Windows (ships with Git for Windows), `/bin/sh` on Linux/macOS:
   `session-context` (session_start: branch + `git status` into new sessions),
   `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices),
   `validate-subagent-spawn` (pre_tool on `agents_spawn`: only defined config names, every

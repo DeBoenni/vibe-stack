@@ -8,13 +8,18 @@ description: Initialize the vibe-stack AI assistant system in a project — AGEN
 Initialize the vibe-stack in the current project. Run this skill with the session's working
 directory at the **project root**.
 
-## 0. Locate the stack root
+## 0. Locate the stack root + check prerequisites
 
 The stack root is the vibe-stack checkout containing `stack/`, `templates/`, `skills/`. Find
 it relative to this skill's own location: `<stack root> = ../../..` from
 `skills/vibe-stack-init/SKILL.md` (i.e. the directory that contains `skills/`, `stack/`,
 `templates/`). Verify `stack/manifest.json` exists there; if not, stop and tell the user the
 stack is broken (the vibe-stack test suite regenerates the manifest).
+
+Prerequisites (the project surface is POSIX sh — see `docs/runtime-environments.md`):
+`command -v sh` and `command -v git` must both succeed. On Windows that means Git for Windows
+(Git Bash) — Vibe runs hook commands in the same shell as its bash tool, so Git Bash is a
+documented prerequisite there; on Linux/macOS `/bin/sh` is built in.
 
 ## 1. Safety check
 
@@ -30,15 +35,22 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 
 1. What is the project, in one paragraph? (`PROJECT_PURPOSE`)
 2. Main run/build command? (`RUN_COMMAND`)
-3. Test runner and test-suite command? (`TEST_RUNNER`, `TEST_COMMAND`) — propose the detected one
+3. Test runner and test-suite command? (`TEST_RUNNER`, `TEST_COMMAND`) — propose the detected one.
+   `TEST_COMMAND` is rendered into a single-quoted sh assignment in the hooks, so it must not
+   contain single quotes.
 4. Default branch? (`DEFAULT_BRANCH` — detect via `git symbolic-ref refs/heads/HEAD` or `git branch --show-current`)
 5. Commit style, merge policy, and commit policy? (`COMMIT_STYLE`, `MERGE_POLICY`, `COMMIT_POLICY` — pr-human-approval / agent-commits-per-slice / human-commits-only; the guard hook enforces it)
 6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, `docs/graphs/`)
 7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
 8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/`, `vendor/`)
-9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES`, `FORBIDDEN_PATTERN_LIST`)
-10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST`)
-10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set; e.g. lint + typecheck + floor-guard against the default branch)
+9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES` —
+   one rule per line as `<ERE pattern><TAB><reason>`; `FORBIDDEN_PATTERN_LIST` — one ERE per line,
+   comma-separated also accepted)
+10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST` — comma-separated paths,
+    e.g. `test/`)
+10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set;
+    e.g. lint + typecheck + floor-guard against the default branch; must not contain single
+    quotes — it is rendered into a single-quoted sh assignment)
 11. Which personas to install? (`PERSONA_NAMES` — default all six: code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator. The choice is recorded in the rendered files and project manifest, so `vibe-stack-update` never re-adds an opted-out persona; the spawn validator and hooks render from this)
 12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
 
@@ -67,26 +79,27 @@ missing names; fix and re-run.
 ## 5. Render
 
 ```
-pwsh -NoProfile -File <stack root>/skills/vibe-stack-init/scripts/render-templates.ps1 `
+sh <stack root>/skills/vibe-stack-init/scripts/render-templates.sh `
     -StackRoot <stack root> -ProjectRoot <project root> `
     -Map <stack root>/skills/vibe-stack-init/references/install-map.json `
     -Values <temp values.json>
 ```
 
-This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from `stack/skills/`,
-personas/references/hooks rendered from `templates/`, `Session-Context.ps1` and
-`session-handoff-template.md` copied from `stack/`), `test/vibe-config.Tests.ps1`, and
-`.vibe/manifest.json`. On exit 1 (unresolved placeholders) nothing was written — fix the
+(The engine is POSIX sh and runs in the session's shell — Git Bash on Windows, /bin/sh on
+Linux/macOS.) This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from
+`stack/skills/`, personas/references/hooks rendered from `templates/`, `Session-Context.sh`,
+`lib.sh` and `session-handoff-template.md` copied from `stack/`), `test/vibe-config.tests.sh`,
+and `.vibe/manifest.json`. On exit 1 (unresolved placeholders) nothing was written — fix the
 values and re-run. Use `-DryRun` first if unsure.
 
 ## 6. Self-check
 
-1. No unresolved placeholders: `Select-String -Path AGENTS.md, .vibe -Pattern '\{\{[A-Z0-9_]+\}\}' -Recurse` must find nothing.
-2. Run the project's guard tests: the rendered `test/vibe-config.Tests.ps1` with the project's
-   test runner (`TEST_COMMAND`) — must pass. This validates persona↔TOML, hooks.toml↔scripts,
-   AGENTS.md knowledge-map paths, and the hook deny/allow payloads.
+1. No unresolved placeholders: `grep -rE '{{[A-Z0-9_]+}}' AGENTS.md .vibe` must find nothing.
+2. Run the project's guard tests: `sh test/vibe-config.tests.sh` — must pass (exit 0). This
+   validates persona↔TOML, hooks.toml↔scripts, AGENTS.md knowledge-map paths, and the hook
+   deny/allow payloads. Wire it into the project's own test suite (`TEST_COMMAND`) too.
 3. Smoke one hook by hand: pipe `{"tool_input":{"command":"git push --force origin main"}}`
-   into `pwsh -NoProfile -File .vibe/hooks/Guard-Shell-Command.ps1` and confirm `deny`.
+   into `sh .vibe/hooks/Guard-Shell-Command.sh` and confirm `{"decision":"deny",...}`.
 
 ## 7. Report
 
