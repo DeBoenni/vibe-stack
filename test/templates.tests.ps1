@@ -68,10 +68,13 @@ function ConvertTo-ShPath([string]$p) {
     return $p
 }
 $script:Sh = Find-Sh
-function Invoke-Sh([string]$script, [string[]]$scriptArgs) {
-    $argv = @(ConvertTo-ShPath $script)
-    foreach ($a in $scriptArgs) { $argv += ,(ConvertTo-ShPath $a) }
+function Invoke-ShArgs([string[]]$shArgs) {
+    $argv = @()
+    foreach ($a in $shArgs) { $argv += ,(ConvertTo-ShPath $a) }
     return & $script:Sh @argv
+}
+function Invoke-Sh([string]$script, [string[]]$scriptArgs) {
+    return Invoke-ShArgs (@($script) + $scriptArgs)
 }
 
 $stackRoot = $script:repoRoot
@@ -192,7 +195,7 @@ try {
         Assert-True ($iq -match 'thinking\s*=\s*"[^"]+"') 'interrogator must pin thinking'
     }
 
-    Test-Case 'rendered hooks.toml: every command references an existing rendered hook script' {
+    Test-Case 'rendered hooks.toml: every command references an existing rendered sh hook script' {
         $hooksToml = Join-Path $tmp '.vibe/hooks.toml'
         Assert-FileExists $hooksToml
         Assert-TomlSubsetValid $hooksToml
@@ -200,15 +203,38 @@ try {
         $refs = [regex]::Matches($text, 'command\s*=\s*"[^"]*\.vibe[/\\]hooks[/\\]([^"]+)"')
         Assert-True ($refs.Count -ge 6) "expected >= 6 hook commands, got $($refs.Count)"
         foreach ($m in $refs) {
+            Assert-True ($m.Groups[1].Value -match '\.sh$') "hook command must reference a .sh script, got $($m.Groups[1].Value)"
             Assert-FileExists (Join-Path $tmp ('.vibe/hooks/' + $m.Groups[1].Value))
+        }
+        Assert-FileExists (Join-Path $tmp '.vibe/hooks/lib.sh')   # shared hook helpers
+    }
+
+    Test-Case 'all rendered hook scripts parse (sh -n; PS AST for any .ps1 left)' {
+        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $tmp '.vibe/hooks') -File)) {
+            if ($f.Extension -eq '.sh') {
+                $null = Invoke-ShArgs @('-n', $f.FullName) 2>&1 | Out-String
+                Assert-Equal 0 $LASTEXITCODE "sh -n failed for $($f.Name)"
+            } elseif ($f.Extension -eq '.ps1') {
+                Assert-PsParses $f.FullName
+            }
+        }
+        $gt = Join-Path $tmp 'test/vibe-config.Tests.ps1'
+        if (Test-Path -LiteralPath $gt) { Assert-PsParses $gt }
+        $gtsh = Join-Path $tmp 'test/vibe-config.tests.sh'
+        if (Test-Path -LiteralPath $gtsh) {
+            $null = Invoke-ShArgs @('-n', $gtsh) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE 'sh -n failed for vibe-config.tests.sh'
         }
     }
 
-    Test-Case 'all rendered PowerShell files parse (AST)' {
-        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $tmp '.vibe/hooks') -Filter '*.ps1' -File)) {
-            Assert-PsParses $f.FullName
-        }
-        Assert-PsParses (Join-Path $tmp 'test/vibe-config.Tests.ps1')
+    Test-Case 'rendered guard-shell hook denies a force push and allows git status (smoke, via sh)' {
+        $hook = Join-Path $tmp '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        # pipe straight into the native sh (stdin does not flow through a pwsh function)
+        $out = '{"tool_input":{"command":"git push --force origin main"}}' | & $script:Sh (ConvertTo-ShPath $hook) 2>$null | Out-String
+        Assert-True ($out -match '"decision"\s*:\s*"deny"') "expected deny, got: $out"
+        $out2 = '{"tool_input":{"command":"git status"}}' | & $script:Sh (ConvertTo-ShPath $hook) 2>$null | Out-String
+        Assert-False ($out2 -match '"decision"\s*:\s*"deny"') "benign command must pass, got: $out2"
     }
 
     Test-Case 'rendered .vibe/manifest.json parses, lists all written files, sha256 matches' {
@@ -230,7 +256,8 @@ try {
     Test-Case 'generic stack files are copied byte-identical (stack/skills, stack/hooks, stack/references)' {
         $pairs = @(
             @{ src = 'stack/skills'; dst = '.vibe/skills' },
-            @{ src = 'stack/hooks/Session-Context.ps1'; dst = '.vibe/hooks/Session-Context.ps1' },
+            @{ src = 'stack/hooks/Session-Context.sh'; dst = '.vibe/hooks/Session-Context.sh' },
+            @{ src = 'stack/hooks/lib.sh'; dst = '.vibe/hooks/lib.sh' },
             @{ src = 'stack/references/session-handoff-template.md'; dst = '.vibe/references/session-handoff-template.md' }
         )
         foreach ($pair in $pairs) {

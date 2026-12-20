@@ -1,0 +1,69 @@
+#!/bin/sh
+# pre_tool hook on the shell tools (bash, git_bash, process_start) for git commands.
+#
+# Rules (AGENTS.md "Git" + Definition of Done):
+#   - git commit: refuse when COMMIT_POLICY is 'human-commits-only' (the human commits), or
+#     when the staged file list contains a forbidden pattern
+#     ({{FORBIDDEN_PATTERN_LIST}}) — files under the fixture dirs ({{FIXTURE_DIR_LIST}}) stay allowed;
+#   - git push: refuse pushes whose refspec targets the default branch {{DEFAULT_BRANCH}}
+#     ({{MERGE_POLICY}}) — always, under every COMMIT_POLICY.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here):
+# default: DEFAULT_BRANCH = main
+# default: MERGE_POLICY = open a pull request and get human approval before merge
+# default: COMMIT_POLICY = pr-human-approval
+# Synthetic-test fixture dirs exempt from the data-file rules (comma- or space-separated).
+# default: FIXTURE_DIR_LIST = test/
+# Project-specific forbidden staged-file patterns (one ERE per line); the generic artifact
+# rules (out/, *.log, *.nupkg|dll|zip) always apply.
+# default: FORBIDDEN_PATTERN_LIST = \.(pdf|csv|xlsx)$
+#
+# Payload: JSON on stdin with tool_input.command; deny = exit 0 + JSON on stdout.
+# The script runs in the session cwd (the repo root) and inspects the real index.
+. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+
+payload=$(cat)
+cmd=$(json_get_str "$payload" command)
+defaultBranch='{{DEFAULT_BRANCH}}'
+commitPolicy='{{COMMIT_POLICY}}'
+branchEsc=$(regex_escape "$defaultBranch")
+
+if printf '%s' "$cmd" | grep -Eiq -e "git[[:space:]]+push\>[^|;&]*\<${branchEsc}\>"; then
+    emit_deny "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
+elif [ "$commitPolicy" = 'human-commits-only' ] && printf '%s' "$cmd" | grep -Eiq -e '\<git[[:space:]]+commit\>'; then
+    emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
+elif printf '%s' "$cmd" | grep -Eiq -e '\<git[[:space:]]+commit\>'; then
+    forbidden=$(cat <<'EOF'
+^out[/\\]
+\.log$
+\.(nupkg|dll|zip)$
+{{FORBIDDEN_PATTERN_LIST}}
+EOF
+)
+    fixtureList=$(printf '%s' '{{FIXTURE_DIR_LIST}}' | tr ',' ' ')
+    deny=$(git diff --cached --name-only 2>/dev/null | while IFS= read -r path; do
+        [ -n "$found" ] && break
+        [ -n "$path" ] || continue
+        isFixture=0
+        for d in $fixtureList; do
+            d=${d%/}   # a trailing slash would make the pattern require a double separator
+            [ -n "$d" ] || continue
+            esc=$(regex_escape "$d")
+            if printf '%s' "$path" | grep -Eiq -e "^${esc}[/\\\\]"; then isFixture=1; break; fi
+        done
+        if [ "$isFixture" -eq 0 ]; then
+            while IFS= read -r pat; do
+                [ -n "$pat" ] || continue
+                if printf '%s' "$path" | grep -Eiq -e "$pat"; then
+                    found=1
+                    printf '%s' "staged file '$path' must not be committed (forbidden path patterns; only synthetic fixtures under the fixture dirs are allowed)"
+                    break
+                fi
+            done <<EOF2
+$forbidden
+EOF2
+        fi
+    done)
+    [ -n "$deny" ] && emit_deny "$deny"
+fi
+exit 0

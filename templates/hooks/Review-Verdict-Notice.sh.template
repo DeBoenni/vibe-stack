@@ -1,0 +1,18 @@
+#!/bin/sh
+# post_agent hook (match = the reviewer/auditor persona names, see hooks.toml): when a
+# review report ends in REQUEST CHANGES or contains CRITICAL findings, surface that as a
+# system message so the verdict is visible without re-reading the report.
+# Exit 0 with empty stdout (no finding) = silent pass-through.
+. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+
+payload=$(cat)
+text=$(json_get_str "$payload" response_text)
+
+msg=''
+if printf '%s' "$text" | grep -Eiq -e '\<CRITICAL\>'; then
+    msg='Review report contains CRITICAL findings — merge is blocked until they are resolved and a human approves (Definition of Done).'
+elif printf '%s' "$text" | grep -Eiq -e 'REQUEST CHANGES'; then
+    msg='Review report verdict: REQUEST CHANGES — do not merge; human approval required (Definition of Done).'
+fi
+[ -n "$msg" ] && emit_sysmsg "$msg"
+exit 0

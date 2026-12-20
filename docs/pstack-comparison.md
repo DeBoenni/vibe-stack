@@ -95,7 +95,7 @@ No code was changed for this document. Plan and open questions live in
 | Session continuity | `recall`, `ketchup`, session-pickup / pause-safely playbooks | layer-5 session handoff (scratchpad only) + `context-engineering` |
 | Automation | `automations/benny` (Cursor automations, Slack) | not present; Vibe equivalent would be `cron` schedules + connectors |
 | Docs | `docs/guide/01–10` tutorial | `docs/` conventions (system overview, layers, template spec) |
-| License | MIT | MIT (LICENSE file empty but README/pstack MIT) — compatible |
+| License | MIT | MIT — compatible |
 
 ## 4. Skill-level overlap and gaps
 
