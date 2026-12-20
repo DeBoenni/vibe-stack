@@ -27,6 +27,24 @@ cost — match the mechanism to the work, don't use the heavier one by default.
 3. **Single coherent change, small edits, questions, reviews?** → stay in the main session,
    no delegation at all.
 
+## Fan-out (parallel workers in one turn)
+
+For N workers running in parallel — partition, race, or adversary panels — use the fan-out skills
+instead of hand-rolling spawns:
+
+- `swarm` — partition one job across N workers (or race identical briefs); one consolidated
+  report at the end. Workers get their own writable output (worktree or scratch dir).
+- `arena` — race N candidate solutions to the same task, cross-judge, pick a base, graft the
+  best parts of the losers. Each candidate works in its own worktree.
+- `interrogate` — adversarial review: N adversaries attack a change, and only findings proven
+  by a run survive; re-verified once more before reporting.
+
+Mechanics: spawn all workers in one turn (child agents via `agents.spawn`, or `start_session`;
+at most 32 sessions per turn, nesting one level deep). Per-seat models come from `active_model`
+in the persona TOMLs; unpinned seats inherit the session model. Every brief is self-contained:
+goal, scope, slice/arm, how to verify, what to report (`PASS` / `ISSUES` / `BLOCKED` with
+evidence). The main session aggregates — never paste raw worker dumps into the reply.
+
 <!-- default: DEFAULT_BRANCH = main -->
 <!-- default: PERSONA_NAMES = code-reviewer, security-auditor, test-engineer -->
 

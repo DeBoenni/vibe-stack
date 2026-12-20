@@ -58,6 +58,7 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
         'ssrf-req-filter', 'request-filtering-agent',
         # frontmatter keys, model aliases, and mode labels quoted in prose
         'allowed-tools', 'user-invocable', 'devstral-small', 'mistral-5-0-nano', 'threads-only',
+        'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017', 'best-of',
         # pstack-adoption ports landing in later phases of docs/tasks/pstack-adoption.md
         # (skills): remove from this list when the skill dir lands
         'benchmark-checklist', 'show-me-your-work', 'figure-it-out', 'no-comments',
