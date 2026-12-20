@@ -35,6 +35,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/arena/SKILL.md",
+      "sha256": "2ff67ac49c808e7a0461b81b77f684514d8f374412af74547f9a39cde875e089",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/code-review-and-quality/SKILL.md",
       "sha256": "053e9ab920e53a624000ad2caa27f1b49c48b227a9f65fc454f29e58061ed697",
       "class": "generic"
@@ -117,6 +122,11 @@
     {
       "path": "stack/skills/incremental-implementation/SKILL.md",
       "sha256": "b14665e61db3ccf10e52b6859e59479017d6cf84aab677a44a6d22c0915a68f7",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/interrogate/SKILL.md",
+      "sha256": "a4a9eb12f8e344a91d3cf4e8ed52b0fd45a59dd28bbeb454458cd71eb1d503a2",
       "class": "generic"
     },
     {
@@ -277,6 +287,11 @@
     {
       "path": "stack/skills/spec-driven-development/SKILL.md",
       "sha256": "2e7dfef2bcdc5e985e797e435c5a3114d3c4ce9200abf4090c43f0685551f616",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/swarm/SKILL.md",
+      "sha256": "b99acaa8f577b98de7db5d17e7ad44919c874048d61cb052c3b8ecee39263bd9",
       "class": "generic"
     },
     {
