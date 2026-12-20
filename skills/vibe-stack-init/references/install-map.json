@@ -32,7 +32,7 @@
     { "source": "templates/hooks/Run-Fast-Checks.sh.template", "target": ".vibe/hooks/Run-Fast-Checks.sh", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Review-Verdict-Notice.sh.template", "target": ".vibe/hooks/Review-Verdict-Notice.sh", "mode": "render", "class": "template" },
 
-    { "source": "templates/tests/vibe-config.tests.template", "target": "test/vibe-config.Tests.ps1", "mode": "render", "class": "template" },
+    { "source": "templates/tests/vibe-config.tests.sh.template", "target": "test/vibe-config.tests.sh", "mode": "render", "class": "template" },
 
     { "source": "stack/skills", "target": ".vibe/skills", "mode": "copy-tree", "class": "generic" },
     { "source": "stack/hooks/Session-Context.sh", "target": ".vibe/hooks/Session-Context.sh", "mode": "copy", "class": "generic" },

@@ -29,9 +29,13 @@ For every entry in the project manifest:
     project file was **locally modified** — skip it and report it as "locally modified,
     left untouched". Otherwise copy the stack file over the project file.
 - **class `template`** (rendered per project: `AGENTS.md`, `.vibe/agents/`,
-  `.vibe/references/`, `.vibe/hooks.toml`, `.vibe/hooks/*.ps1` except `Session-Context.ps1`,
-  `test/vibe-config.Tests.ps1`, `.vibe/manifest.json`): **never overwrite** — these are
+  `.vibe/references/`, `.vibe/hooks.toml`, `.vibe/hooks/*.sh` except `Session-Context.sh` and
+  `lib.sh`, `test/vibe-config.tests.sh`, `.vibe/manifest.json`): **never overwrite** — these are
   project-owned. Report them as "yours, not updated".
+
+  Note: projects initialized before stack 0.4.0 have `.vibe/hooks/*.ps1` + `pwsh` commands and
+  `test/vibe-config.Tests.ps1` — those are template-class too and stay untouched; the 0.4.0
+  migration note in `stack/manifest.json` explains the move to sh hooks.
 
 Also report stack files that are new (present in `stack/manifest.json` but not in the project
 manifest): copy them if their map entry exists in
@@ -46,9 +50,8 @@ current `stack/manifest.json` version.
 
 ## 3. Verify
 
-1. Re-run the project's guard tests (`test/vibe-config.Tests.ps1` via the project's test
-   command) — must pass.
-2. `Select-String -Path AGENTS.md, .vibe -Pattern '\{\{[A-Z0-9_]+\}\}' -Recurse` finds nothing.
+1. Re-run the project's guard tests (`sh test/vibe-config.tests.sh`) — must pass (exit 0).
+2. `grep -rE '\{\{[A-Z0-9_]+\}\}' AGENTS.md .vibe` finds nothing.
 
 ## 4. Report
 
