@@ -1,0 +1,522 @@
+#!/bin/sh
+# render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
+#
+# Simple {{NAME}} substitution over the templates, driven by an install map:
+#   sh render-templates.sh -StackRoot <vibe-stack> -ProjectRoot <project> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun]
+#
+# Runs wherever Vibe runs hook commands: Git Bash on native Windows, /bin/sh on Linux/macOS
+# (dash-safe, no bashisms). Dependencies: POSIX sh, awk, sed, grep, coreutils; sha256 via
+# sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
+#
+# Placeholder resolution order (highest wins):
+#   1. -Values file (init interview + repo analysis)
+#   2. comment defaults in the template itself:   # default: NAME = value
+#      or in markdown:                            <!-- default: NAME = value -->
+#   3. defaults.json, by dotted key path
+# A default value of the form  ref:defaults.json#key.path  pulls a (multi-line) value from
+# defaults.json by dotted path.
+#
+# Substitution runs to a fixpoint, so default values may themselves contain {{OTHER}}
+# placeholders. After rendering, no {{NAME}} may remain: if any placeholder is unresolved the
+# engine prints them, exits 1 and writes NOTHING.
+#
+# Modes per install-map entry:
+#   render     — substitute placeholders, write text (*.sh targets are written with LF endings)
+#   copy       — byte-identical copy of one file
+#   copy-tree  — byte-identical recursive copy
+#   manifest   — render the project manifest last; {{GENERATED_FILES}}, {{STACK_NAME}},
+#                {{STACK_VERSION}} are supplied by the engine
+#
+# Output: JSON summary on stdout (files with sha256), exit 0; validation failure: JSON with
+# "unresolved", exit 1, no files written.
+
+set -u
+
+StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        -StackRoot)   [ $# -ge 2 ] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
+        -ProjectRoot) [ $# -ge 2 ] || { echo 'missing value for -ProjectRoot' >&2; exit 2; }; ProjectRoot=$2; shift 2 ;;
+        -Map)         [ $# -ge 2 ] || { echo 'missing value for -Map' >&2; exit 2; }; Map=$2; shift 2 ;;
+        -Values)      [ $# -ge 2 ] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
+        -Defaults)    [ $# -ge 2 ] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
+        -DryRun)      DryRun=1; shift ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+if [ -z "$StackRoot" ] || [ -z "$ProjectRoot" ] || [ -z "$Map" ]; then
+    echo 'usage: sh render-templates.sh -StackRoot <dir> -ProjectRoot <dir> -Map <install-map.json> [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun]' >&2
+    exit 2
+fi
+
+abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
+StackRoot=$(abs "$StackRoot")
+ProjectRoot=$(abs "$ProjectRoot")
+Map=$(abs "$Map")
+[ -n "$Values" ] && Values=$(abs "$Values")
+[ -z "$Defaults" ] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
+Defaults=$(abs "$Defaults")
+
+[ -d "$ProjectRoot" ] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
+[ -f "$Map" ] || { echo "install map not found: $Map" >&2; exit 1; }
+[ -f "$Defaults" ] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
+if [ -n "$Values" ] && [ ! -f "$Values" ]; then echo "values file not found: $Values" >&2; exit 1; fi
+StackManifest=$StackRoot/stack/manifest.json
+if [ ! -f "$StackManifest" ]; then
+    echo "stack manifest not found: $StackManifest (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)" >&2
+    exit 1
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/vibe-render.XXXXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+tab=$(printf '\t')
+
+sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum -- "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- "$1" | awk '{print $1}'
+    elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -r -- "$1" | awk '{print $1}'
+    else echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
+    fi
+}
+
+# ---- embedded awk programs -------------------------------------------------
+# json.awk: minimal JSON parser — reads JSON on stdin, prints "path<TAB>raw-token" per scalar.
+# String values keep their raw JSON token (quotes/escapes intact), so the TSV transport never
+# breaks on embedded newlines/tabs; consumers decode with unescape().
+cat > "$work/json.awk" <<'AWK_EOF'
+{ buf = buf $0 "\n" }
+END {
+    pos = 1
+    parse_value("")
+    ws()
+    if (pos <= length(buf)) { print "PARSE_ERROR at offset " pos > "/dev/stderr"; exit 1 }
+}
+function ws() { while (pos <= length(buf) && substr(buf, pos, 1) ~ /[ \t\n\r]/) pos++ }
+function emit(path, raw) { print path "\t" raw }
+function parse_value(path) {
+    ws()
+    c = substr(buf, pos, 1)
+    if (c == "{") { pos++; parse_object(path); return }
+    if (c == "[") { pos++; parse_array(path); return }
+    if (c == "\"") { emit(path, parse_string_raw()); return }
+    if (substr(buf, pos, 4) == "true")  { pos += 4; emit(path, "true");  return }
+    if (substr(buf, pos, 5) == "false") { pos += 5; emit(path, "false"); return }
+    if (substr(buf, pos, 4) == "null")  { pos += 4; emit(path, "null");  return }
+    parse_number(path)
+}
+function parse_object(path,   key, c) {
+    ws()
+    if (substr(buf, pos, 1) == "}") { pos++; return }
+    while (1) {
+        ws()
+        if (substr(buf, pos, 1) != "\"") { print "PARSE_ERROR: object key at " pos > "/dev/stderr"; exit 1 }
+        key = unescape(parse_string_raw())
+        ws()
+        if (substr(buf, pos, 1) != ":") { print "PARSE_ERROR: colon at " pos > "/dev/stderr"; exit 1 }
+        pos++
+        parse_value(path == "" ? key : path "." key)
+        ws()
+        c = substr(buf, pos, 1); pos++
+        if (c == "}") return
+        if (c != ",") { print "PARSE_ERROR: object separator at " pos > "/dev/stderr"; exit 1 }
+    }
+}
+function parse_array(path,   i, c) {
+    i = 0
+    ws()
+    if (substr(buf, pos, 1) == "]") { pos++; return }
+    while (1) {
+        parse_value(path "." i); i++
+        ws()
+        c = substr(buf, pos, 1); pos++
+        if (c == "]") return
+        if (c != ",") { print "PARSE_ERROR: array separator at " pos > "/dev/stderr"; exit 1 }
+    }
+}
+function parse_string_raw(   s, c) {
+    s = "\""; pos++
+    while (pos <= length(buf)) {
+        c = substr(buf, pos, 1); s = s c; pos++
+        if (c == "\\") { if (pos <= length(buf)) { s = s substr(buf, pos, 1); pos++ }; continue }
+        if (c == "\"") return s
+    }
+    print "PARSE_ERROR: unterminated string" > "/dev/stderr"; exit 1
+}
+function parse_number(path,   s) {
+    s = ""
+    while (pos <= length(buf) && substr(buf, pos, 1) ~ /[-+0-9.eE]/) { s = s substr(buf, pos, 1); pos++ }
+    if (s == "") { print "PARSE_ERROR: number at " pos > "/dev/stderr"; exit 1 }
+    emit(path, s)
+}
+function hexval(h,   i, c, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) {
+        c = substr(h, i, 1)
+        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
+        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
+        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
+        else return -1
+    }
+    return v
+}
+function unescape(raw,   s, i, c, e, out, h, v) {
+    # decode a raw JSON string token (with quotes) to its actual value
+    s = substr(raw, 2, length(raw) - 2)
+    out = ""; i = 1
+    while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < length(s)) {
+            e = substr(s, i + 1, 1); i += 2
+            if (e == "n") out = out "\n"
+            else if (e == "t") out = out "\t"
+            else if (e == "r") out = out "\r"
+            else if (e == "b") out = out "\b"
+            else if (e == "f") out = out "\f"
+            else if (e == "/") out = out "/"
+            else if (e == "\\") out = out "\\"
+            else if (e == "\"") out = out "\""
+            else if (e == "u") {
+                h = substr(s, i, 4); i += 4; v = hexval(h)
+                if (v >= 0 && v < 128) out = out sprintf("%c", v)
+                else out = out "\\u" h
+            }
+            else out = out e
+        } else { out = out c; i++ }
+    }
+    return out
+}
+AWK_EOF
+
+# plan.awk: turn map.tsv (entries.N.field) into plan lines "mode<TAB>srcRel<TAB>tgtRel<TAB>class"
+cat > "$work/plan.awk" <<'AWK_EOF'
+BEGIN { FS = "\t" }
+$1 ~ /^entries\.[0-9]+\.source$/ { i = $1; sub(/\.source$/, "", i); src[i] = $2 }
+$1 ~ /^entries\.[0-9]+\.target$/ { i = $1; sub(/\.target$/, "", i); tgt[i] = $2 }
+$1 ~ /^entries\.[0-9]+\.mode$/   { i = $1; sub(/\.mode$/, "", i);   mod[i] = $2 }
+$1 ~ /^entries\.[0-9]+\.class$/  { i = $1; sub(/\.class$/, "", i);  cls[i] = $2 }
+END {
+    for (i in src) print unescape(mod[i]) "\t" unescape(src[i]) "\t" unescape(tgt[i]) "\t" unescape(cls[i])
+}
+function hexval(h,   i, c, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) {
+        c = substr(h, i, 1)
+        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
+        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
+        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
+        else return -1
+    }
+    return v
+}
+function unescape(raw,   s, i, c, e, out, h, v) {
+    s = substr(raw, 2, length(raw) - 2)
+    out = ""; i = 1
+    while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < length(s)) {
+            e = substr(s, i + 1, 1); i += 2
+            if (e == "n") out = out "\n"
+            else if (e == "t") out = out "\t"
+            else if (e == "r") out = out "\r"
+            else if (e == "b") out = out "\b"
+            else if (e == "f") out = out "\f"
+            else if (e == "/") out = out "/"
+            else if (e == "\\") out = out "\\"
+            else if (e == "\"") out = out "\""
+            else if (e == "u") {
+                h = substr(s, i, 4); i += 4; v = hexval(h)
+                if (v >= 0 && v < 128) out = out sprintf("%c", v)
+                else out = out "\\u" h
+            }
+            else out = out e
+        } else { out = out c; i++ }
+    }
+    return out
+}
+AWK_EOF
+
+# render.awk: substitute {{NAME}} placeholders of template T into output O.
+#   -v D=defaults.tsv (dotted path <TAB> raw token; used for ref: lookups)
+#   -v V=values.tsv   (NAME <TAB> raw token; overrides comment defaults)
+#   -v E=extra.tsv    (engine-supplied values; overrides V; may not exist)
+#   -v T=template, -v O=output, -v LF=1 forces LF line endings (*.sh targets)
+# Prints "SEEN<TAB>name" / "UNRESOLVED<TAB>name" on stdout.
+cat > "$work/render.awk" <<'AWK_EOF'
+BEGIN {
+    FS = "\t"
+    loadd(D)
+    buf = slurp(T)
+    extract_comment_defaults(buf)
+    load(V)
+    load(E)
+    text = buf
+    for (p = 1; p <= 10; p++) {
+        newtext = pass(text)
+        if (newtext == text) break
+        text = newtext
+    }
+    for (s in seen) print "SEEN\t" s
+    for (u in unresolved) print "UNRESOLVED\t" u
+    crlf = (index(text, "\r\n") > 0)
+    if (LF == 1) { gsub(/\r/, "", text); crlf = 0 }
+    n = split(text, L, "\n")
+    out = ""
+    for (i = 1; i <= n; i++) {
+        line = L[i]
+        chk = line; sub(/\r$/, "", chk)
+        if (chk ~ /^[ \t]*(#|<!--)[ \t]*default:[ \t]*[A-Z0-9_]+[ \t]*=/) continue
+        out = out line
+        if (i < n) out = out (crlf ? "\r\n" : "\n")
+    }
+    printf "%s", out > O
+    close(O)
+}
+function load(f,   line, i) {
+    if (f == "") return
+    while ((getline line < f) > 0) {
+        i = index(line, "\t")
+        if (i == 0) continue
+        map[substr(line, 1, i - 1)] = substr(line, i + 1)
+    }
+    close(f)
+}
+function loadd(f,   line, i) {
+    if (f == "") return
+    while ((getline line < f) > 0) {
+        i = index(line, "\t")
+        if (i == 0) continue
+        dmap[substr(line, 1, i - 1)] = substr(line, i + 1)
+    }
+    close(f)
+}
+function slurp(f,   line, b) {
+    b = ""
+    while ((getline line < f) > 0) b = b line "\n"
+    close(f)
+    return b
+}
+function find_default(line,   off, i, pre) {
+    off = 1
+    while ((i = index(substr(line, off), "default:")) > 0) {
+        i += off - 1
+        pre = (i == 1) ? " " : substr(line, i - 1, 1)
+        if (pre !~ /[A-Za-z0-9_]/) return i
+        off = i + 1
+    }
+    return 0
+}
+function extract_comment_defaults(buf,   n, L, i, line, d, rest, name, val) {
+    n = split(buf, L, "\n")
+    for (i = 1; i <= n; i++) {
+        line = L[i]; sub(/\r$/, "", line)
+        if (line !~ /^[ \t]*(#|<!--)/) continue
+        d = find_default(line)
+        if (d == 0) continue
+        rest = substr(line, d + 8)
+        sub(/^[ \t]+/, "", rest)
+        if (rest !~ /^[A-Z0-9_]+/) continue
+        if (match(rest, /^[A-Z0-9_]+/)) name = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, length(name) + 1)
+        sub(/^[ \t]*/, "", rest)
+        if (substr(rest, 1, 1) != "=") continue
+        val = substr(rest, 2)
+        sub(/^[ \t]+/, "", val)
+        sub(/[ \t]+$/, "", val)
+        if (val ~ /-->$/) sub(/[ \t]*-->$/, "", val)
+        map[name] = val
+    }
+}
+function lookup(name,   raw, val, p, r) {
+    found = 0
+    if (!(name in map)) return ""
+    raw = map[name]
+    if (length(raw) >= 2 && substr(raw, 1, 1) == "\"" && substr(raw, length(raw), 1) == "\"") val = unescape(raw)
+    else val = raw
+    if (val ~ /^ref:defaults\.json#/) {
+        p = substr(val, 19)
+        if (p in dmap) {
+            r = dmap[p]
+            val = (length(r) >= 2 && substr(r, 1, 1) == "\"" && substr(r, length(r), 1) == "\"") ? unescape(r) : r
+        } else return ""
+    }
+    found = 1
+    return val
+}
+function pass(text,   out, i, seg, k, name, val) {
+    out = ""
+    while ((i = index(text, "{{")) > 0) {
+        out = out substr(text, 1, i - 1)
+        seg = substr(text, i + 2)
+        k = index(seg, "}}")
+        if (k == 0) { out = out "{{"; text = seg; continue }
+        name = substr(seg, 1, k - 1)
+        text = substr(seg, k + 2)
+        if (name ~ /^[A-Z0-9_]+$/) {
+            seen[name] = 1
+            val = lookup(name)
+            if (found) out = out val
+            else { unresolved[name] = 1; out = out "{{" name "}}" }
+        } else {
+            out = out "{{" name "}}"
+        }
+    }
+    return out text
+}
+function hexval(h,   i, c, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) {
+        c = substr(h, i, 1)
+        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
+        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
+        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
+        else return -1
+    }
+    return v
+}
+function unescape(raw,   s, i, c, e, out, h, v) {
+    s = substr(raw, 2, length(raw) - 2)
+    out = ""; i = 1
+    while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < length(s)) {
+            e = substr(s, i + 1, 1); i += 2
+            if (e == "n") out = out "\n"
+            else if (e == "t") out = out "\t"
+            else if (e == "r") out = out "\r"
+            else if (e == "b") out = out "\b"
+            else if (e == "f") out = out "\f"
+            else if (e == "/") out = out "/"
+            else if (e == "\\") out = out "\\"
+            else if (e == "\"") out = out "\""
+            else if (e == "u") {
+                h = substr(s, i, 4); i += 4; v = hexval(h)
+                if (v >= 0 && v < 128) out = out sprintf("%c", v)
+                else out = out "\\u" h
+            }
+            else out = out e
+        } else { out = out c; i++ }
+    }
+    return out
+}
+AWK_EOF
+
+# ---- parse inputs ----------------------------------------------------------
+awk -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
+awk -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
+awk -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
+if [ -n "$Values" ]; then
+    awk -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
+else
+    : > "$work/values.tsv"
+fi
+awk -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
+
+# ---- build the op list (copy-tree expanded per file) ------------------------
+# ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
+: > "$work/ops.tsv"
+while IFS="$tab" read -r mode srcRel tgtRel class; do
+    [ -n "$mode" ] || continue
+    src=$StackRoot/$srcRel
+    case $mode in
+        copy)
+            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
+            ;;
+        copy-tree)
+            [ -d "$src" ] || { echo "source dir not found: $src" >&2; exit 1; }
+            find "$src" -type f | LC_ALL=C sort | while IFS= read -r f; do
+                rel=${f#"$src"/}
+                printf '%s\n' "copy$tab$f$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/ops.tsv"
+            done
+            ;;
+        render)
+            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            printf '%s\n' "render$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
+            ;;
+        manifest)
+            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            printf '%s\n' "manifest$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
+            ;;
+        *) echo "unknown mode '$mode' for $srcRel" >&2; exit 1 ;;
+    esac
+done < "$work/plan.tsv"
+
+# ---- render every render/manifest op into the staging area ------------------
+: > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
+: > "$work/seen.txt"
+: > "$work/unresolved.txt"
+stage=$work/stage
+mkdir -p "$stage"
+n=0
+manifestOp=''
+while IFS="$tab" read -r mode src tgtRel class srcRel; do
+    case $mode in
+        copy)
+            printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            ;;
+        manifest)
+            manifestOp=$src$tab$tgtRel$tab$class$tab$srcRel
+            ;;
+        render)
+            n=$((n + 1)); staged=$stage/$n.out
+            case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
+            awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
+            grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
+            grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
+            printf '%s\n' "render$tab$staged$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            ;;
+    esac
+done < "$work/ops.tsv"
+
+# ---- manifest entry: rendered last, engine supplies STACK_NAME/STACK_VERSION/GENERATED_FILES
+filesArray='[]'
+if [ -n "$manifestOp" ]; then
+    msrc=${manifestOp%%$tab*}; rest=${manifestOp#*$tab}
+    mtgt=${rest%%$tab*}; rest=${rest#*$tab}
+    mclass=${rest%%$tab*}; msrcRel=${rest#*$tab}
+    : > "$work/files.jsonl"
+    while IFS="$tab" read -r mode src tgtRel class srcRel; do
+        h=$(sha256_file "$src")
+        ep=$(printf '%s' "$tgtRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        es=$(printf '%s' "$srcRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        printf '{"path":"%s","source":"%s","sha256":"%s","class":"%s"}\n' "$ep" "$es" "$h" "$class" >> "$work/files.jsonl"
+    done < "$work/write.tsv"
+    filesArray=$(awk 'NR > 1 { printf "," } { printf "%s", $0 }' "$work/files.jsonl")
+    filesArray="[$filesArray]"
+    sname=$(awk -F'\t' '$1 == "name" { print $2 }' "$work/stackmanifest.tsv")
+    sver=$(awk -F'\t' '$1 == "version" { print $2 }' "$work/stackmanifest.tsv")
+    : > "$work/extra.tsv"
+    printf 'STACK_NAME\t%s\n' "$sname" >> "$work/extra.tsv"
+    printf 'STACK_VERSION\t%s\n' "$sver" >> "$work/extra.tsv"
+    printf 'GENERATED_FILES\t%s\n' "$filesArray" >> "$work/extra.tsv"
+    n=$((n + 1)); staged=$stage/$n.out
+    case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
+    awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
+    grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
+    grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
+    awk -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
+    printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
+fi
+
+# ---- validate: abort before writing anything if placeholders remain ---------
+if [ -s "$work/unresolved.txt" ]; then
+    u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
+    printf '{"ok":false,"unresolved":[%s]}\n' "$u"
+    exit 1
+fi
+
+# ---- write ------------------------------------------------------------------
+written=0
+if [ "$DryRun" -eq 0 ]; then
+    while IFS="$tab" read -r mode src tgtRel class srcRel; do
+        dest=$ProjectRoot/$tgtRel
+        mkdir -p "$(dirname "$dest")"
+        cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
+        written=$((written + 1))
+    done < "$work/write.tsv"
+fi
+
+seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
+if [ "$DryRun" -eq 1 ]; then dryJson=true; else dryJson=false; fi
+printf '{"ok":true,"dryRun":%s,"written":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$seenJson" "$filesArray"
+exit 0
