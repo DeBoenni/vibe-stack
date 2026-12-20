@@ -35,8 +35,18 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/architect/SKILL.md",
+      "sha256": "b1185c97db7db3dfe27f495d07bdc6927d44e3152e81dd8d07f02e1b13c076f3",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/arena/SKILL.md",
       "sha256": "2ff67ac49c808e7a0461b81b77f684514d8f374412af74547f9a39cde875e089",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/blast-radius/SKILL.md",
+      "sha256": "4d8d0a21d5af2f4d98ba54f3b274fb07f32d7834ce13e872f271b2fa526ad15e",
       "class": "generic"
     },
     {
