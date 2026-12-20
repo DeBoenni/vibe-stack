@@ -161,7 +161,12 @@
     },
     {
       "path": "stack/skills/idea-refine/SKILL.md",
-      "sha256": "27e3bf2556ab44f8b8463c41901045ef5a966399979d8dd99e4b27bcfe004236",
+      "sha256": "fb0ea4aecc6f762e8a34e40eab9042510f8471dad2bba0c23c6cb19b5743275a",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/in-your-own-words/SKILL.md",
+      "sha256": "53491a4d318b4d4dcedf8348c75f241480899cc7debb7c6443c46330ec713e75",
       "class": "generic"
     },
     {
@@ -176,7 +181,7 @@
     },
     {
       "path": "stack/skills/interview-me/SKILL.md",
-      "sha256": "91c07f8361479c707b71cd0ff5d48f357076226fa367bf3339dd7d852d812ec3",
+      "sha256": "2511888029865b93fc7da0d6d07045be66103b8bd7e992494aaa5b8b7b3be7b9",
       "class": "generic"
     },
     {
@@ -325,6 +330,11 @@
       "class": "generic"
     },
     {
+      "path": "stack/skills/reframe/SKILL.md",
+      "sha256": "eaad472883e4da25dc623ddfc8029fb179bc9658b6e2ab9c48053ae2f4f17c00",
+      "class": "generic"
+    },
+    {
       "path": "stack/skills/security-and-hardening/references/hardening-patterns.md",
       "sha256": "f3b0aa87fe10b885764d0c10c6851b11f67ca6959c487af89910e1fbaeffea10",
       "class": "generic"
@@ -332,6 +342,11 @@
     {
       "path": "stack/skills/security-and-hardening/SKILL.md",
       "sha256": "86492527a3c4eace6a7ba5e6f449fd042a31e533d2b6d9f2e32ec126ff4f852d",
+      "class": "generic"
+    },
+    {
+      "path": "stack/skills/sharpen/SKILL.md",
+      "sha256": "8ebff5f27f8b1b2aa885973e3df8a5a26bd381ee32410771307929d26e8bbe27",
       "class": "generic"
     },
     {
