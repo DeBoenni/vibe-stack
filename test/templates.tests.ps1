@@ -31,8 +31,51 @@ function Assert-PsParses([string]$Path) {
     }
 }
 
+# The render engine is POSIX sh (project surface — it runs wherever Vibe runs hooks). Run it via
+# the system sh: /bin/sh on Linux/macOS, Git Bash on Windows (a documented prerequisite; Vibe
+# itself prefers Git Bash for its shell tools).
+function Find-Sh {
+    $c = Get-Command sh -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    $candidates = @()
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) {
+        $gdir = Split-Path -Parent $git.Source
+        $candidates += (Join-Path $gdir 'sh.exe')
+        $candidates += (Join-Path (Split-Path -Parent $gdir) 'usr\bin\sh.exe')
+        $candidates += (Join-Path (Split-Path -Parent $gdir) 'bin\sh.exe')
+    }
+    foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
+        if ($pf) {
+            $candidates += (Join-Path $pf 'Git\bin\sh.exe')
+            $candidates += (Join-Path $pf 'Git\usr\bin\sh.exe')
+        }
+    }
+    foreach ($p in $candidates) { if (Test-Path -LiteralPath $p) { return $p } }
+    throw 'no POSIX sh found — on Windows install Git for Windows (Git Bash); on Linux/macOS sh is built in'
+}
+function ConvertTo-ShPath([string]$p) {
+    # Windows drive paths must become MSYS paths for sh.exe (MSYS programs get no argument
+    # auto-conversion); flags and POSIX paths pass through unchanged.
+    if ($p -match '^[A-Za-z]:[\\/]') {
+        $sh = Find-Sh
+        $dir = Split-Path -Parent $sh
+        foreach ($cyp in @((Join-Path $dir 'cygpath.exe'), (Join-Path (Split-Path -Parent $dir) 'usr\bin\cygpath.exe'))) {
+            if (Test-Path -LiteralPath $cyp) { return (& $cyp -u -- $p).Trim() }
+        }
+        if ($p -match '^([A-Za-z]):[\\/](.*)$') { return '/' + $Matches[1].ToLowerInvariant() + '/' + ($Matches[2] -replace '\\', '/') }
+    }
+    return $p
+}
+$script:Sh = Find-Sh
+function Invoke-Sh([string]$script, [string[]]$scriptArgs) {
+    $argv = @(ConvertTo-ShPath $script)
+    foreach ($a in $scriptArgs) { $argv += ,(ConvertTo-ShPath $a) }
+    return & $script:Sh @argv
+}
+
 $stackRoot = $script:repoRoot
-$engine = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/render-templates.ps1'
+$engine = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/render-templates.sh'
 $map = Join-Path $stackRoot 'skills/vibe-stack-init/references/install-map.json'
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-render-$([guid]::NewGuid())"
 $tmp2 = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-dryrun-$([guid]::NewGuid())"
@@ -41,7 +84,7 @@ New-Item -ItemType Directory -Path $tmp2 | Out-Null
 
 try {
     Test-Case 'engine renders the full install map with defaults only (exit 0, ok=true)' {
-        $out = & pwsh -NoProfile -File $engine -StackRoot $stackRoot -ProjectRoot $tmp -Map $map 2>&1 | Out-String
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $tmp, '-Map', $map) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "engine exit code. output: $out"
         $script:summary = $out | ConvertFrom-Json
         Assert-True $script:summary.ok 'summary.ok'
@@ -70,7 +113,7 @@ try {
     }
 
     Test-Case 'dry run validates but writes nothing' {
-        $out = & pwsh -NoProfile -File $engine -StackRoot $stackRoot -ProjectRoot $tmp2 -Map $map -DryRun 2>&1 | Out-String
+        $out = Invoke-Sh $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $tmp2, '-Map', $map, '-DryRun') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "dry-run exit code. output: $out"
         $files = @(Get-ChildItem -LiteralPath $tmp2 -Recurse -File)
         Assert-Equal 0 $files.Count 'dry run must not write files'
@@ -236,10 +279,34 @@ try {
         $badMap = Join-Path $tmp2 'bad-map.json'
         @{ entries = @(@{ source = 'scratch/x.template'; target = 'x.txt'; mode = 'render'; class = 'template' }) } |
             ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $badMap
-        $out = & pwsh -NoProfile -File $engine -StackRoot $fakeStack -ProjectRoot $tmp2 -Map $badMap 2>&1 | Out-String
+        $out = Invoke-Sh $engine @('-StackRoot', $fakeStack, '-ProjectRoot', $tmp2, '-Map', $badMap) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "engine must exit 1 on unresolved placeholders. output: $out"
         Assert-True ($out -match 'NO_SUCH_KEY') 'error output must name the unresolved placeholder'
         Assert-False (Test-Path -LiteralPath (Join-Path $tmp2 'x.txt')) 'nothing may be written on abort'
+    }
+
+    Test-Case 'engine precedence: -Values beats template comment defaults (documented order)' {
+        $fs = Join-Path $tmp2 'precstack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination (Join-Path $fs 'skills/vibe-stack-init/references/defaults.json')
+        Set-Content -LiteralPath (Join-Path $fs 'scratch/x.template') -Value "# default: NAME = template-default`nhello {{NAME}}"
+        $pmap = Join-Path $tmp2 'prec-map.json'
+        @{ entries = @(@{ source = 'scratch/x.template'; target = 'x.txt'; mode = 'render'; class = 'template' }) } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $pmap
+        $pproj = Join-Path $tmp2 'precproj'
+        New-Item -ItemType Directory -Path $pproj -Force | Out-Null
+        $vals = Join-Path $tmp2 'values.json'
+        @{ NAME = 'values-win' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Sh $engine @('-StackRoot', $fs, '-ProjectRoot', $pproj, '-Map', $pmap) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
+        Assert-Equal 'hello template-default' (Get-Content -LiteralPath (Join-Path $pproj 'x.txt') -Raw).Trim() 'comment default applies without -Values'
+        Remove-Item -LiteralPath (Join-Path $pproj 'x.txt') -Force
+        $out = Invoke-Sh $engine @('-StackRoot', $fs, '-ProjectRoot', $pproj, '-Map', $pmap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
+        Assert-Equal 'hello values-win' (Get-Content -LiteralPath (Join-Path $pproj 'x.txt') -Raw).Trim() '-Values must win over comment defaults'
     }
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
