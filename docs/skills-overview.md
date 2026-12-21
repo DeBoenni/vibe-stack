@@ -7,6 +7,61 @@ frontmatter `name`/`description`), and none sets `user-invocable: false`. The
 name (`/test-driven-development …`) or let the model match your request against the frontmatter
 `description`. Descriptions below are abridged from the skills' own frontmatter.
 
+## Trigger wordings in prompts
+
+Because the model matches your request against the frontmatter `description` of every skill, the wording of the prompt decides which skills fire — the descriptions are deliberately written as trigger phrases ("Use when …", "Use for …"), so saying the thing out loud usually loads the right skill.
+
+### Direct phrasings — say it out loud
+
+| You write | Skill that fires |
+|---|---|
+| "interview me" · "grill me" · "are we sure?" | `interview-me` |
+| "ideate" · "refine this idea" · "stress-test my plan" | `idea-refine` |
+| "architect this" · "design this" | `architect` |
+| "throw it in the arena" | `arena` |
+| "interrogate" · "adversarial review" · "tear this apart" · "find blind spots" | `interrogate` |
+| "fan out" · "race these" | `swarm` |
+| "blast radius of X" · "what could this break" | `blast-radius` |
+| "how does X work" · "where should this live" | `how` |
+| "why does X work this way" · "why we picked Y" | `why` |
+| "teach me this" · "explain this subsystem to me" | `teach` |
+| "figure it out" | `figure-it-out` |
+| "sharpen this prompt" | `sharpen` |
+| "reframe this" | `reframe` |
+| "restate that in your own words" | `in-your-own-words` |
+| "reflect" | `reflect` |
+
+### Situation wordings — describe the situation
+
+| You describe | Skill that fires |
+|---|---|
+| "tests fail" · "the build broke" · "something that worked yesterday broke" | `debugging-and-error-recovery` |
+| "review this diff/PR" · "before we merge" | `code-review-and-quality` |
+| "simplify this" · "clean up the nesting" | `code-simplification` |
+| "fix this bug" · "add tests" · "change this behavior" | `test-driven-development` |
+| "this touches more than one file" · "too big to land in one step" | `incremental-implementation` |
+| "untrusted input" · "login flow" · "check against the OWASP Top Ten" · "audit our dependencies" | `security-and-hardening` |
+| "commit" · "branch" · "open a PR" · "changelog" · "cut a release" | `git-workflow-and-versioning` |
+| "deploy to production" · "pre-launch checklist" · "rollback strategy" | `shipping-and-launch` |
+| "add logging, metrics, tracing, alerting" | `observability-and-instrumentation` |
+| "write an ADR" · "document this decision" | `documentation-and-adrs` |
+| "remove this old API" · "migrate the schema" | `deprecation-and-migration` |
+| "set up constraints" · "define our standards" | `constraint-driven-development` |
+| "I ran a benchmark" · "we measured a speedup" | `benchmark-checklist` |
+| "verify this against the official docs" | `source-driven-development` |
+| "we have no spec yet" | `spec-driven-development` |
+| "break this down into tasks" | `planning-and-task-breakdown` |
+| "stress-test the plan before we proceed" | `doubt-driven-development` |
+| "keep a decision trail" | `show-me-your-work` |
+| "starting a new session" · "output quality is degrading" | `context-engineering` |
+| any non-trivial multi-phase task | `vibe-mode` |
+
+Notes:
+
+- Several descriptions end with "even when the diff is pasted inline and the request doesn't mention tests" — these skills fire on the situation, not only on an explicit ask.
+- The 24 `principle-*` one-pagers are the exception: they are not matched by wording but cited by name mid-task when their rule applies.
+- When in doubt, invoke by name (`/test-driven-development …`) — that always works, regardless of phrasing.
+
 ## Orchestrator and meta
 
 | Skill | Use when |
