@@ -1,7 +1,11 @@
 {
   "name": "vibe-stack",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "migrations": [
+    {
+      "note": "Project surface is now bash, not POSIX sh (docs/adr/ADR-002-bash-project-surface.md): every project-surface script uses #!/usr/bin/env bash, hooks.toml commands are bash .vibe/hooks/<Name>.sh, and lib.sh/hook templates/the guard tests use bash idioms (arrays, [[ ]], printf -v). No migration needed — no deployed projects exist, so no installed base can strand on sh .vibe/... invocations. Repo-side test tooling (test/*.ps1) stays pwsh. Requires bash where Vibe runs sessions: Git Bash on Windows (Git for Windows), bash on Linux/macOS.",
+      "version": "0.5.0"
+    },
     {
       "note": "Project-surface scripts are now POSIX sh, not PowerShell (docs/runtime-environments.md): hooks render to .vibe/hooks/*.sh with commands sh .vibe/hooks/<Name>.sh, shared helpers in .vibe/hooks/lib.sh (generic), Session-Context is Session-Context.sh, and the placeholder engine is skills/vibe-stack-init/scripts/render-templates.sh (same CLI and output contract). Repo-side test tooling (test/*.ps1) stays ps1. Requires a POSIX sh where Vibe runs sessions: Git Bash on Windows (Git for Windows), /bin/sh on Linux/macOS. Projects initialized before 0.4.0 keep their .ps1 hooks (class template, never overwritten) — re-run vibe-stack-init in a fresh project or migrate the hook files by hand to get the sh hooks.",
       "version": "0.4.0"
@@ -19,12 +23,12 @@
   "files": [
     {
       "path": "stack/hooks/lib.sh",
-      "sha256": "852eb4922ea8583290223b7cf770c2bd55e3e47dd1a24ced3e2fb77f35c3b537",
+      "sha256": "454ee08f6c14ab6ef659c73c0298f158f39744def813b3e56cdcc147576b8132",
       "class": "generic"
     },
     {
       "path": "stack/hooks/Session-Context.sh",
-      "sha256": "ecd0118771e41786c91e984303cc10ab979d92e9117b08582a3b784dfbd6dee7",
+      "sha256": "7dab53cff5509ba6cec166d8e46a32e8e137c21081f5eead3ad577c45e9b47e5",
       "class": "generic"
     },
     {
@@ -179,7 +183,7 @@
     },
     {
       "path": "stack/skills/idea-refine/scripts/idea-refine.sh",
-      "sha256": "e5ae48b40cfa41edcaf032451a3516ab0efede39d483a10d87f5328cdc1764ee",
+      "sha256": "6e9c78cd0f5ef567da72ce700ba0a36150a2c7915efa3ad040e44342eb8af5fd",
       "class": "generic"
     },
     {
@@ -399,7 +403,7 @@
     },
     {
       "path": "stack/skills/show-me-your-work/scripts/log.sh",
-      "sha256": "edee4e84f4f8836bb712c5ae4c14c0928b5a3fe6a1cbcff7647c32e575991d8e",
+      "sha256": "656e374989f1da4121fdb30be07f59650ccff0b6e86d611ecf43803d0e00663c",
       "class": "generic"
     },
     {

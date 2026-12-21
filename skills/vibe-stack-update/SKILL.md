@@ -35,7 +35,9 @@ For every entry in the project manifest:
 
   Note: projects initialized before stack 0.4.0 have `.vibe/hooks/*.ps1` + `pwsh` commands and
   `test/vibe-config.Tests.ps1` — those are template-class too and stay untouched; the 0.4.0
-  migration note in `stack/manifest.json` explains the move to sh hooks.
+  migration note in `stack/manifest.json` explains the move to sh hooks. Projects initialized
+  on 0.4.x have POSIX sh hooks (`sh .vibe/hooks/...`); the 0.5.0 migration note explains the
+  move to bash — no deployed projects exist, so no migration path is needed.
 
 Also report stack files that are new (present in `stack/manifest.json` but not in the project
 manifest): copy them if their map entry exists in
@@ -50,7 +52,7 @@ current `stack/manifest.json` version.
 
 ## 3. Verify
 
-1. Re-run the project's guard tests (`sh test/vibe-config.tests.sh`) — must pass (exit 0).
+1. Re-run the project's guard tests (`bash test/vibe-config.tests.sh`) — must pass (exit 0).
 2. `grep -rE '\{\{[A-Z0-9_]+\}\}' AGENTS.md .vibe` finds nothing.
 
 ## 4. Report
