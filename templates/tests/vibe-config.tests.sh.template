@@ -136,7 +136,7 @@ else
 fi
 
 # no unresolved placeholders in .vibe/ or AGENTS.md
-leftover=$(grep -rlE '\{\{[A-Z0-9_]+\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
+leftover=$(grep -rlE '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
 assert_eq 'no unresolved placeholders in .vibe/ or AGENTS.md' 0 "$leftover"
 
 # ---- Part 2: hook behavior against sample payloads ---------------------------

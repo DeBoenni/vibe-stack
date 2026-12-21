@@ -14,7 +14,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
-TEST_COMMAND='{{TEST_COMMAND}}'
+TEST_COMMAND='{{TEST_COMMAND:sq}}'
 
 out=$(bash -c "$TEST_COMMAND" 2>&1)
 emit_sysmsg "Test suite after {{TEST_PERSONA}} turn:

@@ -18,7 +18,16 @@ the templates listed in `skills/vibe-stack-init/references/install-map.json`:
 - A default value of the form `ref:defaults.json#key.path` pulls a (possibly nested, multi-line)
   value from `defaults.json` by dotted path, e.g. `ref:defaults.json#persona_scope.report_only`.
 - Substitution runs to a fixpoint, so default values may themselves contain `{{OTHER}}`
-  placeholders (e.g. the persona knowledge maps embed `{{ANALYSES_DIR}}`).
+  placeholders (e.g. the persona knowledge maps embed `{{ANALYSES_DIR}}`). values.json
+  entries may not contain `{{` or `}}` — the engine rejects them (ADR-005).
+- A placeholder may carry an escaping marker: `{{NAME:sq}}` escapes single quotes losslessly
+  (`'` → `'\''`) for single-quoted shell contexts, `{{NAME:toml}}` escapes backslash, double
+  quote and the C0 controls `\b \t \n \f \r` for TOML basic strings. Any other marker —
+  including an empty one — and any malformed `{{...}}` token (non-UPPER_SNAKE name, unterminated
+  `{{`) is unresolved and aborts the render.
+- The engine validates values.json entries at render time (ADR-005): per-placeholder classes
+  reject shell metacharacters in shell/TOML/JSON contexts (refname, integer, number, enum,
+  sqsafe, dqsafe); markdown-only free text is unrestricted apart from the `{{ }}` rule.
 - The project manifest template is rendered last with three engine-supplied placeholders:
   `{{STACK_NAME}}`, `{{STACK_VERSION}}`, `{{GENERATED_FILES}}`.
 - After rendering, no `{{NAME}}` may remain: if any placeholder is unresolved the engine prints
