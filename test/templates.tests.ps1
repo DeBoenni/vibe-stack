@@ -608,6 +608,108 @@ A demo tool.
         } finally { Pop-Location }
     }
 
+    Test-Case 'rendered guard-shell denies M-1 force-push bypasses (quote concatenation, git global options)' {
+        # M-1 deny-matrix bypass class: pre-fix, the force-push rule matched the literal
+        # command string, so bash quote concatenation (--''force / --""force, which bash
+        # joins into --force) and git global options (-C / --git-dir / -c before push)
+        # hid the force push from it.
+        $proj = Join-Path $tmp2 'm1-shell-bypass'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        # single-quoted pwsh strings keep "" literal; the double-quoted one keeps '' literal
+        $denyCmds = @(
+            "git push --''force origin main",
+            'git push --""force origin main',
+            'git -C sub push --force origin main',
+            'git --git-dir=x push --force origin main',
+            'git -c x=y push --force origin main',
+            'git -P push --force origin main',
+            'git -p push --force origin main',
+            'git --no-optional-locks push --force origin main',
+            'git --no-lazy-fetch push --force origin main',
+            'git --no-advice push --force origin main'
+        )
+        foreach ($cmd in $denyCmds) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        # allow controls; 'git -C push --force status' pins the mandatory-argument
+        # design: git consumes 'push' as the -C argument, so no push executes and the
+        # pattern must not read it as one (ERE-backtracking false-positive guard)
+        foreach ($cmd in @('git status', 'git push origin feature-x', 'git -C sub status', 'git -C push --force status')) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'rendered guard-git-commit denies M-1 push-to-default-branch bypasses (git global options)' {
+        # M-1: pre-fix, the push rule anchored on 'git push', so git global options
+        # (-C / --git-dir / -c) between git and push hid a push to the default branch
+        # (main) from it.
+        $proj = Join-Path $tmp2 'm1-git-bypass'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @('git -C sub push origin main', 'git --git-dir=x push origin main', 'git -c x=y push origin main', 'git -P push origin main', 'git -p push origin main', 'git --no-optional-locks push origin main', 'git --no-lazy-fetch push origin main', 'git --no-advice push origin main')) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        # allow controls; the 'git -C push ...' pair pins the mandatory-argument
+        # design: git consumes 'push' as the -C argument (no push executes), so the
+        # pattern must not read it as the subcommand (backtracking false-positive guard)
+        foreach ($cmd in @('git push origin feature-x', 'git -C sub push origin feature-x', 'git -C sub status', 'git -C push status', 'git -C push origin main')) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'rendered guard-git-commit denies a staged non-ASCII forbidden file (M-2 quotePath bypass)' {
+        # M-2: git diff --cached --name-only quotePath-mangles a non-ASCII name into
+        # "d\303\241ta.log" -- the surrounding quotes defeat the $ anchors, so the always-on
+        # \.log$ pattern never sees the raw name. The hook lists staged files
+        # NUL-separated (-z) so the patterns match the real path. core.quotePath is pinned
+        # to its default true so the fixture is deterministic. Control: the same name with
+        # a non-forbidden extension must stay allowed (over-denial guard).
+        $proj = Join-Path $tmp2 'm2-quotepath'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        & git -C $proj init -q .
+        & git -C $proj config user.email t@e.c
+        & git -C $proj config user.name t
+        & git -C $proj config core.quotePath true
+        # construct the non-ASCII name from a char code to keep this file pure ASCII
+        $forbiddenName = 'd' + [char]0xE1 + 'ta.log'
+        $allowedName = 'd' + [char]0xE1 + 'ta.txt'
+        Set-Content -LiteralPath (Join-Path $proj $forbiddenName) -Value 'x' -NoNewline
+        & git -C $proj add -- $forbiddenName
+        Push-Location $proj
+        try {
+            $o = ('{"tool_input":{"command":"git commit -m test"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "staged non-ASCII .log file must be denied (quotePath must not hide it), got: $o"
+        } finally { Pop-Location }
+        & git -C $proj rm --cached -q -- $forbiddenName
+        Remove-Item -LiteralPath (Join-Path $proj $forbiddenName) -Force
+        Set-Content -LiteralPath (Join-Path $proj $allowedName) -Value 'x' -NoNewline
+        & git -C $proj add -- $allowedName
+        Push-Location $proj
+        try {
+            $o = ('{"tool_input":{"command":"git commit -m test"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "non-forbidden staged file must stay allowed (over-denial guard), got: $o"
+        } finally { Pop-Location }
+    }
+
     Test-Case 'CRLF template renders without \r\r corruption on a binary-reading awk (audit H-4)' {
         # Git Bash's awk reads files in text mode (strips \r), which hides the \r\r corruption
         # on Windows; Linux/WSL/macOS awks read binary and keep the \r. The gawk BINMODE=1

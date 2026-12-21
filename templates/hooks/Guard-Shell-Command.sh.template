@@ -9,6 +9,15 @@
 # Patterns are ERE, matched case-insensitively; word boundaries are \< and \>.
 # (\b is not portable across GNU/BSD grep). Runs under bash (see docs/adr/ADR-002).
 #
+# Scope: defense-in-depth, not a security boundary (docs/runtime-environments.md).
+# The matrix text-matches the JSON-decoded command string after empty quote
+# concatenations ('' and "") are stripped; the force-push rule additionally sees
+# through git global options (-C/-c/--git-dir/...) between `git` and `push`
+# (M-1 class). Still
+# invisible to it: non-empty quote fragmentation ('git', "ma"in), backslash
+# word-splitting (\-\-force), variable indirection (f=--force; git push $f),
+# aliases, functions and encoded payloads.
+#
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: FORBIDDEN_COMMAND_RULES =
 # default: PROTECTED_DIR_LIST =
@@ -18,15 +27,25 @@
 
 payload=$(cat)
 cmd=$(json_get_str "$payload" command)
+# strip empty quote concatenations ('' and "") so the patterns see the word bash
+# executes (M-1 class); on an older lib.sh without normalize_cmd the raw string is
+# kept and the patterns run in their pre-M-1 shape (fail-open contract)
+if declare -F normalize_cmd >/dev/null; then cmd=$(normalize_cmd "$cmd"); fi
 
 rules=$(cat <<'EOF'
-git[[:space:]]+push\>.*(--force|(^|[[:space:]])-f\>)	force push is not allowed in this project
 \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+	input data is never evaluated as code (security checklist)
 \<rm[[:space:]]+(-[a-z]*[rf][a-z]*[[:space:]]+)+(\.|\*|/|~|--no-preserve-root)[[:space:]]*$	refusing recursive/force delete of the working tree root or everything
 \<rm\>[^|;&]*--no-preserve-root	refusing rm --no-preserve-root
 {{FORBIDDEN_COMMAND_RULES}}
 EOF
 )
+# The force-push rule is prepended outside the quoted heredoc so it can interpolate
+# GIT_GLOBAL_OPTS from lib.sh: git global options (-C/-c/--git-dir/...) between
+# `git` and `push` must not hide a force push from the pattern (M-1 class).
+# ${GIT_GLOBAL_OPTS:-} degrades to the pre-M-1 pattern shape on an older lib.sh
+# (fail-open contract).
+rules="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>.*(--force|(^|[[:space:]])-f\>)${VIBE_TAB}force push is not allowed in this project
+$rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
 IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'

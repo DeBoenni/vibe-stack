@@ -436,7 +436,7 @@ function classof(name) {
     if (name == "SPAWN_MIN_MESSAGE_LENGTH") return "integer"
     if (name == "HOOK_TIMEOUTS") return "number"
     if (name == "COMMIT_POLICY") return "enum"
-    if (name == "FIXTURE_DIR_LIST" || name == "PROTECTED_DIR_LIST" || name == "PERSONA_NAME_LIST" || name == "EPHEMERAL_DIRS" || name == "FORBIDDEN_STAGED_FILE") return "sqsafe"
+    if (name == "FIXTURE_DIR_LIST" || name == "PROTECTED_DIR_LIST" || name == "PERSONA_NAME_LIST" || name == "EPHEMERAL_DIRS" || name == "FORBIDDEN_STAGED_FILE" || name == "FORBIDDEN_STAGED_FILE_NONASCII") return "sqsafe"
     if (name == "MERGE_POLICY" || name == "TEST_PERSONA" || name == "REVIEW_PERSONA_MATCH" || name == "DISPLAY_NAME" || name == "INTERROGATOR_MODEL" || name == "INTERROGATOR_THINKING" || name == "ALLOWED_WRITE_PATHS") return "dqsafe"
     return "raw"
 }

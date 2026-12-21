@@ -98,6 +98,43 @@ re_match_i() { ( shopt -s nocasematch; [[ $2 =~ $1 ]] ); }
 # regex_escape <literal> — escape for embedding in an ERE pattern (/ is not special in ERE)
 regex_escape() { printf '%s' "$1" | sed 's/[][\.*^$(){}?+|&]/\\&/g'; }
 
+# normalize_cmd <string> — print the command string with empty quote concatenations
+# ('' and "") removed. Bash joins adjacent quoted fragments, so `--''force` executes
+# as `--force`; deny patterns must see the executed word, not the raw text (M-1
+# class). Stripping never changes how bash joins adjacent fragments, but it is not
+# semantics-preserving in general (measured): a standalone empty pair (git '' status)
+# drops a real empty argument from the inspected text, and a pair inside the opposite
+# quote type is literal text whose removal can add matches — over-denial, e.g.
+# `git push origin "ma''in"` normalizes to `git push origin "main"` and hits the
+# default-branch rule while bash executes the branch as ma''in. Execution is never
+# affected — the string is only matched, and the deny direction is fail-closed.
+# Quotes with content inside are left untouched: non-empty quote fragmentation
+# ('git', "ma"in) and backslash word-splitting (\-\-force) still bypass text
+# matching — documented residuals, see docs/runtime-environments.md. Variable
+# indirection ($f, $HOME) is NOT resolved either — the deny matrix is
+# defense-in-depth, not a security boundary.
+normalize_cmd() {
+    local s=$1 sq="''" dq='""'
+    s=${s//"$sq"/}
+    s=${s//"$dq"/}
+    printf '%s' "$s"
+}
+
+# GIT_GLOBAL_OPTS — ERE fragment matching ONE git global option (with its argument)
+# between `git` and the subcommand, so deny patterns see through `git -C sub push ...`
+# (M-1 class). Interpolate as: git([[:space:]]+${GIT_GLOBAL_OPTS})*[[:space:]]+...
+# The argument is MANDATORY for the option forms that require one (-C/-c/--git-dir/
+# --work-tree/--exec-path/--namespace/--config-env): this mirrors git semantics and
+# stops ERE backtracking from reading the subcommand as an option argument (with
+# optional args, `git -C push status` matched a push pattern). The option list tracks
+# the global options in git's usage line (verified on git 2.56.1); print-and-exit
+# options (--html-path/--man-path/--info-path/-v/-h, bare --exec-path) are
+# deliberately excluded because no subcommand executes after them (measured). Options
+# a future git adds are residual until the list is extended. Further documented
+# residuals (quoted option arguments, variable indirection, quote fragmentation,
+# backslash splitting): docs/runtime-environments.md.
+GIT_GLOBAL_OPTS='(-[Cc]([^[:space:];&|]+|[[:space:]]+[^[:space:];&|]+)|-[pP]|--(git-dir|work-tree|exec-path|namespace|config-env)(=[^[:space:];&|]+|[[:space:]]+[^[:space:];&|]+)|--(bare|no-pager|paginate|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs))'
+
 # emit helpers — the structured responses of the hook wire protocol
 emit_deny()     { printf '{"decision":"deny","reason":"%s"}\n' "$(json_escape "$1")"; }
 emit_sysmsg()   { printf '{"system_message":"%s"}\n' "$(json_escape "$1")"; }

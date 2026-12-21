@@ -93,3 +93,52 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `pwsh -NoProfile -File test/regenerate-manifest.ps1`).
 - **Fail-open contract** is unchanged: hooks answer via exit code + stdout JSON, any failure
   passes through with a UI warning; `strict = true` escalates.
+
+## Deny-matrix scope (defense-in-depth, not a security boundary)
+
+The guard hooks text-match the JSON-decoded command string; they do not parse or execute it.
+Since audit findings M-1/M-2 (fix slice 4, ADR-006) the matching sees through three
+obfuscation classes:
+
+- **Empty quote concatenations** (`''`, `""`) are stripped before matching (`normalize_cmd`
+  in `lib.sh`): bash joins adjacent quoted fragments, so `git push --''force` executes as
+  `git push --force` and must hit the force-push rule. Stripping is not semantics-preserving
+  in general (measured): a standalone empty pair drops a real empty argument from the
+  inspected text, and a pair inside the opposite quote type is literal text whose removal
+  can add matches (over-denial, fail-closed); execution is never affected — the string is
+  only matched. Quotes with content inside are left untouched.
+- **Git global options** between `git` and the subcommand are seen through via the
+  `GIT_GLOBAL_OPTS` ERE fragment, so `git -C sub push origin main` hits the push rules.
+  Covered (list tracked against git's usage line, verified on git 2.56.1): the
+  argument-taking forms `-C`, `-c`, `--git-dir`, `--work-tree`, `--exec-path`,
+  `--namespace`, `--config-env` (arguments mandatory in the fragment, mirroring git
+  semantics) and the flag forms `-p`/`--paginate`, `-P`/`--no-pager`, `--bare`,
+  `--no-replace-objects`, `--no-lazy-fetch`, `--no-optional-locks`, `--no-advice`,
+  and the pathspec flags. Print-and-exit options (`--html-path`, `--man-path`,
+  `--info-path`, `-v`, `-h`, bare `--exec-path`) are deliberately excluded — no
+  subcommand executes after them (measured). Options a future git adds are residual
+  until the list is extended.
+- **Staged-file listing** is NUL-separated (`git -c core.quotePath=false diff --cached
+  --name-only -z`), so non-ASCII names reach the forbidden patterns unquoted instead of
+  the quotePath-mangled `"d\303\241ta.log"` form whose trailing quote defeated `$` anchors.
+
+What the matrix **cannot** see (deliberate-evasion class, accepted residual risk):
+
+- Variable indirection: `f=--force; git push $f`, `rm -rf $HOME`.
+- Quoted option arguments: `git -C "" push origin main`, `git -c "x=y z" push origin main`,
+  `git -C "sub dir" push origin main` (empty or space-containing quoted args defeat the
+  fragment's argument lexing).
+- Non-empty quote fragmentation: `'git' push …`, `git "push" origin main`,
+  `git push origin "ma"in` (bash quote removal joins the fragments; only empty pairs
+  are stripped — ADR-006 D1).
+- Backslash word-splitting: `git push \-\-force …` (bash executes `\-\-force` as
+  `--force`).
+- Shell aliases, functions, subshells and encoded payloads (base64 etc.).
+- On jq-less machines, non-ASCII `\uXXXX` wire escapes still inspect literal while Vibe
+  executes the decoded char (H-2 residual; the shipped deny patterns are ASCII-based).
+- Git global options added by future git versions (the fragment tracks the measured
+  version's usage line).
+
+The matrix catches accidents and policy violations by a cooperating agent; it is not a bound
+against a malicious one — any code execution can bypass text matching. The human reviews
+commands and diffs, and hooks fail open by contract.

@@ -36,6 +36,9 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; two-surface rule, repo surface = PowerShell 7 (Accepted; its project-surface language choice is superseded by ADR-002) |
 | [adr/ADR-002-bash-project-surface.md](adr/ADR-002-bash-project-surface.md) | Project surface = bash (`#!/usr/bin/env bash`, `bash .vibe/hooks/<Name>.sh`), repo surface stays PowerShell 7; minor 0.4.0 → 0.5.0, no migration needed (Accepted) |
 | [adr/ADR-003-keep-awk-batch-dont-rewrite.md](adr/ADR-003-keep-awk-batch-dont-rewrite.md) | Template renderer stays in awk — batch into one process instead of rewriting in pure bash; same spawn elimination, zero semantic-drift risk, proven by golden diff (Accepted) |
+| [adr/ADR-004-lf-eol-pin-and-manifest-hashing.md](adr/ADR-004-lf-eol-pin-and-manifest-hashing.md) | Canonical sources pinned to LF (`.gitattributes` eol=lf); manifest hashes LF-normalized bytes; render output built from CR-stripped lines — remediates H-3/H-4/L-4, fix slice 1 (Accepted) |
+| [adr/ADR-005-render-time-value-validation.md](adr/ADR-005-render-time-value-validation.md) | Render-time validation of values.json (per-placeholder classes, chaining ban, heredoc-delimiter rules) + `:sq`/`:toml` substitution markers — remediates H-1, fix slice 3 (Accepted) |
+| [adr/ADR-006-deny-matrix-semantics.md](adr/ADR-006-deny-matrix-semantics.md) | Deny matrices see through empty quote concatenations and git global options; staged files listed NUL-separated; evasion classes documented as the residual boundary — remediates M-1/M-2, fix slice 4 (Accepted) |
 
 ## Historical records
 

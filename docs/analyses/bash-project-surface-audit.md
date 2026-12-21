@@ -463,3 +463,80 @@ Residual risks / follow-ups from slice 1:
   (mawk class in slice 7); the live .vibe/references/security-checklist.md entry ("TEST_COMMAND
   and FAST_CHECK_COMMAND must never contain single quotes") is outdated — edit proposed to the
   human, .vibe/ refresh remains a human follow-up.
+
+## Fix status — slice 4 (M-1, M-2 deny-semantics class), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **M-1: fixed-in-slice-4 (measured).** Re-produced on HEAD `b9d7340` fresh render
+  (14/14 audit vectors match pre-fix expectations: `git -C sub push origin main`,
+  `git --git-dir=x push origin main`, `git push --''force origin main`,
+  `git -c x=y push --force origin main` ALLOW; plain controls DENY). Fix (ADR-006):
+  `normalize_cmd` in `stack/hooks/lib.sh` strips empty quote concatenations (`''`,
+  `""`) from the decoded command string before matching (not semantics-preserving in
+  general — measured counterexamples in ADR-006 D1: a standalone empty pair drops a
+  real empty argument from the inspected text, and an opposite-quote pair can add
+  matches, i.e. over-deny, fail-closed); the `GIT_GLOBAL_OPTS` ERE fragment (mandatory option arguments,
+  mirroring git semantics — optional args produced prototype-measured false positives
+  via ERE backtracking) is interpolated into the push/commit patterns of
+  `Guard-Shell-Command.sh.template` (force-push rule moved out of the quoted rules
+  heredoc into a prepended line; rule priority unchanged) and
+  `Guard-Git-Commit.sh.template`; hooks reference `${GIT_GLOBAL_OPTS:-}` and guard the
+  `normalize_cmd` call with `declare -F`, so an older lib.sh keeps pre-M-1 enforcement
+  (fail-open). Post-fix probe against a fresh render (v2, after the review round
+  below): 40/40 expectations — every audit and review bypass vector now DENYs,
+  controls unchanged, allow- and pin-vectors stay ALLOW. Red-green: new defaults.json deny samples +
+  rendered-suite assertions failed pre-fix (rendered suite 14/4 exit 1: shell samples
+  6 expected/3 denied, raw \u samples 3/2, push samples 3/1) and pass post-fix
+  (19/0 exit 0 after the review round added the over-denial control); three new repo-suite Test-Cases (test-engineer) failed pre-fix
+  (repo suite 56/4 exit 1) and pass post-fix (60/0 exit 0). Residual limitations
+  (variable indirection `f=--force; git push $f`, `rm -rf $HOME`; quoted option
+  arguments `git -C "" push …`, `git -c "x=y z" push …`; non-empty quote
+  fragmentation `'git' push …`, `git push origin "ma"in`; backslash word-splitting
+  `\-\-force`; aliases/functions/encoded payloads; future git global options)
+  documented in `docs/runtime-environments.md` + ADR-006 D4 + the command-string
+  classes in both template headers —
+  the matrix is defense-in-depth, not a security boundary. Pinned as ALLOW
+  expectations: the legit allow-vectors and the mandatory-argument pins
+  (`git -C push status`, `git -C push origin main`, `git -C push --force status`);
+  the evasion residuals are documented, not pinned.
+- **M-2: fixed-in-slice-4 (measured).** Re-produced on HEAD `b9d7340`: staged
+  `dáta.log` listed as `"d\303\241ta.log"` → ALLOW; `normal.log` control → DENY. Fix:
+  `Guard-Git-Commit.sh.template` lists staged files with
+  `git -c core.quotePath=false diff --cached --name-only -z` read via `read -d ''`
+  (NUL-separated raw bytes). Post-fix: the listing emits `d 303 241 t a . l o g \0`
+  (od -c) and the hook DENYs staged `dáta.log`; over-denial control staged `dáta.txt`
+  stays ALLOW. Red-green: new rendered-suite M-2 test +
+  `forbidden_staged_file_nonascii` defaults.json key (new placeholder
+  `FORBIDDEN_STAGED_FILE_NONASCII`, sqsafe class in validate.awk) failed pre-fix
+  ("no deny") and pass post-fix; repo-suite M-2 Test-Case red pre-fix, green post-fix.
+- **Gates at slice-4 green:** repo suite `pwsh -NoProfile -File test/run-tests.ps1` →
+  exit 0, 60 passed / 0 failed (57 baseline + 3 new); fresh temp render exit 0
+  (138 files); rendered guard suite exit 0, 19/0 (17 baseline + M-2 test +
+  over-denial control); project-local `bash test/vibe-config.tests.sh` exit 0, 15/0
+  (live `.vibe/` copy untouched — pre-fix behavior there until the human refreshes
+  it). Manifest regenerated after the lib.sh change. ADR-006 records the design
+  decision.
+- **Review round (security-auditor + code-reviewer + interrogator, all report-only,
+  all initially REQUEST CHANGES):** measured gaps in the first pass — the option
+  fragment missed `-p`/`-P`/`--no-optional-locks`/`--no-lazy-fetch`/`--no-advice`
+  (all verified to execute subcommands on git 2.56.1), and non-empty quote
+  fragmentation plus backslash word-splitting bypassed matching without being named
+  in the residual list (interrogator execution-proved `git push origin "ma"in`
+  pushes to main). Fixed within the slice: fragment extended and re-validated
+  against git's usage line (print-and-exit options `--html-path`/`--man-path`/
+  `--info-path`/`-v`/`-h`/bare `--exec-path` deliberately excluded — measured: no
+  subcommand executes after them); the quote-fragmentation/backslash classes added
+  to the documented residual boundary (ADR-006 D4) with the overreaching claims
+  corrected — closing them needs lexer-grade normalization, a product decision
+  flagged to the human; the `declare -F` guard makes the old-lib.sh degradation real
+  (pre-M-1 enforcement preserved, no stderr noise); mandatory-arg allow-pins, the
+  rendered M-2 `core.quotePath true` pin and over-denial control added. Re-verified:
+  prototype matrix 0 failures, post-fix probe 40/40, gates as above. Pre-existing
+  issues noticed by reviewers and left for human direction (out of slice scope): the
+  force-push rule's `.*` crosses command separators (over-denial, e.g.
+  `git push origin feature-x && echo --force` DENYs — byte-identical on the pre-fix
+  hook); bare `git push` without refspec and `rm -rf ./` are ALLOW gaps.
+- **Residual risks:** measured on Git Bash (bash 5.3.20, gawk 5.4.2, git 2.56.1,
+  jq absent) only — mawk class tracked in slice 7 / M-4; the deliberate-evasion
+  classes listed under M-1 above remain open by design (documented boundary,
+  ADR-006 D4); the live `.vibe/` hooks still carry the pre-slice-4 patterns until
+  the human refreshes the rendered copy (known follow-up).
