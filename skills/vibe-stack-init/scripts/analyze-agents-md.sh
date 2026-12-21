@@ -20,43 +20,46 @@ ProjectRoot=${2:-}
 [[ -n $AgentsFile ]] || { echo 'usage: bash analyze-agents-md.sh <AGENTS.md> [projectRoot]' >&2; exit 2; }
 [[ -f $AgentsFile ]] || { echo "AGENTS.md not found: $AgentsFile" >&2; exit 2; }
 
-# item<TAB>ERE — first case-insensitive match in AGENTS.md becomes the evidence
-items='
-PROJECT_PURPOSE	what this project is|project purpose|this project (is|does)
-RUN_COMMAND	run(/| | the | this )*(main |build |)*(script|app|tool|command)|pwsh -File|dotnet run|npm run|make 
-TEST_RUNNER	pester|pytest|jest|vitest|go test|dotnet test|cargo test|test runner
-TEST_COMMAND	invoke-pester|run the tests|test command|npm test|pytest |go test ./|dotnet test
-COMMIT_STYLE	commit style|commit subject|imperative
-COMMIT_POLICY	commit policy|pr-human-approval|human-commits-only|agent-commits-per-slice
-MERGE_POLICY	merge policy|pull request|human approval
-KNOWLEDGE_MAP	knowledge (map|layers)|docs/adr|docs/specs|docs/plans
-UNTRUSTED_INPUTS	untrusted input
-PROTECTED_DIR_LIST	protected|read-only|never write
-FORBIDDEN_COMMAND_RULES	forbidden command|never run|denied|deny rule
-FORBIDDEN_PATTERN_LIST	staged|must not be committed|forbidden path
-FIXTURE_DIR_LIST	fixture
-FAST_CHECK_COMMAND	fast[- ]check|post-edit
-PERSONA_NAMES	persona|code-reviewer|security-auditor|test-engineer|delegate-worker|interrogator|comment-hunter
-CONVENTIONS	convention
-DEPENDENCY_NOTES	dependenc|vendored|nuget|pip install|npm install
-CURATED_GRAPH_DIR	curated graph|docs/graphs
-ANALYSES_DIR	docs/analyses|analyses/
-EPHEMERAL_DIRS	ephemeral|graphify-out
-'
+# ITEM / ERE pairs — first case-insensitive match in AGENTS.md becomes the evidence
+items=(
+    'PROJECT_PURPOSE' 'what this project is|project purpose|this project (is|does)'
+    'RUN_COMMAND' 'run(/| | the | this )*(main |build |)*(script|app|tool|command)|pwsh -File|dotnet run|npm run|make '
+    'TEST_RUNNER' 'pester|pytest|jest|vitest|go test|dotnet test|cargo test|test runner'
+    'TEST_COMMAND' 'invoke-pester|run the tests|test command|npm test|pytest |go test ./|dotnet test'
+    'COMMIT_STYLE' 'commit style|commit subject|imperative'
+    'COMMIT_POLICY' 'commit policy|pr-human-approval|human-commits-only|agent-commits-per-slice'
+    'MERGE_POLICY' 'merge policy|pull request|human approval'
+    'KNOWLEDGE_MAP' 'knowledge (map|layers)|docs/adr|docs/specs|docs/plans'
+    'UNTRUSTED_INPUTS' 'untrusted input'
+    'PROTECTED_DIR_LIST' 'protected|read-only|never write'
+    'FORBIDDEN_COMMAND_RULES' 'forbidden command|never run|denied|deny rule'
+    'FORBIDDEN_PATTERN_LIST' 'staged|must not be committed|forbidden path'
+    'FIXTURE_DIR_LIST' 'fixture'
+    'FAST_CHECK_COMMAND' 'fast[- ]check|post-edit'
+    'PERSONA_NAMES' 'persona|code-reviewer|security-auditor|test-engineer|delegate-worker|interrogator|comment-hunter'
+    'CONVENTIONS' 'convention'
+    'DEPENDENCY_NOTES' 'dependenc|vendored|nuget|pip install|npm install'
+    'CURATED_GRAPH_DIR' 'curated graph|docs/graphs'
+    'ANALYSES_DIR' 'docs/analyses|analyses/'
+    'EPHEMERAL_DIRS' 'ephemeral|graphify-out'
+)
 
 json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 emit() { printf '{"item":"%s","status":"%s","evidence":"%s"}' "$(json_esc "$1")" "$2" "$(json_esc "$3")"; }
 
 tmp=$(mktemp "${TMPDIR:-/tmp}/agents-md-analyze.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
-tab=$(printf '\t')
 
-printf '%s\n' "$items" | while IFS="$tab" read -r item pat; do
-    [[ -n $item ]] || continue
+for ((i = 0; i < ${#items[@]}; i += 2)); do
+    item=${items[i]}
+    pat=${items[i + 1]}
     hit=$(grep -n -i -E -m1 -- "$pat" "$AgentsFile" 2>/dev/null || true)
     if [[ -n $hit ]]; then
         ln=${hit%%:*}
-        txt=$(printf '%s' "$hit" | cut -d: -f2- | sed 's/^ *//; s/ *$//' | cut -c1-120)
+        txt=${hit#*:}
+        txt="${txt#"${txt%%[![:space:]]*}"}"
+        txt="${txt%"${txt##*[![:space:]]}"}"
+        txt=${txt:0:120}
         printf '{"item":"%s","status":"present","evidence":"line %s: %s"}\n' "$item" "$ln" "$(json_esc "$txt")"
     else
         printf '{"item":"%s","status":"missing","evidence":""}\n' "$item"
