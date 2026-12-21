@@ -1,6 +1,6 @@
 {
   "name": "vibe-stack",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "migrations": [
     {
       "note": "Project surface is now bash, not POSIX sh (docs/adr/ADR-002-bash-project-surface.md): every project-surface script uses #!/usr/bin/env bash, hooks.toml commands are bash .vibe/hooks/<Name>.sh, and lib.sh/hook templates/the guard tests use bash idioms (arrays, [[ ]], printf -v). No migration needed — no deployed projects exist, so no installed base can strand on sh .vibe/... invocations. Repo-side test tooling (test/*.ps1) stays pwsh. Requires bash where Vibe runs sessions: Git Bash on Windows (Git for Windows), bash on Linux/macOS.",
