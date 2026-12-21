@@ -1,1 +1,18 @@
+# Canonical sources are pinned to LF in the index and in every checkout (eol=lf overrides
+# core.autocrlf), so stack/ files hash identically and templates/ render identically on
+# Windows, Linux and macOS. text=auto leaves binary files untouched.
+# Human-owned rendered artifacts (.vibe/ except *.sh, AGENTS.md, CONSTRAINTS.md) are
+# deliberately NOT pinned: they keep the bytes and autocrlf behavior of the human's init.
+# Decision record: docs/adr/ADR-004-lf-eol-pin-and-manifest-hashing.md
+stack/** text=auto eol=lf
+templates/** text=auto eol=lf
+skills/** text=auto eol=lf
+docs/** text=auto eol=lf
+test/** text=auto eol=lf
+README.md text=auto eol=lf
+CHANGELOG.md text=auto eol=lf
+plugin.json text=auto eol=lf
+LICENSE text=auto eol=lf
+.gitignore text=auto eol=lf
+.gitattributes text=auto eol=lf
 *.sh text eol=lf

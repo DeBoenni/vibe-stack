@@ -304,3 +304,42 @@ sha256 comparison (H-3 evidence) · hook smoke payloads incl. adversarial bypass
   "branch: \n(clean working tree)" — git errors swallowed, reported as clean.
 - **L-16: reproduced (inferred, slice 0).** Plan §4.1 body still prescribes the pure-bash
   `BASH_REMATCH` rewrite while its own heading records the batched-awk deviation.
+
+## Fix status — slice 1 (line-ending class H-3, H-4, L-4), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **H-3: fixed-in-slice-1 (measured).** `.gitattributes` now pins canonical sources to
+  `text=auto eol=lf` (ADR-004 D1); `regenerate-manifest.ps1` + `manifest.tests.ps1` hash
+  LF-normalized bytes (D2). Verified: manifest sha256 == index blob sha256 for 110/110
+  stack files (was 4/110 pre-fix); repo suite 36 passed / 0 failed exit 0; fresh temp
+  render exit 0 + rendered guard suite 15/0; project-local guard suite 15/0.
+  `git add --renormalize .` staged 0 content changes (all 320 blobs were already i/lf —
+  measured); 167 canonical worktree files refreshed CRLF→LF via rm + `git checkout --`
+  (`checkout-index -f`, `checkout -f --`, `restore --worktree` all skip stat-clean files on
+  Git for Windows 2.56.1 — measured).
+- **H-4: fixed-in-slice-1 (measured).** `render_one` output loop now appends the
+  `\r`-stripped line (`chk`) plus one separator per line (ADR-004 D3). Red-green: the new
+  regression test failed pre-fix (`alpha<CR><CR><LF>beta<CR><CR><LF>`) and passes post-fix;
+  suite 36/0. The pre-fix manual BINMODE=1 repro showed `\r \r \n` via `od -c`; the post-fix
+  manual re-run was denied by the live guard-shell hook (false positive: `cp` into a /tmp
+  path containing `references/`) — the automated test encodes the same repro and is the
+  post-fix evidence.
+- **L-4: fixed-in-slice-1 (measured).** EOL pin extended beyond `*.sh` to `stack/**`,
+  `templates/**`, `skills/**`, `docs/**`, `test/*.ps1` and named root files. Human-owned
+  rendered files (`.vibe/` non-`.sh` files, `AGENTS.md`, `CONSTRAINTS.md`) deliberately
+  unpinned and verified byte-identical (sha256 before/after); `test/vibe-config.tests.sh`
+  keeps its existing `*.sh` pin. New test: no `w/crlf` under stack/+templates/ (was 135,
+  now 0).
+
+Residual risks / follow-ups from slice 1:
+- Clones pulled before this fix must run the ADR-004 D4 refresh once; the no-`w/crlf` test
+  fails loudly with the file list until then.
+- Pre-fix copies outside this diff are a human follow-up (vibe-stack-update): the plugin
+  install (`~/.vibe/plugins/vibe-stack`) carries the pre-fix `render_one` and pre-fix
+  manifest hashes; this repo's `.vibe/manifest.json` carries pre-fix (CRLF-era) generic
+  hashes (this repo's `.vibe/` has no engine copy).
+- H-3 hashing choice settled by experiment (LF-normalized worktree bytes == git blob hash,
+  110/110) and recorded in ADR-004.
+- Hook false positive to review: guard-shell's protected-`references/` rule text-matches
+  any `cp`/`rm`/`echo` command whose path string contains `references/`, including reads
+  from `skills/vibe-stack-init/references/` and writes to /tmp or docs (reproduced twice in
+  slice 1).

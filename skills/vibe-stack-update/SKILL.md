@@ -15,13 +15,16 @@ session's working directory at the **project root**.
   re-run `vibe-stack-init` only after the user confirms.
 - Stack root: as in `vibe-stack-init` (the directory containing `stack/`, `templates/`,
   `skills/`); read `stack/manifest.json` for the stack name/version and the current sha256
-  of every generic stack file.
+  of every generic stack file (hashes are of LF-normalized bytes — CRLF→LF — per
+  docs/adr/ADR-004-lf-eol-pin-and-manifest-hashing.md D2).
 
 ## 1. Diff the manifests
 
 For every entry in the project manifest:
 
 - **class `generic`** (byte-identical copies from `stack/`): let `source` be the stack file.
+  Hash the stack file as LF-normalized bytes (CRLF→LF, ADR-004 D2) — or run the ADR-004 D4
+  refresh first on a stale-CRLF stack checkout, so raw and normalized hashes agree.
   - `sha256(stack file)` (from `stack/manifest.json`, verified against the file on disk)
     equals the entry's recorded `sha256` → up to date, nothing to do.
   - differs → the stack file changed since init. Before copying, compare

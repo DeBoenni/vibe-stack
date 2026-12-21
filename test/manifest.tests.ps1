@@ -5,8 +5,7 @@ function Get-LfNormalizedSha256([string]$Path) {
     # Hash the LF-normalized bytes (CRLF -> LF), via a Latin-1 round-trip that maps bytes
     # 1:1 to chars so no encoding guesswork is involved. Matches the git blob content, so
     # verification is independent of the checkout's EOL state. Keep in sync with the same
-    # helper in test/regenerate-manifest.ps1 — this test fails if the two drift apart.
-    # stack/ contains text files only.
+    # helper in test/regenerate-manifest.ps1, which guards that stack/ stays text-only.
     $latin1 = [System.Text.Encoding]::GetEncoding('ISO-8859-1')
     $text = $latin1.GetString([System.IO.File]::ReadAllBytes($Path))
     $normalized = $text -replace "`r`n", "`n"
@@ -62,11 +61,12 @@ Test-Case 'plugin.json: valid Agent Plugins 1.0 manifest, version pinned to stac
     }
 }
 
-Test-Case 'no CRLF working-tree files under stack/ or templates/ (EOL pin holds in the worktree, audit H-3/L-4)' {
-    # stack/ files are hashed and copied byte-identical into projects, templates/ are rendered —
-    # both must be LF in the working tree on every machine, not just in the index.
-    $eol = & git -C $script:repoRoot ls-files --eol -- stack templates 2>&1 | Out-String
+Test-Case 'no CRLF working-tree files under the pinned paths (EOL pin holds in the worktree, audit H-3/L-4)' {
+    # Pinned canonical sources are hashed, copied byte-identical into projects, or rendered —
+    # all must be LF in the working tree on every machine, not just in the index. The pathspec
+    # mirrors the .gitattributes pin lines and excludes the human-owned rendered files.
+    $eol = & git -C $script:repoRoot ls-files --eol -- stack templates skills docs test README.md CHANGELOG.md plugin.json LICENSE .gitignore .gitattributes 2>&1 | Out-String
     Assert-Equal 0 $LASTEXITCODE "git ls-files --eol failed: $eol"
     $crlf = @($eol -split "`r?`n" | Where-Object { $_ -match 'w/crlf' } | ForEach-Object { ($_ -split "`t", 2)[1] })
-    Assert-Equal 0 $crlf.Count "working-tree CRLF files under stack/+templates/: $($crlf -join ', ')"
+    Assert-Equal 0 $crlf.Count "working-tree CRLF files under pinned paths: $($crlf -join ', ')"
 }
