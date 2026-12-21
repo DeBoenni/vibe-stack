@@ -121,14 +121,6 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/vibe-render.XXXXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 tab=$(printf '\t')
 
-sha256_file() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum -- "$1" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- "$1" | awk '{print $1}'
-    elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -r -- "$1" | awk '{print $1}'
-    else echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
-    fi
-}
-
 # ---- embedded awk programs -------------------------------------------------
 # jsonlib.awk: shared awk helpers (hexval/unescape), written once and loaded via a
 # repeated -f before each program below (POSIX concatenation semantics for repeated
@@ -256,28 +248,55 @@ END {
 }
 AWK_EOF
 
-# render.awk: substitute {{NAME}} placeholders of template T into output O.
+# render.awk: batch renderer — substitutes {{NAME}} placeholders for every job in one
+# process. Jobs come from -v J=jobs.tsv (template <TAB> output <TAB> LF-flag per line).
 #   -v D=defaults.tsv (dotted path <TAB> raw token; used for ref: lookups)
 #   -v V=values.tsv   (NAME <TAB> raw token; overrides comment defaults)
 #   -v E=extra.tsv    (engine-supplied values; overrides V; may not exist)
-#   -v T=template, -v O=output, -v LF=1 forces LF line endings (*.sh targets)
-# Prints "SEEN<TAB>name" / "UNRESOLVED<TAB>name" on stdout.
+#   -v LOG=logfile    ("SEEN<TAB>name" / "UNRESOLVED<TAB>name" lines appended here)
+# Per-job state (map/seen/unresolved) is reset between jobs; D/V/E are loaded once.
 cat > "$work/render.awk" <<'AWK_EOF'
 BEGIN {
     FS = "\t"
     loadd(D)
+    loadinto(V, vmap)
+    loadinto(E, emap)
+    while ((getline jline < J) > 0) {
+        j1 = index(jline, "\t")
+        if (j1 == 0) continue
+        jT = substr(jline, 1, j1 - 1)
+        jrest = substr(jline, j1 + 1)
+        j2 = index(jrest, "\t")
+        if (j2 == 0) continue
+        jO = substr(jrest, 1, j2 - 1)
+        jLF = substr(jrest, j2 + 1)
+        render_one(jT, jO, jLF)
+    }
+    close(J)
+}
+function loadinto(f, arr,   line, i) {
+    if (f == "") return
+    while ((getline line < f) > 0) {
+        i = index(line, "\t")
+        if (i == 0) continue
+        arr[substr(line, 1, i - 1)] = substr(line, i + 1)
+    }
+    close(f)
+}
+function render_one(T, O, LF,   buf, text, p, newtext, s, u, crlf, n, L, i, line, chk, out, k) {
+    split("", map); split("", seen); split("", unresolved)
     buf = slurp(T)
     extract_comment_defaults(buf)
-    load(V)
-    load(E)
+    for (k in vmap) map[k] = vmap[k]
+    for (k in emap) map[k] = emap[k]
     text = buf
     for (p = 1; p <= 10; p++) {
         newtext = pass(text)
         if (newtext == text) break
         text = newtext
     }
-    for (s in seen) print "SEEN\t" s
-    for (u in unresolved) print "UNRESOLVED\t" u
+    for (s in seen) print "SEEN\t" s >> LOG
+    for (u in unresolved) print "UNRESOLVED\t" u >> LOG
     crlf = (index(text, "\r\n") > 0)
     if (LF == 1) { gsub(/\r/, "", text); crlf = 0 }
     n = split(text, L, "\n")
@@ -291,15 +310,6 @@ BEGIN {
     }
     printf "%s", out > O
     close(O)
-}
-function load(f,   line, i) {
-    if (f == "") return
-    while ((getline line < f) > 0) {
-        i = index(line, "\t")
-        if (i == 0) continue
-        map[substr(line, 1, i - 1)] = substr(line, i + 1)
-    }
-    close(f)
 }
 function loadd(f,   line, i) {
     if (f == "") return
@@ -385,6 +395,27 @@ function pass(text,   out, i, seg, k, name, val) {
 }
 AWK_EOF
 
+# hashjoin.awk: join sha256sum output with write.tsv, emit files.jsonl lines.
+# Usage: awk -F'\t' -f hashjoin.awk hashes.txt write.tsv
+#   hashes.txt: <64 hex><space><space|*>abspath  (sha256sum/shasum output format)
+#   write.tsv:  mode<TAB>src<TAB>tgtRel<TAB>class<TAB>srcRel
+# Replicates the per-file sed escaping (backslash then double-quote) exactly.
+cat > "$work/hashjoin.awk" <<'AWK_EOF'
+FILENAME == ARGV[1] {
+    h = substr($0, 1, 64)
+    fn = substr($0, 67)
+    hash[fn] = h
+    next
+}
+{
+    src = $2; tgtRel = $3; class = $4; srcRel = $5
+    h = hash[src]
+    ep = tgtRel; gsub(/\\/, "\\\\", ep); gsub(/"/, "\\\"", ep)
+    es = srcRel; gsub(/\\/, "\\\\", es); gsub(/"/, "\\\"", es)
+    printf "{\"path\":\"%s\",\"source\":\"%s\",\"sha256\":\"%s\",\"class\":\"%s\"}\n", ep, es, h, class
+}
+AWK_EOF
+
 # ---- parse inputs ----------------------------------------------------------
 awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
 awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
@@ -435,9 +466,17 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
 done < "$work/plan.tsv"
 
 # ---- render every render/manifest op into the staging area ------------------
+# Batch strategy: collect all render jobs into jobs.tsv, render them in ONE awk
+# process, then run the bash -n guard over the staged .sh files. This replaces
+# ~4 spawns per render op (awk + bash -n + 2x awk for SEEN/UNRESOLVED) with
+# ~1 awk + 1 bash -n per .sh + 2 awk total.
 : > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/seen.txt"
 : > "$work/unresolved.txt"
+: > "$work/jobs.tsv"       # template <TAB> staged-output <TAB> LF-flag
+: > "$work/shTargets.tsv"  # staged-output <TAB> tgtRel (for the bash -n guard)
+: > "$work/render.log"     # shared SEEN/UNRESOLVED log from the batch renderer
+: > "$work/extra.tsv"      # empty for regular renders; filled before the manifest render
 stage=$work/stage
 mkdir -p "$stage"
 n=0
@@ -458,17 +497,32 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
         render)
             n=$((n + 1)); staged=$stage/$n.out
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
-            awk -f "$work/jsonlib.awk" -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
-            case $tgtRel in *.sh)
-                bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
-                ;;
-            esac
-            awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/rlog" >> "$work/seen.txt" || true
-            awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/rlog" >> "$work/unresolved.txt" || true
+            printf '%s\n' "$src$tab$staged$tab$lf" >> "$work/jobs.tsv"
+            case $tgtRel in *.sh) printf '%s\n' "$staged$tab$tgtRel" >> "$work/shTargets.tsv" ;; esac
             printf '%s\n' "render$tab$staged$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
             ;;
     esac
 done < "$work/ops.tsv"
+
+# One awk process renders all jobs; SEEN/UNRESOLVED go to the shared log.
+if [[ -s $work/jobs.tsv ]]; then
+    awk -f "$work/jsonlib.awk" -f "$work/render.awk" \
+        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
+        -v J="$work/jobs.tsv" -v LOG="$work/render.log" \
+        || { echo "render failed" >&2; exit 1; }
+fi
+
+# bash -n guard on every rendered .sh target (abort names the failing file).
+while IFS="$tab" read -r staged tgtRel; do
+    [[ -n $staged ]] || continue
+    bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
+done < "$work/shTargets.tsv"
+
+# Split the shared render log into seen.txt / unresolved.txt (2 spawns total).
+if [[ -s $work/render.log ]]; then
+    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" > "$work/seen.txt"
+    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" > "$work/unresolved.txt"
+fi
 
 # ---- manifest entry: rendered last, engine supplies STACK_NAME/STACK_VERSION/GENERATED_FILES
 filesArray='[]'
@@ -477,12 +531,28 @@ if [[ -n $manifestOp ]]; then
     mtgt=${rest%%$tab*}; rest=${rest#*$tab}
     mclass=${rest%%$tab*}; msrcRel=${rest#*$tab}
     : > "$work/files.jsonl"
-    while IFS="$tab" read -r mode src tgtRel class srcRel; do
-        h=$(sha256_file "$src")
-        ep=$(printf '%s' "$tgtRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
-        es=$(printf '%s' "$srcRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
-        printf '{"path":"%s","source":"%s","sha256":"%s","class":"%s"}\n' "$ep" "$es" "$h" "$class" >> "$work/files.jsonl"
-    done < "$work/write.tsv"
+    if [[ -s $work/write.tsv ]]; then
+        # Hash every source file in ONE sha256sum/shasum call, then join with
+        # write.tsv in one awk process. Replaces ~3 spawns per file (sha256sum +
+        # 2x sed) with ~2 total. openssl has no multi-file mode: fall back to a
+        # per-file loop that emits the same hashes.txt format.
+        if command -v sha256sum >/dev/null 2>&1; then
+            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
+            sha256sum "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
+        elif command -v shasum >/dev/null 2>&1; then
+            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
+            shasum -a 256 "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
+        elif command -v openssl >/dev/null 2>&1; then
+            : > "$work/hashes.txt"
+            while IFS="$tab" read -r mode src tgtRel class srcRel; do
+                h=$(openssl dgst -sha256 -r -- "$src" 2>/dev/null | awk '{print $1}')
+                printf '%s  %s\n' "$h" "$src" >> "$work/hashes.txt"
+            done < "$work/write.tsv"
+        else
+            echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
+        fi
+        awk -F'\t' -f "$work/hashjoin.awk" "$work/hashes.txt" "$work/write.tsv" > "$work/files.jsonl"
+    fi
     filesArray=$(awk 'NR > 1 { printf "," } { printf "%s", $0 }' "$work/files.jsonl")
     filesArray="[$filesArray]"
     sname=$(awk -F'\t' '$1 == "name" { print $2 }' "$work/stackmanifest.tsv")
@@ -493,9 +563,14 @@ if [[ -n $manifestOp ]]; then
     printf 'GENERATED_FILES\t%s\n' "$filesArray" >> "$work/extra.tsv"
     n=$((n + 1)); staged=$stage/$n.out
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
-    awk -f "$work/jsonlib.awk" -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
-    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/rlog" >> "$work/seen.txt" || true
-    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/rlog" >> "$work/unresolved.txt" || true
+    : > "$work/render.log"  # truncate: manifest SEEN/UNRESOLVED extracted separately below
+    printf '%s\n' "$msrc$tab$staged$tab$lf" > "$work/manifest-job.tsv"
+    awk -f "$work/jsonlib.awk" -f "$work/render.awk" \
+        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
+        -v J="$work/manifest-job.tsv" -v LOG="$work/render.log" \
+        || { echo "render failed for $msrcRel" >&2; exit 1; }
+    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" >> "$work/seen.txt"
+    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" >> "$work/unresolved.txt"
     awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
@@ -510,10 +585,24 @@ fi
 # ---- write ------------------------------------------------------------------
 written=0
 if [[ $DryRun -eq 0 ]]; then
+    # Pre-create every target directory in ONE mkdir -p call (dedup in awk),
+    # replacing ~1 mkdir spawn per written file.
+    mapfile -t targetDirs < <(awk -F'\t' -v pr="$ProjectRoot" '
+        $1 != "keep" {
+            n = split($3, parts, "/")
+            if (n > 1) {
+                d = pr
+                for (i = 1; i < n; i++) d = d "/" parts[i]
+                if (!seen[d]++) print d
+            }
+        }
+    ' "$work/write.tsv")
+    if [[ ${#targetDirs[@]} -gt 0 ]]; then
+        mkdir -p "${targetDirs[@]}" || { echo "mkdir failed" >&2; exit 1; }
+    fi
     while IFS="$tab" read -r mode src tgtRel class srcRel; do
         case $mode in keep) continue ;; esac
         dest=$ProjectRoot/$tgtRel
-        mkdir -p "$(dirname "$dest")"
         cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
         written=$((written + 1))
     done < "$work/write.tsv"
