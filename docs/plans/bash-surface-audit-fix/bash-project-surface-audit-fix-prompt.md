@@ -186,6 +186,20 @@ loops instead of `split("")` — both testable here on gawk) or leave the risk d
 fix the overstated in-script comment (`render-templates.sh:125-128`) either way. Record
 the decision and the residual risk in the audit doc.
 
+**Slice 8 — Hook false positives (added 2026-12-21 by human direction during slice 1; the
+same direction authorized the AGENTS.md update in 405ac94, overriding done-criterion 9 for
+that file).** The guard-shell protected-`references/` rule text-matches any write-verb
+command whose command string contains `references/` anywhere — source or target path —
+denying legitimate reads from `skills/vibe-stack-init/references/` and writes to /tmp or
+docs (reproduced twice in slice 1; recorded in the audit doc's slice-1 residual risks).
+Narrow the rule to actual writes into the protected directory (match the write target, not
+any path in the command string), keep the fail-open contract and ERE-only regexes, and add
+regression tests: a read from `skills/vibe-stack-init/references/` into a temp dir must
+ALLOW, a write into the repo's `references/` must still DENY. Edit the canonical source
+`templates/hooks/Guard-Shell-Command.sh.template` (never `.vibe/` directly), refresh the
+rendered guard tests and any docs that describe the rule. Security-auditor spawn before
+done (hook-behavior change); code-reviewer at the review gate.
+
 ## Done criteria
 
 1. Every finding H-1…L-16 has a status line in the audit doc: fixed (with slice
