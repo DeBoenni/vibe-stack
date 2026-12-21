@@ -494,6 +494,46 @@ A demo tool.
         Assert-Equal 2 $LASTEXITCODE 'missing AGENTS.md must exit 2'
     }
 
+    Test-Case 'DENY_PUSH_SAMPLES default follows DEFAULT_BRANCH — rendered guard suite passes with master' {
+        $mproj = Join-Path $tmp2 'master-branch'
+        New-Item -ItemType Directory -Path $mproj -Force | Out-Null
+        $vals = Join-Path $tmp2 'master-values.json'
+        @{ DEFAULT_BRANCH = 'master' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Sh $engine @('-ProjectRoot', $mproj, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $gt = Get-Content -LiteralPath (Join-Path $mproj 'test/vibe-config.tests.sh') -Raw
+        Assert-True ($gt -match 'git push origin master') 'deny_push sample must use the default branch (master)'
+        Assert-False ($gt -match 'git push origin main') 'no stale main sample may remain'
+        & git -C $mproj init -q .
+        Push-Location $mproj
+        try {
+            $suite = Invoke-ShArgs @((Join-Path $mproj 'test/vibe-config.tests.sh')) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "rendered guard suite must pass with DEFAULT_BRANCH=master. output: $suite"
+        } finally { Pop-Location }
+    }
+
+    Test-Case 'FORBIDDEN_PATTERN_LIST accepts comma-separated patterns and denies a staged match' {
+        $rproj = Join-Path $tmp2 'patterns'
+        New-Item -ItemType Directory -Path $rproj -Force | Out-Null
+        $vals = Join-Path $tmp2 'patterns-values.json'
+        @{ FORBIDDEN_PATTERN_LIST = '^out/, \.pdf$, \.xlsx?$'; FIXTURE_DIR_LIST = 'test/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Sh $engine @('-ProjectRoot', $rproj, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $rproj '.vibe/hooks/Guard-Git-Commit.sh'
+        $null = Invoke-ShArgs @('-n', $hook) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE 'rendered hook must pass sh -n with a comma-separated pattern list'
+        & git -C $rproj init -q .
+        & git -C $rproj config user.email t@e.c
+        & git -C $rproj config user.name t
+        Set-Content -LiteralPath (Join-Path $rproj 'x.pdf') -Value 'x' -NoNewline
+        & git -C $rproj add -- x.pdf
+        Push-Location $rproj
+        try {
+            $o = ('{"tool_input":{"command":"git commit -m x"}}') | & $script:Sh (ConvertTo-ShPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "comma-separated .pdf$ pattern must deny staged x.pdf, got: $o"
+        } finally { Pop-Location }
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue

@@ -72,8 +72,9 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/, vendor/` — comma-separated;
    trailing slashes are stripped by the rendered hook)
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES` —
-   one rule per line as `<ERE pattern><TAB><reason>`; `FORBIDDEN_PATTERN_LIST` — one ERE per line,
-   comma-separated also accepted)
+   one rule per line as `<ERE pattern><TAB><reason>`; `FORBIDDEN_PATTERN_LIST` — a single line:
+   one ERE, or comma-separated patterns (the rendered hook splits commas into one ERE per line);
+   must not contain newlines)
 10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST` — comma-separated paths,
     e.g. `test/`)
 10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set;

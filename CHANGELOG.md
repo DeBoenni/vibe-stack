@@ -20,6 +20,11 @@ recorded `stack.version`.
   engine `-Adopt`: the existing `AGENTS.md` is kept byte-identical, recorded in the project
   manifest (class `template`, never overwritten by `vibe-stack-update`), and the rendered
   template is written to `.vibe/references/agents-md.stack-rendered.md` as a merge reference.
+- Fixes from the FillPDF init test: the `DENY_PUSH_SAMPLES` default now follows the project
+  (`git push origin {{DEFAULT_BRANCH}}` — the rendered guard suite no longer fails when the
+  default branch is not `main`); `FORBIDDEN_PATTERN_LIST` is no longer substituted into a hook
+  comment (multi-line values broke `sh -n`) and the rendered Guard-Git-Commit hook splits
+  comma-separated values into one ERE per line, so the documented comma-separated form works.
 - Documentation restructured: `docs/README.md` index added; executed plans/audits moved to
   `docs/plans/pstack-adoption/` and `docs/analyses/` and marked historical; runtime-environments
   decision recorded as `docs/adr/ADR-001`; new articles: `usage-examples.md`, `personas.md`,
