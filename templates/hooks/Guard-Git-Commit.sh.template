@@ -4,7 +4,8 @@
 # Rules (AGENTS.md "Git" + Definition of Done):
 #   - git commit: refuse when COMMIT_POLICY is 'human-commits-only' (the human commits), or
 #     when the staged file list contains a forbidden pattern
-#     ({{FORBIDDEN_PATTERN_LIST}}) — files under the fixture dirs ({{FIXTURE_DIR_LIST}}) stay allowed;
+#     (FORBIDDEN_PATTERN_LIST, rendered into the heredoc below) — files under the fixture dirs
+#     ({{FIXTURE_DIR_LIST}}) stay allowed;
 #   - git push: refuse pushes whose refspec targets the default branch {{DEFAULT_BRANCH}}
 #     ({{MERGE_POLICY}}) — always, under every COMMIT_POLICY.
 #
@@ -14,8 +15,9 @@
 # default: COMMIT_POLICY = pr-human-approval
 # Synthetic-test fixture dirs exempt from the data-file rules (comma- or space-separated).
 # default: FIXTURE_DIR_LIST = test/
-# Project-specific forbidden staged-file patterns (one ERE per line); the generic artifact
-# rules (out/, *.log, *.nupkg|dll|zip) always apply.
+# Project-specific forbidden staged-file patterns: one ERE per line, or comma-separated on a
+# single line (the rendered hook splits commas into one ERE per line). Must stay a single line.
+# The generic artifact rules (out/, *.log, *.nupkg|dll|zip) always apply.
 # default: FORBIDDEN_PATTERN_LIST = \.(pdf|csv|xlsx)$
 #
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + JSON on stdout.
@@ -40,6 +42,8 @@ elif printf '%s' "$cmd" | grep -Eiq -e '\<git[[:space:]]+commit\>'; then
 {{FORBIDDEN_PATTERN_LIST}}
 EOF
 )
+    # comma-separated values are accepted too: split into one ERE per line, trimming spaces
+    forbidden=$(printf '%s\n' "$forbidden" | tr ',' '\n' | sed 's/^ *//; s/ *$//')
     fixtureList=$(printf '%s' '{{FIXTURE_DIR_LIST}}' | tr ',' ' ')
     deny=$(git diff --cached --name-only 2>/dev/null | while IFS= read -r path; do
         [ -n "$found" ] && break
