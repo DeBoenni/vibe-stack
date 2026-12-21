@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Guard tests for the .vibe/ agent config of this project (rendered by vibe-stack-init).
-# Run:  sh test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
-# POSIX sh, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
+# Run:  bash test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
+# bash, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
 #
 # Part 1 (generic, always active when .vibe/ exists): persona <-> TOML consistency,
 # hooks.toml <-> hook script references (+ lib.sh), paths named in the AGENTS.md knowledge
@@ -22,10 +22,14 @@
 # default: EPHEMERAL_DIRS = ref:defaults.json#ephemeral_dirs
 # default: DEFAULT_BRANCH = main (deny_push_samples references it; an interview value wins over this default)
 
+# set -u only: failures are counted explicitly, so set -e would abort on the first failing
+# assertion instead of reporting all of them.
+set -u
+
 repoRoot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 vibeDir=$repoRoot/.vibe
 
-if [ ! -d "$vibeDir" ]; then
+if [[ ! -d $vibeDir ]]; then
     echo 'no .vibe/ directory — 0 tests (the AI config is optional)'
     echo 'passed: 0  failed: 0'
     exit 0
@@ -41,9 +45,10 @@ ok()  { pass=$((pass + 1)); printf 'PASS  %s\n' "$1"; }
 bad() { fail=$((fail + 1)); failures="$failures
   - $1 :: $2"; printf 'FAIL  %s :: %s\n' "$1" "$2"; }
 assert_eq() { # <name> <expected> <actual>
-    if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected '$2', got '$3'"; fi
+    if [[ $2 == "$3" ]]; then ok "$1"; else bad "$1" "expected '$2', got '$3'"; fi
 }
-is_deny() { printf '%s' "$1" | grep -Eq '"decision"[[:space:]]*:[[:space:]]*"deny"'; }
+is_deny() { [[ $1 =~ \"decision\"[[:space:]]*:[[:space:]]*\"deny\" ]]; }
+bool_int() { [[ $1 -gt 0 ]] && printf '1' || printf '0'; }   # count -> 1/0 for assert_eq
 
 # ---- Part 1: structural consistency -----------------------------------------
 
@@ -51,56 +56,56 @@ is_deny() { printf '%s' "$1" | grep -Eq '"decision"[[:space:]]*:[[:space:]]*"den
 n=0
 missing=0
 for t in "$vibeDir"/agents/*.toml; do
-    [ -e "$t" ] || continue
+    [[ -e $t ]] || continue
     n=$((n + 1))
-    [ -f "${t%.toml}.md" ] || { missing=$((missing + 1)); echo "missing sibling .md for $t" >&2; }
+    [[ -f ${t%.toml}.md ]] || { missing=$((missing + 1)); echo "missing sibling .md for $t" >&2; }
 done
 for m in "$vibeDir"/agents/*.md; do
-    [ -e "$m" ] || continue
+    [[ -e $m ]] || continue
     n=$((n + 1))
-    [ -f "${m%.md}.toml" ] || { missing=$((missing + 1)); echo "missing sibling .toml for $m" >&2; }
+    [[ -f ${m%.md}.toml ]] || { missing=$((missing + 1)); echo "missing sibling .toml for $m" >&2; }
 done
 assert_eq 'personas: every .vibe/agents/*.{toml,md} has its sibling' 0 "$missing"
-assert_eq 'personas: at least one persona installed' 1 "$([ "$n" -gt 0 ] && echo 1 || echo 0)"
+assert_eq 'personas: at least one persona installed' 1 "$(bool_int "$n")"
 
 # every persona TOML is a subagent profile whose instructions point at its .md
 badToml=0
 for t in "$vibeDir"/agents/*.toml; do
-    [ -e "$t" ] || continue
+    [[ -e $t ]] || continue
     text=$(cat "$t")
-    printf '%s' "$text" | grep -Eq 'agent_type[[:space:]]*=[[:space:]]*"subagent"' || badToml=$((badToml + 1))
-    printf '%s' "$text" | grep -Fq ".vibe/agents/$(basename "$t" .toml).md" || badToml=$((badToml + 1))
+    [[ $text =~ agent_type[[:space:]]*=[[:space:]]*\"subagent\" ]] || badToml=$((badToml + 1))
+    [[ $text == *".vibe/agents/$(basename "$t" .toml).md"* ]] || badToml=$((badToml + 1))
 done
 assert_eq 'personas: TOML is agent_type="subagent" and instructions point at the .md' 0 "$badToml"
 
 # hooks.toml: every hook command references an existing script under .vibe/hooks/
 hooksToml=$vibeDir/hooks.toml
-if [ -f "$hooksToml" ]; then
+if [[ -f $hooksToml ]]; then
     refs=$(grep -oE 'command = "[^"]*\.vibe/hooks/[^"]+"' "$hooksToml" | sed 's/.*\.vibe\/hooks\///; s/"$//')
     nrefs=$(printf '%s\n' "$refs" | grep -c .)
     missingRefs=0
     while IFS= read -r r; do
-        [ -n "$r" ] || continue
-        [ -f "$hooksDir/$r" ] || { missingRefs=$((missingRefs + 1)); echo "missing hook script $r" >&2; }
-    done <<EOF
-$refs
-EOF
-    assert_eq 'hooks.toml: at least one hook command' 1 "$([ "$nrefs" -gt 0 ] && echo 1 || echo 0)"
+        [[ -n $r ]] || continue
+        [[ -f $hooksDir/$r ]] || { missingRefs=$((missingRefs + 1)); echo "missing hook script $r" >&2; }
+    done <<< "$refs"
+    assert_eq 'hooks.toml: at least one hook command' 1 "$(bool_int "$nrefs")"
     assert_eq 'hooks.toml: every command references an existing .vibe/hooks script' 0 "$missingRefs"
 else
     bad 'hooks.toml exists' "$hooksToml not found"
 fi
-[ -f "$hooksDir/lib.sh" ] && ok 'hooks: shared lib.sh present' || bad 'hooks: shared lib.sh present' "$hooksDir/lib.sh missing"
+[[ -f $hooksDir/lib.sh ]] && ok 'hooks: shared lib.sh present' || bad 'hooks: shared lib.sh present' "$hooksDir/lib.sh missing"
 
 # AGENTS.md knowledge map: every repo-relative backticked path exists (or is an ephemeral dir)
 agentsMd=$repoRoot/AGENTS.md
-if [ -f "$agentsMd" ]; then
-    ephemeralList=$(printf '%s' '{{EPHEMERAL_DIRS}}' | tr ',' ' ')
+if [[ -f $agentsMd ]]; then
+    IFS=', ' read -ra ephemeralDirs <<< '{{EPHEMERAL_DIRS}}'
     checked=0
     missingPaths=0
-    grep -oE '`[^`]+`' "$agentsMd" | tr -d '`' | while IFS= read -r p; do
+    tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
+    trap 'rm -f "$tmpfile"' EXIT
+    while IFS= read -r p; do
         case $p in
-            [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/sh, C:\...)
+            [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/bash, C:\...)
             *) continue ;;
         esac
         case $p in
@@ -111,20 +116,19 @@ if [ -f "$agentsMd" ]; then
             *) continue ;;
         esac
         isEphemeral=0
-        for e in $ephemeralList; do
-            [ -n "$e" ] || continue
-            if printf '%s' "$p" | grep -Eiq -e "^$(regex_escape "$e")"; then isEphemeral=1; break; fi
+        for e in "${ephemeralDirs[@]}"; do
+            [[ -n $e ]] || continue
+            if re_match_i "^$(regex_escape "$e")" "$p"; then isEphemeral=1; break; fi
         done
-        if [ "$isEphemeral" -eq 0 ]; then
+        if [[ $isEphemeral -eq 0 ]]; then
             echo "CHECK $p"
-            [ -e "$repoRoot/$p" ] || echo "MISSING $p"
+            [[ -e $repoRoot/$p ]] || echo "MISSING $p"
         fi
-    done > "$repoRoot/.vibe-config-tests.tmp.$$"
-    checked=$(grep -c '^CHECK ' "$repoRoot/.vibe-config-tests.tmp.$$" || true)
-    missingPaths=$(grep -c '^MISSING ' "$repoRoot/.vibe-config-tests.tmp.$$" || true)
-    grep '^MISSING ' "$repoRoot/.vibe-config-tests.tmp.$$" >&2 || true
-    rm -f "$repoRoot/.vibe-config-tests.tmp.$$"
-    assert_eq 'AGENTS.md: knowledge-map paths checked' 1 "$([ "$checked" -gt 0 ] && echo 1 || echo 0)"
+    done < <(grep -oE '`[^`]+`' "$agentsMd" | tr -d '`') > "$tmpfile"
+    checked=$(grep -c '^CHECK ' "$tmpfile" || true)
+    missingPaths=$(grep -c '^MISSING ' "$tmpfile" || true)
+    grep '^MISSING ' "$tmpfile" >&2 || true
+    assert_eq 'AGENTS.md: knowledge-map paths checked' 1 "$(bool_int "$checked")"
     assert_eq 'AGENTS.md: every knowledge-map path exists (or is ephemeral)' 0 "$missingPaths"
 else
     bad 'AGENTS.md exists' "$agentsMd not found"
@@ -158,13 +162,13 @@ EOF
 )
 
 run_shell_samples() { # <hook> <samples> <expect-deny: D|A> -> prints D/A per sample
-    _hook=$1; _samples=$2; _expect=$3
-    printf '%s\n' "$_samples" | while IFS= read -r sample; do
-        [ -n "$sample" ] || continue
+    local _hook=$1 _samples=$2 _expect=$3
+    while IFS= read -r sample; do
+        [[ -n $sample ]] || continue
         payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
-        out=$(printf '%s' "$payload" | sh "$hooksDir/$_hook" 2>/dev/null)
+        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
-    done
+    done < <(printf '%s\n' "$_samples")
 }
 
 res=$(run_shell_samples Guard-Shell-Command.sh "$deny_shell" D)
@@ -173,13 +177,13 @@ res=$(run_shell_samples Guard-Shell-Command.sh "$allow_shell" A)
 assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
 
 run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
-    _hook=$1; _samples=$2
-    printf '%s\n' "$_samples" | while IFS= read -r sample; do
-        [ -n "$sample" ] || continue
+    local _hook=$1 _samples=$2
+    while IFS= read -r sample; do
+        [[ -n $sample ]] || continue
         payload="{\"tool_input\":$sample}"
-        out=$(printf '%s' "$payload" | sh "$hooksDir/$_hook" 2>/dev/null)
+        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
-    done
+    done < <(printf '%s\n' "$_samples")
 }
 res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$deny_spawn")
 assert_eq 'validate-subagent-spawn denies unknown config_name and short messages' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
@@ -201,13 +205,13 @@ rel='{{FORBIDDEN_STAGED_FILE}}'
     echo forbidden > "$rel" &&
     git add -- "$rel"
 ) 2>/dev/null
-out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && sh "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
 rm -rf "$trepo"
 if is_deny "$out"; then ok 'guard-git-commit-push denies committing a forbidden staged file'; else bad 'guard-git-commit-push denies committing a forbidden staged file' "no deny, got: $out"; fi
 
 echo ''
 echo "passed: $pass  failed: $fail"
-if [ "$fail" -gt 0 ]; then
+if [[ $fail -gt 0 ]]; then
     printf '%s\n' "$failures"
     exit 1
 fi

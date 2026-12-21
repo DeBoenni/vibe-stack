@@ -1,8 +1,8 @@
 # Usage examples and scenarios
 
 Scenarios 1–3 are plain shell commands you can run from a checkout, verified against this repo
-(Windows with Git Bash, pwsh 7.7 / sh; observed output in the comments). Scenario 1 is
-**repo surface** (PowerShell), scenarios 2–3 are **project surface** (POSIX sh) — see
+(Windows with Git Bash, pwsh 7.7 / bash; observed output in the comments). Scenario 1 is
+**repo surface** (PowerShell), scenarios 2–3 are **project surface** (bash) — see
 [runtime-environments.md](runtime-environments.md) for the surface rule. Scenarios 4–8 run inside
 Vibe; the files they load are the ones produced by the renderer in scenario 2 and guarded by the
 test suite in scenario 1. The Vibe-side mechanics themselves (skill search order and `/name`
@@ -27,13 +27,13 @@ pwsh -NoProfile -File test/regenerate-manifest.ps1
 proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
 
 # validate only, write nothing:
-sh skills/vibe-stack-init/scripts/render-templates.sh \
+bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun
 # exit 0, JSON {"ok":true,"dryRun":true,"written":0,...} with all 49 placeholders listed
 
 # real render with defaults only:
-sh skills/vibe-stack-init/scripts/render-templates.sh \
+bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json
 # exit 0, JSON {"ok":true,"written":138,...} → AGENTS.md, CONSTRAINTS.md,
@@ -50,10 +50,10 @@ unresolvable").
 ### 3. Smoke-test a rendered guard hook by hand
 
 ```sh
-echo '{"tool_input":{"command":"git push --force origin main"}}' | sh "$proj/.vibe/hooks/Guard-Shell-Command.sh"
+echo '{"tool_input":{"command":"git push --force origin main"}}' | bash "$proj/.vibe/hooks/Guard-Shell-Command.sh"
 # → {"decision":"deny","reason":"force push is not allowed in this project"}
 
-echo '{"tool_input":{"command":"git status"}}' | sh "$proj/.vibe/hooks/Guard-Shell-Command.sh"
+echo '{"tool_input":{"command":"git status"}}' | bash "$proj/.vibe/hooks/Guard-Shell-Command.sh"
 # → no deny output: allowed
 ```
 

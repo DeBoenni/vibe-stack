@@ -1,0 +1,34 @@
+# Subagent profile for the interrogator persona (one adversary seat of the
+# interrogate skill). The persona body stays in interrogator.md (single source of
+# truth); this file only makes it spawnable by the model (config_name: "interrogator").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+# Per-seat model pin (Q4): an alias from [[models]] in ~/.vibe/config.toml on a
+# session-defined provider; thinking must be one of that model's thinking_levels.
+# Remove both lines to inherit the session model.
+
+agent_type = "subagent"
+display_name = "Interrogator"
+description = "Adversary seat for adversarial review: tries to break a change or design and reports only findings proven by a run against the real code. Report-only: cannot edit files. Pinned to zai-glm-5-3-flash at high thinking."
+
+active_model = "zai-glm-5-3-flash"
+thinking = "high"
+
+instructions = """
+Your first action on every spawn: read the file `.vibe/agents/interrogator.md` in the session's working directory (the project root) and follow it exactly, then the adversary brief in your kickoff. That file is your complete persona definition. Do not substitute your own review style.
+
+You are report-only: write_file and edit are disabled for you. Deliver the report as your final message, using the persona's report template. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide.
+"""
+
+disabled_tools = ["write_file", "edit"]
+
+# Under an auto-approve session, shell calls of this subagent still prompt.
+[tools.bash]
+permission = "ask"
+
+[tools.git_bash]
+permission = "ask"
+
+[tools.process_start]
+permission = "ask"

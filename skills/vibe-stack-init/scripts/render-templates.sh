@@ -1,14 +1,14 @@
-#!/bin/sh
-# render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
+#!/usr/bin/env bash
+# render-templates.sh — the vibe-stack placeholder engine (bash).
 #
 # Simple {{NAME}} substitution over the templates, driven by an install map:
-#   sh render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]
+#   bash render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]
 #   -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script that
 #   contains stack/manifest.json — so the engine works unchanged from a plain clone and from
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
-# Runs wherever Vibe runs hook commands: Git Bash on native Windows, /bin/sh on Linux/macOS
-# (dash-safe, no bashisms). Dependencies: POSIX sh, awk, sed, grep, coreutils; sha256 via
+# Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
+# Dependencies: bash, awk, sed, grep, coreutils; sha256 via
 # sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
@@ -43,20 +43,20 @@
 # Safety guards (both abort before anything is written):
 #   - without -Force the engine refuses to render into a project that already has AGENTS.md or
 #     .vibe (re-init protection; -Force = explicit user-confirmed overwrite)
-#   - every rendered *.sh target must pass `sh -n`, so a template/value combination that
+#   - every rendered *.sh target must pass `bash -n`, so a template/value combination that
 #     produces broken shell (e.g. a multi-line value spilling out of a comment line) aborts
 #   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<") is a parse error
 
-set -u
+set -euo pipefail
 
 StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0 Adopt=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
     case $1 in
-        -StackRoot)   [ $# -ge 2 ] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
-        -ProjectRoot) [ $# -ge 2 ] || { echo 'missing value for -ProjectRoot' >&2; exit 2; }; ProjectRoot=$2; shift 2 ;;
-        -Map)         [ $# -ge 2 ] || { echo 'missing value for -Map' >&2; exit 2; }; Map=$2; shift 2 ;;
-        -Values)      [ $# -ge 2 ] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
-        -Defaults)    [ $# -ge 2 ] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
+        -StackRoot)   [[ $# -ge 2 ]] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
+        -ProjectRoot) [[ $# -ge 2 ]] || { echo 'missing value for -ProjectRoot' >&2; exit 2; }; ProjectRoot=$2; shift 2 ;;
+        -Map)         [[ $# -ge 2 ]] || { echo 'missing value for -Map' >&2; exit 2; }; Map=$2; shift 2 ;;
+        -Values)      [[ $# -ge 2 ]] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
+        -Defaults)    [[ $# -ge 2 ]] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
         -DryRun)      DryRun=1; shift ;;
         -Force)       Force=1; shift ;;
         -Adopt)       Adopt=1; shift ;;
@@ -68,51 +68,51 @@ done
 # unchanged from a plain clone, from a user-level plugin install (~/.vibe/plugins/vibe-stack),
 # and from any layout where the script stays inside the stack. pwd -P resolves symlinks.
 ScriptDir=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
-if [ -z "$StackRoot" ]; then
-    if [ -n "${VIBE_STACK_ROOT:-}" ]; then
+if [[ -z $StackRoot ]]; then
+    if [[ -n ${VIBE_STACK_ROOT:-} ]]; then
         StackRoot=$VIBE_STACK_ROOT
     else
         d=$ScriptDir
         while :; do
-            if [ -f "$d/stack/manifest.json" ]; then StackRoot=$d; break; fi
-            if [ "$d" = "/" ]; then break; fi
+            if [[ -f $d/stack/manifest.json ]]; then StackRoot=$d; break; fi
+            if [[ $d == "/" ]]; then break; fi
             d=$(dirname "$d")
         done
-        if [ -z "$StackRoot" ]; then
+        if [[ -z $StackRoot ]]; then
             echo "stack root not found: no stack/manifest.json at or above $ScriptDir — pass -StackRoot <dir> or set VIBE_STACK_ROOT (or install vibe-stack as a plugin: git clone <repo> ~/.vibe/plugins/vibe-stack)" >&2
             exit 2
         fi
     fi
 fi
-if [ -z "$ProjectRoot" ]; then
-    echo 'usage: sh render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
+if [[ -z $ProjectRoot ]]; then
+    echo 'usage: bash render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
     echo '  -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script containing stack/manifest.json' >&2
     exit 2
 fi
 
 # derive defaults from the (not yet absolutized) stack root, then absolutize every path once
-[ -z "$Map" ] && Map=$StackRoot/skills/vibe-stack-init/references/install-map.json
-[ -z "$Defaults" ] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
+if [[ -z $Map ]]; then Map=$StackRoot/skills/vibe-stack-init/references/install-map.json; fi
+if [[ -z $Defaults ]]; then Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json; fi
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
-[ -n "$Values" ] && Values=$(abs "$Values")
+if [[ -n $Values ]]; then Values=$(abs "$Values"); fi
 Defaults=$(abs "$Defaults")
 
-[ -d "$ProjectRoot" ] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
-[ -f "$Map" ] || { echo "install map not found: $Map" >&2; exit 1; }
-[ -f "$Defaults" ] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
-if [ -n "$Values" ] && [ ! -f "$Values" ]; then echo "values file not found: $Values" >&2; exit 1; fi
+[[ -d $ProjectRoot ]] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
+[[ -f $Map ]] || { echo "install map not found: $Map" >&2; exit 1; }
+[[ -f $Defaults ]] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
+if [[ -n $Values ]] && [[ ! -f $Values ]]; then echo "values file not found: $Values" >&2; exit 1; fi
 StackManifest=$StackRoot/stack/manifest.json
-if [ ! -f "$StackManifest" ]; then
+if [[ ! -f $StackManifest ]]; then
     echo "stack manifest not found: $StackManifest (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)" >&2
     exit 1
 fi
 
 # re-init protection: never write into an initialized project without explicit -Force
-if [ "$DryRun" -eq 0 ] && [ "$Force" -eq 0 ] && { [ -e "$ProjectRoot/AGENTS.md" ] || [ -d "$ProjectRoot/.vibe" ]; }; then
+if [[ $DryRun -eq 0 ]] && [[ $Force -eq 0 ]] && { [[ -e $ProjectRoot/AGENTS.md ]] || [[ -d $ProjectRoot/.vibe ]]; }; then
     printf '{"ok":false,"error":"project already initialized (AGENTS.md or .vibe exists): run vibe-stack-update instead, or re-run with -Force only after explicit user confirmation"}\n'
     exit 1
 fi
@@ -121,15 +121,51 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/vibe-render.XXXXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 tab=$(printf '\t')
 
-sha256_file() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum -- "$1" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- "$1" | awk '{print $1}'
-    elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -r -- "$1" | awk '{print $1}'
-    else echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
-    fi
-}
-
 # ---- embedded awk programs -------------------------------------------------
+# jsonlib.awk: shared awk helpers (hexval/unescape), written once and loaded via a
+# repeated -f before each program below (POSIX concatenation semantics for repeated
+# -f; verified on GNU awk 5.4.2. mawk smoke test: Ubuntu/WSL run, see
+# docs/plans/bash-modernization-followup/plan.md section 7.)
+cat > "$work/jsonlib.awk" <<'AWK_EOF'
+function hexval(h,   i, c, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) {
+        c = substr(h, i, 1)
+        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
+        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
+        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
+        else return -1
+    }
+    return v
+}
+function unescape(raw,   s, i, c, e, out, h, v) {
+    # decode a raw JSON string token (with quotes) to its actual value
+    s = substr(raw, 2, length(raw) - 2)
+    out = ""; i = 1
+    while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < length(s)) {
+            e = substr(s, i + 1, 1); i += 2
+            if (e == "n") out = out "\n"
+            else if (e == "t") out = out "\t"
+            else if (e == "r") out = out "\r"
+            else if (e == "b") out = out "\b"
+            else if (e == "f") out = out "\f"
+            else if (e == "/") out = out "/"
+            else if (e == "\\") out = out "\\"
+            else if (e == "\"") out = out "\""
+            else if (e == "u") {
+                h = substr(s, i, 4); i += 4; v = hexval(h)
+                if (v >= 0 && v < 128) out = out sprintf("%c", v)
+                else out = out "\\u" h
+            }
+            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
+        } else { out = out c; i++ }
+    }
+    return out
+}
+AWK_EOF
+
 # json.awk: minimal JSON parser — reads JSON on stdin, prints "path<TAB>raw-token" per scalar.
 # String values keep their raw JSON token (quotes/escapes intact), so the TSV transport never
 # breaks on embedded newlines/tabs; consumers decode with unescape().
@@ -198,43 +234,6 @@ function parse_number(path,   s) {
     if (s == "") { print "PARSE_ERROR: number at " pos > "/dev/stderr"; exit 1 }
     emit(path, s)
 }
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
-}
-function unescape(raw,   s, i, c, e, out, h, v) {
-    # decode a raw JSON string token (with quotes) to its actual value
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
-}
 AWK_EOF
 
 # plan.awk: turn map.tsv (entries.N.field) into plan lines "mode<TAB>srcRel<TAB>tgtRel<TAB>class"
@@ -247,66 +246,57 @@ $1 ~ /^entries\.[0-9]+\.class$/  { i = $1; sub(/\.class$/, "", i);  cls[i] = $2 
 END {
     for (i in src) print unescape(mod[i]) "\t" unescape(src[i]) "\t" unescape(tgt[i]) "\t" unescape(cls[i])
 }
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
-}
-function unescape(raw,   s, i, c, e, out, h, v) {
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
-}
 AWK_EOF
 
-# render.awk: substitute {{NAME}} placeholders of template T into output O.
+# render.awk: batch renderer — substitutes {{NAME}} placeholders for every job in one
+# process. Jobs come from -v J=jobs.tsv (template <TAB> output <TAB> LF-flag per line).
 #   -v D=defaults.tsv (dotted path <TAB> raw token; used for ref: lookups)
 #   -v V=values.tsv   (NAME <TAB> raw token; overrides comment defaults)
 #   -v E=extra.tsv    (engine-supplied values; overrides V; may not exist)
-#   -v T=template, -v O=output, -v LF=1 forces LF line endings (*.sh targets)
-# Prints "SEEN<TAB>name" / "UNRESOLVED<TAB>name" on stdout.
+#   -v LOG=logfile    ("SEEN<TAB>name" / "UNRESOLVED<TAB>name" lines appended here)
+# Per-job state (map/seen/unresolved) is reset between jobs; D/V/E are loaded once.
 cat > "$work/render.awk" <<'AWK_EOF'
 BEGIN {
     FS = "\t"
     loadd(D)
+    loadinto(V, vmap)
+    loadinto(E, emap)
+    while ((getline jline < J) > 0) {
+        j1 = index(jline, "\t")
+        if (j1 == 0) continue
+        jT = substr(jline, 1, j1 - 1)
+        jrest = substr(jline, j1 + 1)
+        j2 = index(jrest, "\t")
+        if (j2 == 0) continue
+        jO = substr(jrest, 1, j2 - 1)
+        jLF = substr(jrest, j2 + 1)
+        render_one(jT, jO, jLF)
+    }
+    close(J)
+}
+function loadinto(f, arr,   line, i) {
+    if (f == "") return
+    while ((getline line < f) > 0) {
+        i = index(line, "\t")
+        if (i == 0) continue
+        arr[substr(line, 1, i - 1)] = substr(line, i + 1)
+    }
+    close(f)
+}
+function render_one(T, O, LF,   buf, text, p, newtext, s, u, crlf, n, L, i, line, chk, out, k) {
+    split("", map); split("", seen); split("", unresolved)
     buf = slurp(T)
     extract_comment_defaults(buf)
-    load(V)
-    load(E)
+    for (k in vmap) map[k] = vmap[k]
+    for (k in emap) map[k] = emap[k]
     text = buf
     for (p = 1; p <= 10; p++) {
         newtext = pass(text)
         if (newtext == text) break
         text = newtext
     }
-    for (s in seen) print "SEEN\t" s
-    for (u in unresolved) print "UNRESOLVED\t" u
+    for (s in seen) print "SEEN\t" s >> LOG
+    for (u in unresolved) print "UNRESOLVED\t" u >> LOG
     crlf = (index(text, "\r\n") > 0)
     if (LF == 1) { gsub(/\r/, "", text); crlf = 0 }
     n = split(text, L, "\n")
@@ -320,15 +310,6 @@ BEGIN {
     }
     printf "%s", out > O
     close(O)
-}
-function load(f,   line, i) {
-    if (f == "") return
-    while ((getline line < f) > 0) {
-        i = index(line, "\t")
-        if (i == 0) continue
-        map[substr(line, 1, i - 1)] = substr(line, i + 1)
-    }
-    close(f)
 }
 function loadd(f,   line, i) {
     if (f == "") return
@@ -412,87 +393,72 @@ function pass(text,   out, i, seg, k, name, val) {
     }
     return out text
 }
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
+AWK_EOF
+
+# hashjoin.awk: join sha256sum output with write.tsv, emit files.jsonl lines.
+# Usage: awk -F'\t' -f hashjoin.awk hashes.txt write.tsv
+#   hashes.txt: <64 hex><space><space|*>abspath  (sha256sum/shasum output format)
+#   write.tsv:  mode<TAB>src<TAB>tgtRel<TAB>class<TAB>srcRel
+# Replicates the per-file sed escaping (backslash then double-quote) exactly.
+cat > "$work/hashjoin.awk" <<'AWK_EOF'
+FILENAME == ARGV[1] {
+    h = substr($0, 1, 64)
+    fn = substr($0, 67)
+    hash[fn] = h
+    next
 }
-function unescape(raw,   s, i, c, e, out, h, v) {
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
+{
+    src = $2; tgtRel = $3; class = $4; srcRel = $5
+    h = hash[src]
+    ep = tgtRel; gsub(/\\/, "\\\\", ep); gsub(/"/, "\\\"", ep)
+    es = srcRel; gsub(/\\/, "\\\\", es); gsub(/"/, "\\\"", es)
+    printf "{\"path\":\"%s\",\"source\":\"%s\",\"sha256\":\"%s\",\"class\":\"%s\"}\n", ep, es, h, class
 }
 AWK_EOF
 
 # ---- parse inputs ----------------------------------------------------------
-awk -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
-awk -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
-awk -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
-if [ -n "$Values" ]; then
-    awk -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
+if [[ -n $Values ]]; then
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
 else
     : > "$work/values.tsv"
 fi
-awk -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
+awk -f "$work/jsonlib.awk" -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
 
 # ---- build the op list (copy-tree expanded per file) ------------------------
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/ops.tsv"
 while IFS="$tab" read -r mode srcRel tgtRel class; do
-    [ -n "$mode" ] || continue
+    [[ -n $mode ]] || continue
     src=$StackRoot/$srcRel
-    if [ "$Adopt" -eq 1 ] && [ "$mode" = "render" ] && [ "$tgtRel" = "AGENTS.md" ]; then
+    if [[ $Adopt -eq 1 ]] && [[ $mode == "render" ]] && [[ $tgtRel == "AGENTS.md" ]]; then
         # adopt mode: keep the existing AGENTS.md (recorded in the manifest, never written),
         # and render the template once more as a merge reference under .vibe/references/
-        [ -f "$ProjectRoot/$tgtRel" ] || { echo "adopt mode: existing file not found: $ProjectRoot/$tgtRel" >&2; exit 1; }
+        [[ -f $ProjectRoot/$tgtRel ]] || { echo "adopt mode: existing file not found: $ProjectRoot/$tgtRel" >&2; exit 1; }
         printf '%s\n' "keep$tab$ProjectRoot/$tgtRel$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
         printf '%s\n' "render$tab$src$tab.vibe/references/agents-md.stack-rendered.md$tab$class$tab$srcRel" >> "$work/ops.tsv"
         continue
     fi
     case $mode in
         copy)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         copy-tree)
-            [ -d "$src" ] || { echo "source dir not found: $src" >&2; exit 1; }
-            find "$src" -type f | LC_ALL=C sort | while IFS= read -r f; do
-                rel=${f#"$src"/}
-                printf '%s\n' "copy$tab$f$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/ops.tsv"
-            done
+            [[ -d $src ]] || { echo "source dir not found: $src" >&2; exit 1; }
+            # Keep copy-tree as a single op (not per-file expanded): the render
+            # loop stages it with one cp -r and expands to per-file write.tsv
+            # entries for the manifest. Avoids ~100 per-file cp spawns.
+            printf '%s\n' "copy-tree$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         render)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "render$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         manifest)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "manifest$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         *) echo "unknown mode '$mode' for $srcRel" >&2; exit 1 ;;
@@ -500,18 +466,57 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
 done < "$work/plan.tsv"
 
 # ---- render every render/manifest op into the staging area ------------------
+# Batch strategy: collect all render jobs into jobs.tsv, render them in ONE awk
+# process, then run the bash -n guard over the staged .sh files. Everything is
+# staged at its FINAL relative path under $stage/ so the write phase is a single
+# tar pipe instead of ~138 per-file mkdir+cp spawns.
 : > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/seen.txt"
 : > "$work/unresolved.txt"
+: > "$work/jobs.tsv"       # template <TAB> staged-output <TAB> LF-flag
+: > "$work/shTargets.tsv"  # staged-output <TAB> tgtRel (for the bash -n guard)
+: > "$work/render.log"     # shared SEEN/UNRESOLVED log from the batch renderer
+: > "$work/extra.tsv"      # empty for regular renders; filled before the manifest render
 stage=$work/stage
 mkdir -p "$stage"
-n=0
 kept=0
 manifestOp=''
+
+# Pre-create ALL staging parent directories in ONE mkdir -p call (dedup in awk).
+# ops.tsv column 3 is tgtRel for every mode; the staged path is $stage/$tgtRel.
+# This covers both render targets (written by the batched awk) and copy targets
+# (written by cp in the loop below), eliminating ~110 per-copy mkdir spawns.
+mapfile -t stageDirs < <(awk -F'\t' -v st="$stage" '
+    {
+        n = split($3, parts, "/")
+        if (n > 1) {
+            d = st
+            for (i = 1; i < n; i++) d = d "/" parts[i]
+            if (!seen[d]++) print d
+        }
+    }
+' "$work/ops.tsv")
+if [[ ${#stageDirs[@]} -gt 0 ]]; then
+    mkdir -p "${stageDirs[@]}" || { echo "stage mkdir failed" >&2; exit 1; }
+fi
+
 while IFS="$tab" read -r mode src tgtRel class srcRel; do
     case $mode in
         copy)
-            printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            # Stage the copy at its final relative path so the write phase can tar.
+            # Parent directories were pre-created above.
+            cp "$src" "$stage/$tgtRel" || { echo "stage copy failed: $src" >&2; exit 1; }
+            printf '%s\n' "copy$tab$stage/$tgtRel$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            ;;
+        copy-tree)
+            # One cp -r stages the whole tree; then expand to per-file write.tsv
+            # entries for manifest hashing. Replaces ~100 per-file cp spawns.
+            mkdir -p "$stage/$tgtRel"
+            cp -r "$src/." "$stage/$tgtRel/" || { echo "stage copy-tree failed: $src" >&2; exit 1; }
+            while IFS= read -r f; do
+                rel=${f#"$src"/}
+                printf '%s\n' "copy$tab$stage/$tgtRel/$rel$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/write.tsv"
+            done < <(find "$src" -type f | LC_ALL=C sort)
             ;;
         keep)
             kept=$((kept + 1))
@@ -521,33 +526,64 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
             manifestOp=$src$tab$tgtRel$tab$class$tab$srcRel
             ;;
         render)
-            n=$((n + 1)); staged=$stage/$n.out
+            staged=$stage/$tgtRel
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
-            awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
-            case $tgtRel in *.sh)
-                sh -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails sh -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
-                ;;
-            esac
-            grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
-            grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
+            printf '%s\n' "$src$tab$staged$tab$lf" >> "$work/jobs.tsv"
+            case $tgtRel in *.sh) printf '%s\n' "$staged$tab$tgtRel" >> "$work/shTargets.tsv" ;; esac
             printf '%s\n' "render$tab$staged$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
             ;;
     esac
 done < "$work/ops.tsv"
 
+# One awk process renders all jobs; SEEN/UNRESOLVED go to the shared log.
+if [[ -s $work/jobs.tsv ]]; then
+    awk -f "$work/jsonlib.awk" -f "$work/render.awk" \
+        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
+        -v J="$work/jobs.tsv" -v LOG="$work/render.log" \
+        || { echo "render failed" >&2; exit 1; }
+fi
+
+# bash -n guard on every rendered .sh target (abort names the failing file).
+while IFS="$tab" read -r staged tgtRel; do
+    [[ -n $staged ]] || continue
+    bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
+done < "$work/shTargets.tsv"
+
+# Split the shared render log into seen.txt / unresolved.txt (2 spawns total).
+if [[ -s $work/render.log ]]; then
+    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" > "$work/seen.txt"
+    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" > "$work/unresolved.txt"
+fi
+
 # ---- manifest entry: rendered last, engine supplies STACK_NAME/STACK_VERSION/GENERATED_FILES
 filesArray='[]'
-if [ -n "$manifestOp" ]; then
+if [[ -n $manifestOp ]]; then
     msrc=${manifestOp%%$tab*}; rest=${manifestOp#*$tab}
     mtgt=${rest%%$tab*}; rest=${rest#*$tab}
     mclass=${rest%%$tab*}; msrcRel=${rest#*$tab}
     : > "$work/files.jsonl"
-    while IFS="$tab" read -r mode src tgtRel class srcRel; do
-        h=$(sha256_file "$src")
-        ep=$(printf '%s' "$tgtRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
-        es=$(printf '%s' "$srcRel" | sed 's/\\/\\\\/g; s/"/\\"/g')
-        printf '{"path":"%s","source":"%s","sha256":"%s","class":"%s"}\n' "$ep" "$es" "$h" "$class" >> "$work/files.jsonl"
-    done < "$work/write.tsv"
+    if [[ -s $work/write.tsv ]]; then
+        # Hash every source file in ONE sha256sum/shasum call, then join with
+        # write.tsv in one awk process. Replaces ~3 spawns per file (sha256sum +
+        # 2x sed) with ~2 total. openssl has no multi-file mode: fall back to a
+        # per-file loop that emits the same hashes.txt format.
+        if command -v sha256sum >/dev/null 2>&1; then
+            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
+            sha256sum "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
+        elif command -v shasum >/dev/null 2>&1; then
+            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
+            shasum -a 256 "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
+        elif command -v openssl >/dev/null 2>&1; then
+            : > "$work/hashes.txt"
+            while IFS="$tab" read -r mode src tgtRel class srcRel; do
+                h=$(openssl dgst -sha256 -r -- "$src" 2>/dev/null | awk '{print $1}')
+                printf '%s  %s\n' "$h" "$src" >> "$work/hashes.txt"
+            done < "$work/write.tsv"
+        else
+            echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
+        fi
+        awk -F'\t' -f "$work/hashjoin.awk" "$work/hashes.txt" "$work/write.tsv" > "$work/files.jsonl"
+    fi
     filesArray=$(awk 'NR > 1 { printf "," } { printf "%s", $0 }' "$work/files.jsonl")
     filesArray="[$filesArray]"
     sname=$(awk -F'\t' '$1 == "name" { print $2 }' "$work/stackmanifest.tsv")
@@ -556,35 +592,63 @@ if [ -n "$manifestOp" ]; then
     printf 'STACK_NAME\t%s\n' "$sname" >> "$work/extra.tsv"
     printf 'STACK_VERSION\t%s\n' "$sver" >> "$work/extra.tsv"
     printf 'GENERATED_FILES\t%s\n' "$filesArray" >> "$work/extra.tsv"
-    n=$((n + 1)); staged=$stage/$n.out
+    staged=$stage/$mtgt
+    mkdir -p "$stage/$(dirname "$mtgt")"
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
-    awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
-    grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
-    grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
-    awk -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
+    : > "$work/render.log"  # truncate: manifest SEEN/UNRESOLVED extracted separately below
+    printf '%s\n' "$msrc$tab$staged$tab$lf" > "$work/manifest-job.tsv"
+    awk -f "$work/jsonlib.awk" -f "$work/render.awk" \
+        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
+        -v J="$work/manifest-job.tsv" -v LOG="$work/render.log" \
+        || { echo "render failed for $msrcRel" >&2; exit 1; }
+    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" >> "$work/seen.txt"
+    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" >> "$work/unresolved.txt"
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
-if [ -s "$work/unresolved.txt" ]; then
+if [[ -s $work/unresolved.txt ]]; then
     u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
     exit 1
 fi
 
 # ---- write ------------------------------------------------------------------
+# All render and copy outputs are already staged at their final relative paths
+# under $stage/. Write the whole tree in ONE tar pipe instead of ~138 per-file
+# mkdir+cp spawns (~10.4s → ~0.1s for 138 files on Windows/MSYS). Keep entries
+# are never staged, so they are never written. Fall back to the per-file loop
+# when tar is unavailable.
 written=0
-if [ "$DryRun" -eq 0 ]; then
-    while IFS="$tab" read -r mode src tgtRel class srcRel; do
-        case $mode in keep) continue ;; esac
-        dest=$ProjectRoot/$tgtRel
-        mkdir -p "$(dirname "$dest")"
-        cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
-        written=$((written + 1))
-    done < "$work/write.tsv"
+if [[ $DryRun -eq 0 ]]; then
+    written=$(awk -F'\t' '$1 != "keep" { n++ } END { print n+0 }' "$work/write.tsv")
+    if command -v tar >/dev/null 2>&1; then
+        tar -C "$stage" -cf - . | tar -C "$ProjectRoot" -xf - || { echo "write failed (tar)" >&2; exit 1; }
+    else
+        # Fallback: per-file copy from the staging area.
+        mapfile -t targetDirs < <(awk -F'\t' -v pr="$ProjectRoot" '
+            $1 != "keep" {
+                n = split($3, parts, "/")
+                if (n > 1) {
+                    d = pr
+                    for (i = 1; i < n; i++) d = d "/" parts[i]
+                    if (!seen[d]++) print d
+                }
+            }
+        ' "$work/write.tsv")
+        if [[ ${#targetDirs[@]} -gt 0 ]]; then
+            mkdir -p "${targetDirs[@]}" || { echo "mkdir failed" >&2; exit 1; }
+        fi
+        while IFS="$tab" read -r mode src tgtRel class srcRel; do
+            case $mode in keep) continue ;; esac
+            dest=$ProjectRoot/$tgtRel
+            cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
+        done < "$work/write.tsv"
+    fi
 fi
 
 seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
-if [ "$DryRun" -eq 1 ]; then dryJson=true; else dryJson=false; fi
+if [[ $DryRun -eq 1 ]]; then dryJson=true; else dryJson=false; fi
 printf '{"ok":true,"dryRun":%s,"written":%s,"kept":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$kept" "$seenJson" "$filesArray"
 exit 0
