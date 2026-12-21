@@ -1,8 +1,9 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # post_agent hook (match = the reviewer/auditor persona names, see hooks.toml): when a
 # review report ends in REQUEST CHANGES or contains CRITICAL findings, surface that as a
 # system message so the verdict is visible without re-reading the report.
 # Exit 0 with empty stdout (no finding) = silent pass-through.
+# Runs under bash (see docs/adr/ADR-002).
 . "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)

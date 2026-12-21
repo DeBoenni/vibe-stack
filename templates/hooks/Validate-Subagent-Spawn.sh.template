@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # pre_tool hook on agents_spawn: validate every subagent spawn before it runs.
 #
 # Rules (see .vibe/references/delegation-workflow.md):
@@ -16,6 +16,7 @@
 #
 # Payload: JSON on stdin with tool_input.config_name / tool_input.message;
 # deny = exit 0 + {"decision":"deny","reason":"..."} on stdout, otherwise silent pass.
+# Runs under bash (see docs/adr/ADR-002).
 . "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)

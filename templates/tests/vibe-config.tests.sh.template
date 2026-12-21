@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Guard tests for the .vibe/ agent config of this project (rendered by vibe-stack-init).
-# Run:  sh test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
-# POSIX sh, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
+# Run:  bash test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
+# bash, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
 #
 # Part 1 (generic, always active when .vibe/ exists): persona <-> TOML consistency,
 # hooks.toml <-> hook script references (+ lib.sh), paths named in the AGENTS.md knowledge
@@ -100,7 +100,7 @@ if [ -f "$agentsMd" ]; then
     missingPaths=0
     grep -oE '`[^`]+`' "$agentsMd" | tr -d '`' | while IFS= read -r p; do
         case $p in
-            [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/sh, C:\...)
+            [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/bash, C:\...)
             *) continue ;;
         esac
         case $p in
@@ -162,7 +162,7 @@ run_shell_samples() { # <hook> <samples> <expect-deny: D|A> -> prints D/A per sa
     printf '%s\n' "$_samples" | while IFS= read -r sample; do
         [ -n "$sample" ] || continue
         payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
-        out=$(printf '%s' "$payload" | sh "$hooksDir/$_hook" 2>/dev/null)
+        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
     done
 }
@@ -177,7 +177,7 @@ run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
     printf '%s\n' "$_samples" | while IFS= read -r sample; do
         [ -n "$sample" ] || continue
         payload="{\"tool_input\":$sample}"
-        out=$(printf '%s' "$payload" | sh "$hooksDir/$_hook" 2>/dev/null)
+        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
     done
 }
@@ -201,7 +201,7 @@ rel='{{FORBIDDEN_STAGED_FILE}}'
     echo forbidden > "$rel" &&
     git add -- "$rel"
 ) 2>/dev/null
-out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && sh "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
 rm -rf "$trepo"
 if is_deny "$out"; then ok 'guard-git-commit-push denies committing a forbidden staged file'; else bad 'guard-git-commit-push denies committing a forbidden staged file' "no deny, got: $out"; fi
 
