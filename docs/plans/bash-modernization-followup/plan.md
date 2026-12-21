@@ -1,10 +1,22 @@
 # Plan: bash modernization follow-up — remaining optimizations for project-surface scripts
 
-> **Status: draft (2026-12-21); all open items decided 2026-12-21 (section 8).** Researched
-> on `feat/bash-project-surface` after Phases 0–6 of
-> [bash-project-surface](../bash-project-surface/plan.md) completed. No code changed yet.
-> Scope: the 13 shell scripts touched by the bash switch (~1,280 lines). Findings verified
-> by reading every script and diffing against `dev`.
+> **Status: executed (2026-12-21).** Implemented on `feat/bash-project-surface` in commits
+> 8698937–ee93296 (slices per section 6; S5 had no applicable sites — every heredoc in
+> scope contains `$` or single quotes, so the plan's keep-rule keeps them all; the log.sh
+> S2 item was folded into the C1/C2 slice to avoid editing the file twice). Verification
+> 2026-12-21 (Windows + Git Bash): repo suite green after every slice —
+> `pwsh -NoProfile -File test/run-tests.ps1`, **34 passed / 0 failed**; old-vs-new render
+> engine A/B byte-identical across 8 scenarios; rendered hooks smoke-tested under
+> `set -u`; analyze-agents-md.sh A/B byte-identical across 6 scenarios. Not yet done:
+> the Ubuntu/WSL run (section 7 step 6: mawk two-file `-f` smoke test) — tracked in
+> [ideas/linux-distro-runtime-testing](../../ideas/linux-distro-runtime-testing.md).
+> Scope decisions recorded during execution: echo→printf limited to the C2 files (the
+> section-7 "zero echo" audit criterion is met for those files only); version bumped
+> 0.5.0 → 0.5.1 (patch, no migrations note). Findings during execution: three
+> `[[ ]] &&` assignment statements in render-templates.sh would have aborted under
+> `set -e` (converted to if-forms, commit 52a8ba4); the old `re_match_i` `local -` form
+> leaks `nocasematch` into the sourcing shell on Git Bash 5.3.20 (fixed by the L2
+> subshell form, commit 911a4aa).
 
 ## 1. Background
 
