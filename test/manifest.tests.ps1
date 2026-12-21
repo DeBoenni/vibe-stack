@@ -1,6 +1,19 @@
 # Tests for stack/manifest.json: it lists every file under stack/ (except itself)
 # with a matching sha256 and class 'generic' — this is what vibe-stack-update diffs against.
 
+function Get-LfNormalizedSha256([string]$Path) {
+    # Hash the LF-normalized bytes (CRLF -> LF), via a Latin-1 round-trip that maps bytes
+    # 1:1 to chars so no encoding guesswork is involved. Matches the git blob content, so
+    # verification is independent of the checkout's EOL state. Keep in sync with the same
+    # helper in test/regenerate-manifest.ps1 — this test fails if the two drift apart.
+    # stack/ contains text files only.
+    $latin1 = [System.Text.Encoding]::GetEncoding('ISO-8859-1')
+    $text = $latin1.GetString([System.IO.File]::ReadAllBytes($Path))
+    $normalized = $text -replace "`r`n", "`n"
+    $stream = [System.IO.MemoryStream]::new($latin1.GetBytes($normalized))
+    (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
 Test-Case 'stack/manifest.json: name+version present, all stack files listed with matching sha256' {
     $manifestPath = Join-Path $script:repoRoot 'stack/manifest.json'
     Assert-FileExists $manifestPath
@@ -23,8 +36,8 @@ Test-Case 'stack/manifest.json: name+version present, all stack files listed wit
     foreach ($e in $m.files) {
         $p = Join-Path $script:repoRoot ($e.path -replace '/', [IO.Path]::DirectorySeparatorChar)
         Assert-FileExists $p
-        $hash = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
-        Assert-Equal $e.sha256 $hash "sha256 mismatch for $($e.path) — regenerate stack/manifest.json"
+        $hash = Get-LfNormalizedSha256 $p
+        Assert-Equal $e.sha256 $hash "sha256 mismatch for $($e.path) — regenerate stack/manifest.json (hashes are of LF-normalized bytes)"
         Assert-Equal 'generic' $e.class "class for $($e.path)"
     }
 }
@@ -47,4 +60,13 @@ Test-Case 'plugin.json: valid Agent Plugins 1.0 manifest, version pinned to stac
     foreach ($s in @('vibe-stack-init', 'vibe-stack-update')) {
         Assert-FileExists (Join-Path $script:repoRoot "skills/$s/SKILL.md")
     }
+}
+
+Test-Case 'no CRLF working-tree files under stack/ or templates/ (EOL pin holds in the worktree, audit H-3/L-4)' {
+    # stack/ files are hashed and copied byte-identical into projects, templates/ are rendered —
+    # both must be LF in the working tree on every machine, not just in the index.
+    $eol = & git -C $script:repoRoot ls-files --eol -- stack templates 2>&1 | Out-String
+    Assert-Equal 0 $LASTEXITCODE "git ls-files --eol failed: $eol"
+    $crlf = @($eol -split "`r?`n" | Where-Object { $_ -match 'w/crlf' } | ForEach-Object { ($_ -split "`t", 2)[1] })
+    Assert-Equal 0 $crlf.Count "working-tree CRLF files under stack/+templates/: $($crlf -join ', ')"
 }
