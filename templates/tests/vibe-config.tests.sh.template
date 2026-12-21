@@ -48,6 +48,7 @@ assert_eq() { # <name> <expected> <actual>
     if [[ $2 == "$3" ]]; then ok "$1"; else bad "$1" "expected '$2', got '$3'"; fi
 }
 is_deny() { [[ $1 =~ \"decision\"[[:space:]]*:[[:space:]]*\"deny\" ]]; }
+bool_int() { [[ $1 -gt 0 ]] && printf '1' || printf '0'; }   # count -> 1/0 for assert_eq
 
 # ---- Part 1: structural consistency -----------------------------------------
 
@@ -65,7 +66,7 @@ for m in "$vibeDir"/agents/*.md; do
     [[ -f ${m%.md}.toml ]] || { missing=$((missing + 1)); echo "missing sibling .toml for $m" >&2; }
 done
 assert_eq 'personas: every .vibe/agents/*.{toml,md} has its sibling' 0 "$missing"
-assert_eq 'personas: at least one persona installed' 1 "$([[ $n -gt 0 ]] && echo 1 || echo 0)"
+assert_eq 'personas: at least one persona installed' 1 "$(bool_int "$n")"
 
 # every persona TOML is a subagent profile whose instructions point at its .md
 badToml=0
@@ -87,7 +88,7 @@ if [[ -f $hooksToml ]]; then
         [[ -n $r ]] || continue
         [[ -f $hooksDir/$r ]] || { missingRefs=$((missingRefs + 1)); echo "missing hook script $r" >&2; }
     done <<< "$refs"
-    assert_eq 'hooks.toml: at least one hook command' 1 "$([[ $nrefs -gt 0 ]] && echo 1 || echo 0)"
+    assert_eq 'hooks.toml: at least one hook command' 1 "$(bool_int "$nrefs")"
     assert_eq 'hooks.toml: every command references an existing .vibe/hooks script' 0 "$missingRefs"
 else
     bad 'hooks.toml exists' "$hooksToml not found"
@@ -127,7 +128,7 @@ if [[ -f $agentsMd ]]; then
     checked=$(grep -c '^CHECK ' "$tmpfile" || true)
     missingPaths=$(grep -c '^MISSING ' "$tmpfile" || true)
     grep '^MISSING ' "$tmpfile" >&2 || true
-    assert_eq 'AGENTS.md: knowledge-map paths checked' 1 "$([[ $checked -gt 0 ]] && echo 1 || echo 0)"
+    assert_eq 'AGENTS.md: knowledge-map paths checked' 1 "$(bool_int "$checked")"
     assert_eq 'AGENTS.md: every knowledge-map path exists (or is ephemeral)' 0 "$missingPaths"
 else
     bad 'AGENTS.md exists' "$agentsMd not found"

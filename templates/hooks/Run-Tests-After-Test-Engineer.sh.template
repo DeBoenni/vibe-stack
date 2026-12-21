@@ -11,7 +11,7 @@
 # the default is a visible stub until configured). Must not contain single quotes —
 # it is rendered into a single-quoted bash assignment below.
 # default: TEST_COMMAND = echo TEST_COMMAND not configured - set it to the project test-suite command
-. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
 TEST_COMMAND='{{TEST_COMMAND}}'
