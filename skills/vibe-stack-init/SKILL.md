@@ -106,6 +106,14 @@ Every `{{PLACEHOLDER}}` used in `templates/` must be covered by values.json, the
 comment defaults, or `references/defaults.json` — the engine aborts otherwise and lists the
 missing names; fix and re-run.
 
+The engine validates values.json entries at render time (ADR-005): values that land in shell,
+TOML or JSON contexts must be metacharacter-free or enum/integer shaped (e.g. `DEFAULT_BRANCH`
+is a refname charset, `COMMIT_POLICY` an enum), no value may contain `{{` or `}}`, and
+free-form commands (`TEST_COMMAND`, `FAST_CHECK_COMMAND`) may contain quotes — they are
+escaped losslessly at substitution. Stack-authored TOML config lines (`PERSONA_SCOPE`,
+`TOOL_PERMISSIONS`, `ACTIVE_MODEL_LINE`) must not be set via values.json. If the render aborts
+with `invalid value for <NAME>`, adjust that value and re-run.
+
 ## 5. Render
 
 ```

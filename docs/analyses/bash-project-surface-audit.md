@@ -418,3 +418,48 @@ Residual risks / follow-ups from slice 1:
   project-local 15/0 exit 0). The engine's strict invalid-escape-letter behavior
   (PARSE_ERROR) and the < 0x80 literal rule are unchanged. Residual: measured on
   gawk 5.4.2 only (mawk class tracked in slice 7 / M-4).
+
+## Fix status — slice 3 (H-1, placeholder injection), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **H-1: fixed-in-slice-3 (measured).** Product decision (human, 2026-12-21): free-text values
+  may contain shell metacharacters in markdown-only contexts; shell/TOML/JSON contexts are
+  restricted; free-form command values get lossless escaping. Recorded in ADR-005. Mechanism:
+  (a) the engine validates every values.json entry on the DECODED value (same unescape() as
+  lookup(), so \u-encoded wire forms cannot bypass) and aborts with a JSON ok:false before
+  anything is written — per-placeholder classes refname (DEFAULT_BRANCH), integer
+  (SPAWN_MIN_MESSAGE_LENGTH), number (HOOK_TIMEOUTS), enum (COMMIT_POLICY), sqsafe (no single
+  quote, newline, CR — the newline/CR rejection also covers the bash comment render sites of
+  FIXTURE_DIR_LIST and PROTECTED_DIR_LIST, review finding: proven comment breakout into live
+  shell: FIXTURE_DIR_LIST, PROTECTED_DIR_LIST, PERSONA_NAME_LIST, EPHEMERAL_DIRS,
+  FORBIDDEN_STAGED_FILE), dqsafe (no " \\ $ backtick newline CR: MERGE_POLICY, TEST_PERSONA,
+  REVIEW_PERSONA_MATCH, DISPLAY_NAME, INTERROGATOR_MODEL, INTERROGATOR_THINKING,
+  ALLOWED_WRITE_PATHS); (b) a global rule rejects {{ and }} in all values.json values
+  (measured chaining vector: DEFAULT_BRANCH="{{COMMIT_POLICY}}" rendered
+  defaultBranch='human-commits-only'); comment defaults and defaults.json refs keep the
+  fixpoint; (c) render.awk pass() supports :sq (lossless single-quote escape) and :toml
+  (TOML basic-string escape incl. C0 controls) markers — applied at
+  Run-Tests-After-Test-Engineer.sh:17, Run-Fast-Checks.sh:17, the test-engineer.toml
+  description, and the defaults.json persona_scope.working transport into the persona TOML
+  multi-line strings; any other/empty marker and any malformed {{...}} token aborts as
+  unresolved; (d) validate.awk and the renderer's loadinto() split values.tsv on the FIRST tab
+  only — the TSV transport can carry extra tabs (decoded \t in keys, raw control bytes in
+  strings), and validation must inspect the same token the renderer substitutes (review
+  finding: tab/key-tab vectors bypassed every class rule pre-fix, marker file created);
+  (e) raw config lines: heredoc-rendered values (FORBIDDEN_COMMAND_RULES, FORBIDDEN_PATTERN_LIST,
+  DENY_*/ALLOW_* samples) may not contain a line equal to the heredoc delimiter EOF (review
+  finding: proven heredoc breakout into live shell), and TOOL_PERMISSIONS, PERSONA_SCOPE,
+  ACTIVE_MODEL_LINE must not be set via values.json at all (stack-authored TOML config).
+  Original repro now flips: render exit 1 with
+  `{"ok":false,"error":"invalid value for DEFAULT_BRANCH: refname characters only, no shell
+  metacharacters"}`, nothing written. Red-green: 20 new Test-Cases in test/templates.tests.ps1
+  (9 from test-engineer + 11 main-session/review-driven vectors) — red pre-fix (repo suite
+  37/9 exit 1 at the first red run; 56/1 and 57/1 exit 1 with the review vectors), green
+  post-fix (repo suite 57/0 exit 0, fresh render exit 0 + rendered guard suite 17/0 exit 0,
+  project-local 15/0 exit 0). Every review PoC re-run manually against the fixed engine now
+  aborts or renders escaped (tab value, \t-in-key, heredoc EOF, heredoc EOF\r, TEST_COMMAND
+  \"\"\" TOML breakout, TOOL_PERMISSIONS override, newline-in-comment). Residuals (ADR-005): json.awk raw-control-byte strictness is a follow-up in the
+  L-9 class (slice 6); a ref:defaults.json#… values entry resolves only against
+  caller-supplied -Defaults (out of threat model); validation measured on gawk 5.4.2 only
+  (mawk class in slice 7); the live .vibe/references/security-checklist.md entry ("TEST_COMMAND
+  and FAST_CHECK_COMMAND must never contain single quotes") is outdated — edit proposed to the
+  human, .vibe/ refresh remains a human follow-up.

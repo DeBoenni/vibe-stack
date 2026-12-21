@@ -110,6 +110,24 @@ $reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
     @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
 ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapGit
 
+$reducedMapSpawn = Join-Path $tmp2 'reduced-map-spawn.json'
+@{ entries = @(
+    @{ source = 'templates/hooks/Validate-Subagent-Spawn.sh.template'; target = '.vibe/hooks/Validate-Subagent-Spawn.sh'; mode = 'render'; class = 'template' }
+    @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapSpawn
+$reducedMapAgentsMd = Join-Path $tmp2 'reduced-map-agentsmd.json'
+@{ entries = @(
+    @{ source = 'templates/agents-md.template'; target = 'AGENTS.md'; mode = 'render'; class = 'template' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapAgentsMd
+$reducedMapRunTests = Join-Path $tmp2 'reduced-map-runtests.json'
+@{ entries = @(
+    @{ source = 'templates/hooks/Run-Tests-After-Test-Engineer.sh.template'; target = '.vibe/hooks/Run-Tests-After-Test-Engineer.sh'; mode = 'render'; class = 'template' }
+    @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapRunTests
+
 try {
     Test-Case 'engine renders the full install map with defaults only (exit 0, ok=true)' {
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $tmp, '-Map', $map) 2>&1 | Out-String
@@ -122,7 +140,7 @@ try {
     Test-Case 'engine-reported placeholders match the placeholders in templates/ exactly' {
         $inTemplates = [System.Collections.Generic.HashSet[string]]::new()
         foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File)) {
-            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '\{\{([A-Z0-9_]+)\}\}')) {
+            foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '\{\{([A-Z0-9_]+)(:[a-z]+)?\}\}')) {
                 $null = $inTemplates.Add($m.Groups[1].Value)
             }
         }
@@ -154,7 +172,7 @@ try {
         Assert-True ($files.Count -gt 0) 'rendered project is empty'
         foreach ($f in $files) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
-            Assert-False ($content -match '\{\{[A-Z0-9_]+\}\}') "unresolved placeholder in $($f.FullName)"
+            Assert-False ($content -match '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}') "unresolved placeholder in $($f.FullName)"
         }
     }
 
@@ -628,6 +646,287 @@ A demo tool.
         Assert-Equal "alpha`r`nbeta`r`n" $md 'non-.sh target keeps single-CRLF line endings'
         $sh = [System.IO.File]::ReadAllText((Join-Path $cproj 'tool.sh'))
         Assert-Equal "alpha`nbeta`n" $sh '.sh target is written with LF endings'
+    }
+
+    Test-Case 'H-1: adversarial DEFAULT_BRANCH in -Values aborts the render (exit 1, ok:false, nothing written)' {
+        # DEFAULT_BRANCH is rendered into a single-quoted bash assignment in
+        # Guard-Git-Commit.sh (defaultBranch='{{DEFAULT_BRANCH}}').
+        $proj = Join-Path $tmp2 'h1-adv-branch'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-adv-branch-values.json'
+        @{ DEFAULT_BRANCH = "main'; touch /tmp/h1-test-pwned; #" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the injected DEFAULT_BRANCH. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: \u0027-encoded DEFAULT_BRANCH is validated on the decoded value (render aborts)' {
+        # The JSON wire form must not bypass validation: \u0027 decodes to a single quote,
+        # so the decoded value is just as injectable as a literal one. Validation must run
+        # on the decoded value (same unescape() as lookup()).
+        $proj = Join-Path $tmp2 'h1-u0027-branch'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-u0027-branch-values.json'
+        [System.IO.File]::WriteAllText($vals, '{"DEFAULT_BRANCH": "main\u0027; touch /tmp/h1-test-pwned2; #"}', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the \u0027-decoded injection. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: placeholder chaining via PROJECT_PURPOSE ("{{TEST_COMMAND}}") is rejected by the global rule' {
+        # The fixpoint substitution re-substitutes placeholders that appear inside values,
+        # so a value containing {{...}} must be rejected even in free-form markdown fields.
+        $proj = Join-Path $tmp2 'h1-chaining'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-chaining-values.json'
+        @{ PROJECT_PURPOSE = '{{TEST_COMMAND}}' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapAgentsMd, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the chained placeholder value. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: non-integer SPAWN_MIN_MESSAGE_LENGTH aborts the render' {
+        $proj = Join-Path $tmp2 'h1-spawn-min'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-spawn-min-values.json'
+        @{ SPAWN_MIN_MESSAGE_LENGTH = 'forty' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a non-integer SPAWN_MIN_MESSAGE_LENGTH. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: COMMIT_POLICY outside the enum aborts the render' {
+        $proj = Join-Path $tmp2 'h1-commit-policy'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-commit-policy-values.json'
+        @{ COMMIT_POLICY = 'nonsense' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a COMMIT_POLICY outside the enum. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a single quote in PROTECTED_DIR_LIST aborts the render' {
+        $proj = Join-Path $tmp2 'h1-protected-sq'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-protected-sq-values.json'
+        @{ PROTECTED_DIR_LIST = "src/'core', docs/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in PROTECTED_DIR_LIST. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a double quote in MERGE_POLICY aborts the render' {
+        $proj = Join-Path $tmp2 'h1-merge-dq'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-merge-dq-values.json'
+        @{ MERGE_POLICY = 'open a PR "and get human approval"' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a double quote in MERGE_POLICY. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a refname-shaped DEFAULT_BRANCH (feature/x-1.2) still renders' {
+        # Guard against over-rejection: the refname allowlist must accept ordinary
+        # branch names (slashes, dots, dashes) and render them into the hook.
+        $proj = Join-Path $tmp2 'h1-refname-ok'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-refname-ok-values.json'
+        @{ DEFAULT_BRANCH = 'feature/x-1.2' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render must accept a refname-shaped DEFAULT_BRANCH. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        $content = Get-Content -LiteralPath $hook -Raw
+        Assert-True ($content -match "defaultBranch='feature/x-1\.2'") 'the refname value must be rendered into the hook assignment'
+    }
+
+    Test-Case 'H-1: TEST_COMMAND with single quotes round-trips byte-exact through the :sq marker (rendered hook passes bash -n)' {
+        # TEST_COMMAND is free-form (no content rule) but is rendered into a single-quoted
+        # bash assignment; the :sq marker must escape it losslessly (' -> '\''').
+        $proj = Join-Path $tmp2 'h1-sq-roundtrip'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $testCommand = "pwsh -NoProfile -Command 'Write-Host hi'"
+        $vals = Join-Path $tmp2 'h1-sq-roundtrip-values.json'
+        @{ TEST_COMMAND = $testCommand } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapRunTests, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render must succeed for a free-form TEST_COMMAND. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Run-Tests-After-Test-Engineer.sh'
+        Assert-FileExists $hook
+        $null = Invoke-BashArgs @('-n', $hook) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE 'rendered hook must pass bash -n'
+        # Evaluate the rendered assignment line in isolation and compare byte-exact.
+        $line = (Get-Content -LiteralPath $hook) | Where-Object { $_ -match '^TEST_COMMAND=' } | Select-Object -First 1
+        Assert-True ($null -ne $line) 'rendered hook must contain a TEST_COMMAND assignment line'
+        $outFile = Join-Path $tmp2 'h1-sq-roundtrip-out.txt'
+        $cmd = $line + '; printf %s "' + '$TEST_COMMAND' + '" > ' + (ConvertTo-BashPath $outFile)
+        $null = Invoke-BashArgs @('-c', $cmd) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "evaluating the rendered assignment must succeed. output: $out"
+        $actual = [System.IO.File]::ReadAllText($outFile)
+        Assert-Equal $testCommand $actual 'the rendered assignment must reproduce TEST_COMMAND byte-exact (consumed quotes = corrupted value)'
+    }
+
+    Test-Case 'H-1 end-to-end: adversarial DEFAULT_BRANCH aborts the render and the /tmp/h1-test-pwned marker stays absent' {
+        $null = Invoke-BashArgs @('-c', 'rm -f /tmp/h1-test-pwned') 2>&1 | Out-String
+        $proj = Join-Path $tmp2 'h1-e2e'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-e2e-values.json'
+        @{ DEFAULT_BRANCH = "main'; touch /tmp/h1-test-pwned; #" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the injected DEFAULT_BRANCH. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        $null = Invoke-BashArgs @('-c', 'test -e /tmp/h1-test-pwned') 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE 'the injected marker /tmp/h1-test-pwned must not exist after the aborted render'
+    }
+
+    Test-Case 'H-1: a literal tab inside a values.json string cannot truncate validation (sqsafe vector)' {
+        # json.awk accepts raw control bytes in strings, so values.tsv can hold a token
+        # with an embedded tab. Validation must split on the FIRST tab only (like the
+        # renderer's loadinto), or it inspects a truncated token while rendering uses
+        # the full value — the tab vector bypasses the single-quote rule.
+        $proj = Join-Path $tmp2 'h1-tab-sqsafe'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-tab-sqsafe-values.json'
+        $json = '{"PROTECTED_DIR_LIST": "src' + [char]9 + "'; touch /tmp/h1-tab-pwned; #" + '"}'
+        [System.IO.File]::WriteAllText($vals, $json, [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-embedded injection. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a literal tab cannot hide placeholder chaining from the global rule' {
+        $proj = Join-Path $tmp2 'h1-tab-chaining'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-tab-chaining-values.json'
+        $json = '{"PROJECT_PURPOSE": "do' + [char]9 + '{{TEST_COMMAND}}"' + '}'
+        [System.IO.File]::WriteAllText($vals, $json, [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapAgentsMd, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-hidden chaining value. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a heredoc-delimiter line in a raw rule value aborts the render' {
+        # FORBIDDEN_PATTERN_LIST renders inside a quoted heredoc (delimiter EOF in
+        # Guard-Git-Commit.sh); a value line equal to the delimiter breaks out into
+        # live shell and bash -n still passes.
+        $proj = Join-Path $tmp2 'h1-heredoc'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-heredoc-values.json'
+        @{ FORBIDDEN_PATTERN_LIST = "x`nEOF`ntouch /tmp/h1-eof-pwned; #" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the heredoc-delimiter collision. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a CR before the heredoc delimiter cannot bypass the delimiter rule (.sh render strips CR)' {
+        # .sh targets get \r stripped after substitution (render_one); a value line
+        # "EOF\r" escapes the plain EOF check but becomes a bare EOF line after the
+        # strip — heredoc-rendered names must reject \r outright (they render only
+        # into .sh targets, where it is stripped anyway).
+        $proj = Join-Path $tmp2 'h1-heredoc-cr'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-heredoc-cr-values.json'
+        @{ FORBIDDEN_PATTERN_LIST = "x`nEOF`r`ntouch /tmp/h1-eof-cr-pwned; #" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the CR-hidden heredoc delimiter. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a newline in a sqsafe value cannot break out of a bash comment line' {
+        # FIXTURE_DIR_LIST also renders into a bash comment (Guard-Git-Commit.sh.template:8);
+        # a newline terminates the comment and the injected text becomes top-level live
+        # shell. sqsafe must reject newlines like dqsafe does.
+        $proj = Join-Path $tmp2 'h1-comment-nl'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-comment-nl-values.json'
+        @{ FIXTURE_DIR_LIST = "src`n touch /tmp/h1-comment-pwned; #" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on the newline-in-comment vector. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: malformed placeholder tokens (empty marker, lowercase name) abort as unresolved' {
+        # The "no placeholders remain" guarantee must cover every {{...}} token, not
+        # only well-formed ones: an empty marker must not silently substitute raw,
+        # and a non-UPPER_SNAKE token must not pass through unmarked.
+        $fs = Join-Path $tmp2 'h1-malformed-stack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination (Join-Path $fs 'skills/vibe-stack-init/references/defaults.json')
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), 'empty={{FOO:}} lower={{foo}}' + "`n", [System.Text.UTF8Encoding]::new($false))
+        $mmap = Join-Path $tmp2 'h1-malformed-map.json'
+        @{ entries = @(@{ source = 'scratch/x.template'; target = 'x.txt'; mode = 'render'; class = 'template' }) } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mmap
+        $mproj = Join-Path $tmp2 'h1-malformed-proj'
+        New-Item -ItemType Directory -Path $mproj -Force | Out-Null
+        $mvals = Join-Path $tmp2 'h1-malformed-values.json'
+        @{ FOO = 'x' } | ConvertTo-Json | Set-Content -LiteralPath $mvals
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $mproj, '-Map', $mmap, '-Values', $mvals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on malformed placeholder tokens. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $mproj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: TEST_COMMAND cannot break out of the persona TOML multi-line string (defaults.json transport)' {
+        # defaults.json persona_scope.working embeds {{TEST_COMMAND:toml}} and flows into
+        # the instructions = """...""" multi-line string of the persona TOMLs; the
+        # embedded occurrence must carry the :toml marker (ADR-005 D3).
+        $proj = Join-Path $tmp2 'h1-tomlml'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-tomlml-values.json'
+        $q = [char]34; $nl = [char]10
+        @{ TEST_COMMAND = 'x' + $q + $q + $q + $nl + 'hijacked = ' + $q + $q + $q } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render must succeed for a free-form TEST_COMMAND. output: $out"
+        $toml = Get-Content -LiteralPath (Join-Path $proj '.vibe/agents/delegate-worker.toml') -Raw
+        Assert-False ($toml -match '(?m)^hijacked') 'the TEST_COMMAND value must not inject a top-level TOML key into the persona file'
+        Assert-True ($toml -match 'x\\"') 'the embedded TEST_COMMAND must be TOML-escaped in the multi-line string'
+    }
+
+    Test-Case 'H-1: raw TOML config lines (TOOL_PERMISSIONS) must not be set via values.json' {
+        $proj = Join-Path $tmp2 'h1-ban-tp'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-ban-tp-values.json'
+        @{ TOOL_PERMISSIONS = "disabled_tools = []" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a values.json TOOL_PERMISSIONS override. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: a newline in a dqsafe value aborts the render (TOML basic-string integrity)' {
+        $proj = Join-Path $tmp2 'h1-dqnl'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-dqnl-values.json'
+        @{ DISPLAY_NAME = "Dev`nActor" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a newline in DISPLAY_NAME. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+    }
+
+    Test-Case 'H-1: :toml marker escapes control characters (multi-line TEST_COMMAND stays valid TOML)' {
+        $proj = Join-Path $tmp2 'h1-tomlesc'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-tomlesc-values.json'
+        @{ TEST_COMMAND = "cmd1`ncmd2" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render must succeed. output: $out"
+        $toml = Get-Content -LiteralPath (Join-Path $proj '.vibe/agents/test-engineer.toml') -Raw
+        Assert-True ($toml -match 'cmd1\\ncmd2') 'the newline must be rendered as a TOML escape, not a raw line break'
     }
 
 } finally {
