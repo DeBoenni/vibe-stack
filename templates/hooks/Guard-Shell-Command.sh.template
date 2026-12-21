@@ -28,9 +28,10 @@ git[[:space:]]+push\>.*(--force|(^|[[:space:]])-f\>)	force push is not allowed i
 EOF
 )
 
-# read-only directories: deny writes into them (dir list is word-split on purpose: plain paths)
-protectedList=$(printf '%s' '{{PROTECTED_DIR_LIST}}' | tr ',' ' ')
-for dir in $protectedList; do
+# read-only directories: deny writes into them (comma- or space-separated plain paths)
+IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'
+for dir in "${protectedDirs[@]}"; do
+    [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done
     esc=$(regex_escape "$dir")
     rules="$rules
