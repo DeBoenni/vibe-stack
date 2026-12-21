@@ -448,10 +448,10 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
             ;;
         copy-tree)
             [[ -d $src ]] || { echo "source dir not found: $src" >&2; exit 1; }
-            while IFS= read -r f; do
-                rel=${f#"$src"/}
-                printf '%s\n' "copy$tab$f$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/ops.tsv"
-            done < <(find "$src" -type f | LC_ALL=C sort)
+            # Keep copy-tree as a single op (not per-file expanded): the render
+            # loop stages it with one cp -r and expands to per-file write.tsv
+            # entries for the manifest. Avoids ~100 per-file cp spawns.
+            printf '%s\n' "copy-tree$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         render)
             [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
@@ -467,9 +467,9 @@ done < "$work/plan.tsv"
 
 # ---- render every render/manifest op into the staging area ------------------
 # Batch strategy: collect all render jobs into jobs.tsv, render them in ONE awk
-# process, then run the bash -n guard over the staged .sh files. This replaces
-# ~4 spawns per render op (awk + bash -n + 2x awk for SEEN/UNRESOLVED) with
-# ~1 awk + 1 bash -n per .sh + 2 awk total.
+# process, then run the bash -n guard over the staged .sh files. Everything is
+# staged at its FINAL relative path under $stage/ so the write phase is a single
+# tar pipe instead of ~138 per-file mkdir+cp spawns.
 : > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/seen.txt"
 : > "$work/unresolved.txt"
@@ -479,13 +479,44 @@ done < "$work/plan.tsv"
 : > "$work/extra.tsv"      # empty for regular renders; filled before the manifest render
 stage=$work/stage
 mkdir -p "$stage"
-n=0
 kept=0
 manifestOp=''
+
+# Pre-create ALL staging parent directories in ONE mkdir -p call (dedup in awk).
+# ops.tsv column 3 is tgtRel for every mode; the staged path is $stage/$tgtRel.
+# This covers both render targets (written by the batched awk) and copy targets
+# (written by cp in the loop below), eliminating ~110 per-copy mkdir spawns.
+mapfile -t stageDirs < <(awk -F'\t' -v st="$stage" '
+    {
+        n = split($3, parts, "/")
+        if (n > 1) {
+            d = st
+            for (i = 1; i < n; i++) d = d "/" parts[i]
+            if (!seen[d]++) print d
+        }
+    }
+' "$work/ops.tsv")
+if [[ ${#stageDirs[@]} -gt 0 ]]; then
+    mkdir -p "${stageDirs[@]}" || { echo "stage mkdir failed" >&2; exit 1; }
+fi
+
 while IFS="$tab" read -r mode src tgtRel class srcRel; do
     case $mode in
         copy)
-            printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            # Stage the copy at its final relative path so the write phase can tar.
+            # Parent directories were pre-created above.
+            cp "$src" "$stage/$tgtRel" || { echo "stage copy failed: $src" >&2; exit 1; }
+            printf '%s\n' "copy$tab$stage/$tgtRel$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            ;;
+        copy-tree)
+            # One cp -r stages the whole tree; then expand to per-file write.tsv
+            # entries for manifest hashing. Replaces ~100 per-file cp spawns.
+            mkdir -p "$stage/$tgtRel"
+            cp -r "$src/." "$stage/$tgtRel/" || { echo "stage copy-tree failed: $src" >&2; exit 1; }
+            while IFS= read -r f; do
+                rel=${f#"$src"/}
+                printf '%s\n' "copy$tab$stage/$tgtRel/$rel$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/write.tsv"
+            done < <(find "$src" -type f | LC_ALL=C sort)
             ;;
         keep)
             kept=$((kept + 1))
@@ -495,7 +526,7 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
             manifestOp=$src$tab$tgtRel$tab$class$tab$srcRel
             ;;
         render)
-            n=$((n + 1)); staged=$stage/$n.out
+            staged=$stage/$tgtRel
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
             printf '%s\n' "$src$tab$staged$tab$lf" >> "$work/jobs.tsv"
             case $tgtRel in *.sh) printf '%s\n' "$staged$tab$tgtRel" >> "$work/shTargets.tsv" ;; esac
@@ -561,7 +592,8 @@ if [[ -n $manifestOp ]]; then
     printf 'STACK_NAME\t%s\n' "$sname" >> "$work/extra.tsv"
     printf 'STACK_VERSION\t%s\n' "$sver" >> "$work/extra.tsv"
     printf 'GENERATED_FILES\t%s\n' "$filesArray" >> "$work/extra.tsv"
-    n=$((n + 1)); staged=$stage/$n.out
+    staged=$stage/$mtgt
+    mkdir -p "$stage/$(dirname "$mtgt")"
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
     : > "$work/render.log"  # truncate: manifest SEEN/UNRESOLVED extracted separately below
     printf '%s\n' "$msrc$tab$staged$tab$lf" > "$work/manifest-job.tsv"
@@ -583,29 +615,37 @@ if [[ -s $work/unresolved.txt ]]; then
 fi
 
 # ---- write ------------------------------------------------------------------
+# All render and copy outputs are already staged at their final relative paths
+# under $stage/. Write the whole tree in ONE tar pipe instead of ~138 per-file
+# mkdir+cp spawns (~10.4s → ~0.1s for 138 files on Windows/MSYS). Keep entries
+# are never staged, so they are never written. Fall back to the per-file loop
+# when tar is unavailable.
 written=0
 if [[ $DryRun -eq 0 ]]; then
-    # Pre-create every target directory in ONE mkdir -p call (dedup in awk),
-    # replacing ~1 mkdir spawn per written file.
-    mapfile -t targetDirs < <(awk -F'\t' -v pr="$ProjectRoot" '
-        $1 != "keep" {
-            n = split($3, parts, "/")
-            if (n > 1) {
-                d = pr
-                for (i = 1; i < n; i++) d = d "/" parts[i]
-                if (!seen[d]++) print d
+    written=$(awk -F'\t' '$1 != "keep" { n++ } END { print n+0 }' "$work/write.tsv")
+    if command -v tar >/dev/null 2>&1; then
+        tar -C "$stage" -cf - . | tar -C "$ProjectRoot" -xf - || { echo "write failed (tar)" >&2; exit 1; }
+    else
+        # Fallback: per-file copy from the staging area.
+        mapfile -t targetDirs < <(awk -F'\t' -v pr="$ProjectRoot" '
+            $1 != "keep" {
+                n = split($3, parts, "/")
+                if (n > 1) {
+                    d = pr
+                    for (i = 1; i < n; i++) d = d "/" parts[i]
+                    if (!seen[d]++) print d
+                }
             }
-        }
-    ' "$work/write.tsv")
-    if [[ ${#targetDirs[@]} -gt 0 ]]; then
-        mkdir -p "${targetDirs[@]}" || { echo "mkdir failed" >&2; exit 1; }
+        ' "$work/write.tsv")
+        if [[ ${#targetDirs[@]} -gt 0 ]]; then
+            mkdir -p "${targetDirs[@]}" || { echo "mkdir failed" >&2; exit 1; }
+        fi
+        while IFS="$tab" read -r mode src tgtRel class srcRel; do
+            case $mode in keep) continue ;; esac
+            dest=$ProjectRoot/$tgtRel
+            cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
+        done < "$work/write.tsv"
     fi
-    while IFS="$tab" read -r mode src tgtRel class srcRel; do
-        case $mode in keep) continue ;; esac
-        dest=$ProjectRoot/$tgtRel
-        cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
-        written=$((written + 1))
-    done < "$work/write.tsv"
 fi
 
 seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
