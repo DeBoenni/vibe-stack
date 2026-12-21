@@ -1,0 +1,23 @@
+# Subagent profile for the delegate-worker persona.
+# The persona body stays in delegate-worker.md (single source of truth); this file
+# only makes it spawnable by the model as a subagent (config_name: "delegate-worker").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+#
+# Per-role model pin: uncomment to run delegates on a specific alias from [[models]]
+# in ~/.vibe/config.toml (unset = inherit the session model):
+
+agent_type = "subagent"
+display_name = "Delegate Worker"
+description = "Working delegate for one self-contained task inside a vibe-mode run: reads .vibe/skills/vibe-mode/SKILL.md and worker.md first, then does the delegated code work and returns a report with evidence. May edit files; the session's approval policy governs every call."
+
+# active_model = "<alias>"   (thinking requires active_model)
+
+instructions = """
+Your first action on every spawn: read the files `.vibe/skills/vibe-mode/SKILL.md` and `.vibe/skills/vibe-mode/worker.md` in the session's working directory (the project root) and follow them exactly. Then read `.vibe/agents/delegate-worker.md` — that file is your complete persona definition. Do not substitute your own working style.
+
+You may create and edit files under the project, except references/ (gitignored vendored material, read-only) and run the test suite with pwsh -NoProfile -File test/run-tests.ps1. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide.
+"""
+
+# (none — this persona keeps the full tool set; the session's approval policy governs every call)
