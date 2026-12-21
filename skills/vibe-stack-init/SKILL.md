@@ -25,15 +25,36 @@ Prerequisites (the project surface is POSIX sh — see `docs/runtime-environment
 (Git Bash) — Vibe runs hook commands in the same shell as its bash tool, so Git Bash is a
 documented prerequisite there; on Linux/macOS `/bin/sh` is built in.
 
-## 1. Safety check
+## 1. Safety check + adopt mode
 
-- If `AGENTS.md` or `.vibe/` already exist in the project root: abort unless the user explicitly
-  confirms an overwrite. If `.vibe/manifest.json` exists, the project is already initialized —
-  point to `vibe-stack-update` instead. The render engine enforces this too: without `-Force` it
-  exits 1 when `AGENTS.md` or `.vibe/` exist in the project root — pass `-Force` only on explicit
-  user confirmation.
+- If `.vibe/manifest.json` exists, the project is already initialized — point to
+  `vibe-stack-update` instead and stop.
 - The project should be a git repo (`git rev-parse --is-inside-work-tree`); if not, `git init`
   first (ask the user).
+- If neither `AGENTS.md` nor `.vibe/` exists: fresh init — go to step 2.
+- **Adopt case** (an `AGENTS.md` and/or `.vibe/` exist, but no `.vibe/manifest.json`):
+  1. **Analyze the existing `AGENTS.md`** (if present):
+     `sh <stack root>/skills/vibe-stack-init/scripts/analyze-agents-md.sh AGENTS.md <project root>`
+     Show the user the report as a table: for every stack-required item — present (with line
+     evidence) / missing (the interview will ask) / auto-derived (git, directory name).
+  2. Ask ONE batched decision (nothing is written before it):
+     - **Preview, then decide (recommended):** run the interview now with values pre-filled from
+       the AGENTS.md analysis, then `-DryRun` — its JSON lists every target file with sha256
+       plus a `kept` count — and only then choose rewrite or extend.
+     - **Extend (adopt):** render with `-Adopt`. The existing `AGENTS.md` stays byte-identical
+       and is recorded in `.vibe/manifest.json` (class `template`, so `vibe-stack-update` never
+       overwrites it); the rendered template is additionally written to
+       `.vibe/references/agents-md.stack-rendered.md` as a merge reference — copy the stack
+       sections from there into your `AGENTS.md`. `.vibe/` itself is still replaced (with
+       `-Force`, after the user confirms).
+     - **Rewrite:** plain render with `-Force` — `AGENTS.md` is replaced by the rendered template
+       (recoverable via `git show HEAD:AGENTS.md`; merge leftover hand-written sections back
+       afterwards). The render engine enforces this too: without `-Force` it exits 1 when
+       `AGENTS.md` or `.vibe/` exist — pass `-Force` only on explicit user confirmation.
+     - **Abort:** nothing is written.
+  3. Continue with the interview (step 2) pre-filled from the analysis, render (step 5) with
+     `-Adopt` for extend or plain for rewrite, self-check (step 6), report (step 7) including
+     the analysis table and whether `AGENTS.md` was kept or rewritten.
 
 ## 2. Interview (use the `interview-me` skill)
 
@@ -91,7 +112,8 @@ sh <stack root>/skills/vibe-stack-init/scripts/render-templates.sh `
 ```
 
 (`-StackRoot` and `-Map` auto-resolve from the script's own location; pass them only to
-override.)
+override. Add `-Adopt` when extending an existing `AGENTS.md`; add `-Force` when `.vibe/`
+already exists and the user confirmed the overwrite.)
 
 (The engine is POSIX sh and runs in the session's shell — Git Bash on Windows, /bin/sh on
 Linux/macOS.) This writes `AGENTS.md`, `.vibe/` (skills copied byte-identical from
@@ -112,7 +134,12 @@ re-run. Use `-DryRun` first if unsure.
 
 ## 7. Report
 
-Summarize what was created (counts from the engine's JSON summary), the chosen personas,
-the detected test command, and next steps: review the rendered `AGENTS.md`, commit, and trust
-the project folder in Vibe so `.vibe/` loads. Remind: template-rendered files are
-project-owned — `vibe-stack-update` will never overwrite them.
+Summarize what was created (counts from the engine's JSON summary, incl. `kept`), the chosen
+personas, the detected test command, and next steps: review the rendered `AGENTS.md`, commit,
+and trust the project folder in Vibe so `.vibe/` loads. In an adopt run, also show the
+step-1 analysis table and state whether `AGENTS.md` was kept (adopt) or rewritten — and, if
+kept, point at `.vibe/references/agents-md.stack-rendered.md` as the merge reference. Remind:
+template-rendered files are project-owned — `vibe-stack-update` will never overwrite them. On
+an overwrite (`-Force`), the renderer does not delete stale files: afterwards remove files that
+were in the old `.vibe/`/`AGENTS.md` but are not in the new `.vibe/manifest.json` (they show up
+in `git status`).

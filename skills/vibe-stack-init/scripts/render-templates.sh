@@ -2,7 +2,7 @@
 # render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
 #
 # Simple {{NAME}} substitution over the templates, driven by an install map:
-#   sh render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]
+#   sh render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]
 #   -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script that
 #   contains stack/manifest.json — so the engine works unchanged from a plain clone and from
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
@@ -29,6 +29,13 @@
 #   copy-tree  — byte-identical recursive copy
 #   manifest   — render the project manifest last; {{GENERATED_FILES}}, {{STACK_NAME}},
 #                {{STACK_VERSION}} are supplied by the engine
+#   keep       — do not write anything; record the EXISTING project file in the manifest with
+#                its current sha256 (class from the entry). Never overwrites; used by -Adopt.
+#
+# -Adopt (adopt mode for projects with a hand-written AGENTS.md): the AGENTS.md render entry
+#   becomes a keep entry — the existing AGENTS.md is recorded in the manifest (class template,
+#   so vibe-stack-update never overwrites it) and left byte-identical — and the template is
+#   additionally rendered to .vibe/references/agents-md.stack-rendered.md as a merge reference.
 #
 # Output: JSON summary on stdout (files with sha256), exit 0; validation failure: JSON with
 # "unresolved", exit 1, no files written.
@@ -42,7 +49,7 @@
 
 set -u
 
-StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0
+StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0 Adopt=0
 while [ $# -gt 0 ]; do
     case $1 in
         -StackRoot)   [ $# -ge 2 ] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
@@ -52,6 +59,7 @@ while [ $# -gt 0 ]; do
         -Defaults)    [ $# -ge 2 ] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
         -DryRun)      DryRun=1; shift ;;
         -Force)       Force=1; shift ;;
+        -Adopt)       Adopt=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -77,7 +85,7 @@ if [ -z "$StackRoot" ]; then
     fi
 fi
 if [ -z "$ProjectRoot" ]; then
-    echo 'usage: sh render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force]' >&2
+    echo 'usage: sh render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
     echo '  -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script containing stack/manifest.json' >&2
     exit 2
 fi
@@ -459,6 +467,14 @@ awk -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
 while IFS="$tab" read -r mode srcRel tgtRel class; do
     [ -n "$mode" ] || continue
     src=$StackRoot/$srcRel
+    if [ "$Adopt" -eq 1 ] && [ "$mode" = "render" ] && [ "$tgtRel" = "AGENTS.md" ]; then
+        # adopt mode: keep the existing AGENTS.md (recorded in the manifest, never written),
+        # and render the template once more as a merge reference under .vibe/references/
+        [ -f "$ProjectRoot/$tgtRel" ] || { echo "adopt mode: existing file not found: $ProjectRoot/$tgtRel" >&2; exit 1; }
+        printf '%s\n' "keep$tab$ProjectRoot/$tgtRel$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
+        printf '%s\n' "render$tab$src$tab.vibe/references/agents-md.stack-rendered.md$tab$class$tab$srcRel" >> "$work/ops.tsv"
+        continue
+    fi
     case $mode in
         copy)
             [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
@@ -490,11 +506,16 @@ done < "$work/plan.tsv"
 stage=$work/stage
 mkdir -p "$stage"
 n=0
+kept=0
 manifestOp=''
 while IFS="$tab" read -r mode src tgtRel class srcRel; do
     case $mode in
         copy)
             printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
+            ;;
+        keep)
+            kept=$((kept + 1))
+            printf '%s\n' "keep$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
             ;;
         manifest)
             manifestOp=$src$tab$tgtRel$tab$class$tab$srcRel
@@ -555,6 +576,7 @@ fi
 written=0
 if [ "$DryRun" -eq 0 ]; then
     while IFS="$tab" read -r mode src tgtRel class srcRel; do
+        case $mode in keep) continue ;; esac
         dest=$ProjectRoot/$tgtRel
         mkdir -p "$(dirname "$dest")"
         cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
@@ -564,5 +586,5 @@ fi
 
 seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
 if [ "$DryRun" -eq 1 ]; then dryJson=true; else dryJson=false; fi
-printf '{"ok":true,"dryRun":%s,"written":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$seenJson" "$filesArray"
+printf '{"ok":true,"dryRun":%s,"written":%s,"kept":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$kept" "$seenJson" "$filesArray"
 exit 0
