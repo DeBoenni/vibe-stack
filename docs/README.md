@@ -33,7 +33,8 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 
 | Doc | Decision |
 |---|---|
-| [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; project surface = POSIX sh, repo surface = PowerShell 7 (Accepted) |
+| [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; two-surface rule, repo surface = PowerShell 7 (Accepted; its project-surface language choice is superseded by ADR-002) |
+| [adr/ADR-002-bash-project-surface.md](adr/ADR-002-bash-project-surface.md) | Project surface = bash (`#!/usr/bin/env bash`, `bash .vibe/hooks/<Name>.sh`), repo surface stays PowerShell 7; minor 0.4.0 → 0.5.0, no migration needed (Accepted) |
 
 ## Historical records
 
@@ -44,6 +45,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [plans/pstack-adoption/porting-checklist.md](plans/pstack-adoption/porting-checklist.md) | Per-file de-Cursoring checklist used during the adoption |
 | [plans/pstack-adoption/adoption-map.md](plans/pstack-adoption/adoption-map.md) | Provenance: which upstream file (FillPDF 0.2.0, pstack 0.3.0) went where, in which mode |
 | [analyses/vibe-stack-skills-audit.md](analyses/vibe-stack-skills-audit.md) | Audit of the adopted skills (findings F1–F6) — executed in v0.2.0; its artifact-map decision lives on in the knowledge-layers convention |
+| [plans/bash-project-surface/plan.md](plans/bash-project-surface/plan.md) | POSIX sh → bash project-surface switch — executed on `feat/bash-project-surface` for v0.5.0 (decision: ADR-002) |
 
 The repo's own release history is in [CHANGELOG.md](../CHANGELOG.md); for initialized projects,
 the `migrations` array in `stack/manifest.json` is the changelog (`vibe-stack-update` prints the
