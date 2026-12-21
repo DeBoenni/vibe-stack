@@ -13,7 +13,7 @@ if [[ -z $branch ]]; then
 fi
 status=$(git status --porcelain 2>/dev/null)
 if [[ -n $status ]]; then
-    count=$(printf '%s\n' "$status" | wc -l | tr -d ' ')
+    count=$(grep -c . <<< "$status")
     if [[ $count -gt 50 ]]; then
         status=$(printf '%s\n' "$status" | head -n 50)
         status="$status
