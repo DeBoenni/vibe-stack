@@ -115,7 +115,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 
 ## Quality criteria for templates
 
-1. Rendered output is syntactically valid (TOML parses, sh scripts pass `sh -n`, Markdown lints).
+1. Rendered output is syntactically valid (TOML parses, sh scripts pass `bash -n`, Markdown lints).
 2. No unresolved `{{PLACEHOLDER}}` in the output (the init skill checks, aborts otherwise).
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "vibe-stack",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "description": "A reusable AI assistant stack for Mistral Vibe: 71 governed process skills, personas, hooks and guard tests, rendered into any project by vibe-stack-init and kept current by vibe-stack-update.",
   "author": {
     "name": "Benjamin Gensch",

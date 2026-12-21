@@ -69,7 +69,7 @@ Full documentation: [docs/README.md](docs/README.md) —
 ## Quick start
 
 Verify the stack repo itself (repo surface, PowerShell) and preview what init would write
-(project surface, POSIX sh — identical commands on Windows via Git Bash, Linux and macOS;
+(project surface, bash — identical commands on Windows via Git Bash, Linux and macOS;
 see [docs/runtime-environments.md](docs/runtime-environments.md)):
 
 ```sh
@@ -77,12 +77,12 @@ pwsh -NoProfile -File test/run-tests.ps1
 # exit 0, "passed: 21  failed: 0"
 
 proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
-sh skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
+bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun    # validate only
-sh skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
+bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json          # writes 138 files
 
-echo '{"tool_input":{"command":"git push --force origin main"}}' | sh "$proj/.vibe/hooks/Guard-Shell-Command.sh"
+echo '{"tool_input":{"command":"git push --force origin main"}}' | bash "$proj/.vibe/hooks/Guard-Shell-Command.sh"
 # → {"decision":"deny","reason":"force push is not allowed in this project"}
 ```
 
@@ -130,14 +130,14 @@ vibe-stack/
 │   ├── manifest.json          # version + sha256 of every stack file (basis for vibe-stack-update)
 │   ├── skills/                # 71 process skills (SKILL.md + frontmatter)
 │   ├── references/            # session-handoff-template + the generic checklists (performance/accessibility/observability)
-│   └── hooks/                 # Session-Context.sh + lib.sh (verbatim generic, POSIX sh)
+│   └── hooks/                 # Session-Context.sh + lib.sh (verbatim generic, bash)
 ├── templates/                 # placeholder templates, rendered per project by vibe-stack-init (class "template")
 │   ├── agents-md.template     # AGENTS.md blueprint
 │   ├── constraints-md.template # -> CONSTRAINTS.md at the project root (quality floor)
 │   ├── manifest.json.template # -> .vibe/manifest.json in the project
 │   ├── personas/              # <name>.md.template + <name>.toml.template (6 personas)
 │   ├── references/            # ai-workflow, delegation-workflow, definition-of-done, security-checklist, testing-patterns
-│   ├── hooks/                 # hooks.toml + guard/notice/fast-check hook scripts (POSIX sh)
+│   ├── hooks/                 # hooks.toml + guard/notice/fast-check hook scripts (bash)
 │   └── tests/                 # vibe-config.tests.sh.template (guard tests for the initialized project)
 ├── skills/                    # the meta skills for Vibe: vibe-stack-init (interview + render), vibe-stack-update (manifest diff)
 │   ├── vibe-stack-init/

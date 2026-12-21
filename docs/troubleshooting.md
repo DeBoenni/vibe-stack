@@ -6,10 +6,10 @@ Known failure modes of vibe-stack and what to do. Scripts and expected behavior 
 
 ## Hooks seem to do nothing (Windows)
 
-Hooks are POSIX sh and run in the same shell as Vibe's `bash` tool — Git Bash on Windows,
-`/bin/sh` on Linux/macOS. Without Git for Windows installed, Vibe falls back to PowerShell, the sh
+Hooks are bash and run in the same shell as Vibe's `bash` tool — Git Bash on Windows,
+bash on Linux/macOS. Without Git for Windows installed, Vibe falls back to PowerShell, the bash
 hooks cannot run, and they **fail open with a UI warning**. Fix: install Git for Windows (Git Bash)
-and verify `command -v sh` in the same shell Vibe uses. `vibe-stack-init` checks this before
+and verify `command -v bash` in the same shell Vibe uses. `vibe-stack-init` checks this before
 rendering.
 
 ## Init aborts with an `"unresolved":[...]` list and writes nothing
@@ -42,7 +42,7 @@ files. Read the note before continuing; `stack.version` is bumped afterwards.
 
 Should not happen — the engine aborts otherwise and init self-checks with
 `grep -rP '\{\{[A-Z0-9_]+\}\}'`. If you see one, the file was edited after rendering; re-render or
-fix the value by hand and re-run the project's guard tests (`sh test/vibe-config.tests.sh`).
+fix the value by hand and re-run the project's guard tests (`bash test/vibe-config.tests.sh`).
 
 ## Repo-side: tests fail after editing `stack/`
 

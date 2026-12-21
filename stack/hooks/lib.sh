@@ -1,38 +1,36 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # lib.sh — shared helpers for the vibe-stack hooks. Every hook in .vibe/hooks/ sources this
-# file:  . "$(dirname "$0")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
+# file:  . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
 #
-# POSIX sh only (dash-safe, no bashisms). Hook wire protocol (Vibe): JSON payload on stdin,
+# bash (see docs/adr/ADR-002). Hook wire protocol (Vibe): JSON payload on stdin,
 # answer via exit code + stdout JSON, fail open on error. jq is used for payload parsing when
-# present; otherwise a POSIX-awk fallback decodes the JSON string fields we need.
+# present; otherwise an awk fallback decodes the JSON string fields we need.
 #
 # Keep this API stable: hook scripts rendered at init are project-owned and never overwritten
 # by vibe-stack-update, while lib.sh is class generic and may be refreshed by an update.
 
-VIBE_TAB=$(printf '\t')
+# set -u for every sourcing hook: catches unset-variable bugs at the source. set -e is
+# deliberately NOT set — the fail-open contract (exit 0 on any error) means an aborting
+# command must not take the hook down with a non-zero exit.
+set -u
+
+VIBE_TAB=$'\t'
 
 # json_escape <string> — print the string as a JSON string body (without surrounding quotes)
 json_escape() {
-    JSON_IN=$1 awk 'BEGIN {
-        s = ENVIRON["JSON_IN"]
-        out = ""
-        for (i = 1; i <= length(s); i++) {
-            c = substr(s, i, 1)
-            if (c == "\\") out = out "\\\\"
-            else if (c == "\"") out = out "\\\""
-            else if (c == "\n") out = out "\\n"
-            else if (c == "\r") out = out "\\r"
-            else if (c == "\t") out = out "\\t"
-            else out = out c
-        }
-        printf "%s", out
-    }'
+    local s=$1
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\n'/\\n}
+    s=${s//$'\r'/\\r}
+    s=${s//$'\t'/\\t}
+    printf '%s' "$s"
 }
 
 # json_get_str <payload> <key> — print the string value of a (unique) key anywhere in the
 # payload, "" when absent or not a string. jq fast path when available, awk fallback.
 json_get_str() {
-    _payload=$1 _key=$2
+    local _payload=$1 _key=$2
     if command -v jq >/dev/null 2>&1; then
         printf '%s' "$_payload" | jq -r --arg k "$_key" '.. | objects | .[$k]? // empty | strings' 2>/dev/null | head -n 1
         return
@@ -68,10 +66,10 @@ json_get_str() {
 }
 
 # re_match <ERE-pattern> <string> / re_match_i — case-insensitive; exit 0 on match.
-# Word boundaries in patterns: \< and \> (portable across GNU and BSD grep; \b and
-# [[:<:]] are not).
-re_match()   { printf '%s' "$2" | grep -Eq -e "$1"; }
-re_match_i() { printf '%s' "$2" | grep -Eiq -e "$1"; }
+# Uses bash [[ =~ ]] (ERE dialect, same as grep -E). Word boundaries in patterns: \< and \>
+# (portable across GNU and BSD grep; \b and [[:<:]] are not).
+re_match()   { [[ $2 =~ $1 ]]; }
+re_match_i() { ( shopt -s nocasematch; [[ $2 =~ $1 ]] ); }
 
 # regex_escape <literal> — escape for embedding in an ERE pattern (/ is not special in ERE)
 regex_escape() { printf '%s' "$1" | sed 's/[][\.*^$(){}?+|&]/\\&/g'; }
