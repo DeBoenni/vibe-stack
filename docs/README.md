@@ -35,6 +35,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 |---|---|
 | [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; two-surface rule, repo surface = PowerShell 7 (Accepted; its project-surface language choice is superseded by ADR-002) |
 | [adr/ADR-002-bash-project-surface.md](adr/ADR-002-bash-project-surface.md) | Project surface = bash (`#!/usr/bin/env bash`, `bash .vibe/hooks/<Name>.sh`), repo surface stays PowerShell 7; minor 0.4.0 → 0.5.0, no migration needed (Accepted) |
+| [adr/ADR-003-keep-awk-batch-dont-rewrite.md](adr/ADR-003-keep-awk-batch-dont-rewrite.md) | Template renderer stays in awk — batch into one process instead of rewriting in pure bash; same spawn elimination, zero semantic-drift risk, proven by golden diff (Accepted) |
 
 ## Historical records
 
