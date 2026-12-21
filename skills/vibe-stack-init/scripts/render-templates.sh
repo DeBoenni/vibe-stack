@@ -130,6 +130,50 @@ sha256_file() {
 }
 
 # ---- embedded awk programs -------------------------------------------------
+# jsonlib.awk: shared awk helpers (hexval/unescape), written once and loaded via a
+# repeated -f before each program below (POSIX concatenation semantics for repeated
+# -f; verified on GNU awk 5.4.2. mawk smoke test: Ubuntu/WSL run, see
+# docs/plans/bash-modernization-followup/plan.md section 7.)
+cat > "$work/jsonlib.awk" <<'AWK_EOF'
+function hexval(h,   i, c, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) {
+        c = substr(h, i, 1)
+        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
+        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
+        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
+        else return -1
+    }
+    return v
+}
+function unescape(raw,   s, i, c, e, out, h, v) {
+    # decode a raw JSON string token (with quotes) to its actual value
+    s = substr(raw, 2, length(raw) - 2)
+    out = ""; i = 1
+    while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < length(s)) {
+            e = substr(s, i + 1, 1); i += 2
+            if (e == "n") out = out "\n"
+            else if (e == "t") out = out "\t"
+            else if (e == "r") out = out "\r"
+            else if (e == "b") out = out "\b"
+            else if (e == "f") out = out "\f"
+            else if (e == "/") out = out "/"
+            else if (e == "\\") out = out "\\"
+            else if (e == "\"") out = out "\""
+            else if (e == "u") {
+                h = substr(s, i, 4); i += 4; v = hexval(h)
+                if (v >= 0 && v < 128) out = out sprintf("%c", v)
+                else out = out "\\u" h
+            }
+            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
+        } else { out = out c; i++ }
+    }
+    return out
+}
+AWK_EOF
+
 # json.awk: minimal JSON parser — reads JSON on stdin, prints "path<TAB>raw-token" per scalar.
 # String values keep their raw JSON token (quotes/escapes intact), so the TSV transport never
 # breaks on embedded newlines/tabs; consumers decode with unescape().
@@ -198,43 +242,6 @@ function parse_number(path,   s) {
     if (s == "") { print "PARSE_ERROR: number at " pos > "/dev/stderr"; exit 1 }
     emit(path, s)
 }
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
-}
-function unescape(raw,   s, i, c, e, out, h, v) {
-    # decode a raw JSON string token (with quotes) to its actual value
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
-}
 AWK_EOF
 
 # plan.awk: turn map.tsv (entries.N.field) into plan lines "mode<TAB>srcRel<TAB>tgtRel<TAB>class"
@@ -246,42 +253,6 @@ $1 ~ /^entries\.[0-9]+\.mode$/   { i = $1; sub(/\.mode$/, "", i);   mod[i] = $2 
 $1 ~ /^entries\.[0-9]+\.class$/  { i = $1; sub(/\.class$/, "", i);  cls[i] = $2 }
 END {
     for (i in src) print unescape(mod[i]) "\t" unescape(src[i]) "\t" unescape(tgt[i]) "\t" unescape(cls[i])
-}
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
-}
-function unescape(raw,   s, i, c, e, out, h, v) {
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
 }
 AWK_EOF
 
@@ -412,54 +383,18 @@ function pass(text,   out, i, seg, k, name, val) {
     }
     return out text
 }
-function hexval(h,   i, c, v) {
-    v = 0
-    for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
-    }
-    return v
-}
-function unescape(raw,   s, i, c, e, out, h, v) {
-    s = substr(raw, 2, length(raw) - 2)
-    out = ""; i = 1
-    while (i <= length(s)) {
-        c = substr(s, i, 1)
-        if (c == "\\" && i < length(s)) {
-            e = substr(s, i + 1, 1); i += 2
-            if (e == "n") out = out "\n"
-            else if (e == "t") out = out "\t"
-            else if (e == "r") out = out "\r"
-            else if (e == "b") out = out "\b"
-            else if (e == "f") out = out "\f"
-            else if (e == "/") out = out "/"
-            else if (e == "\\") out = out "\\"
-            else if (e == "\"") out = out "\""
-            else if (e == "u") {
-                h = substr(s, i, 4); i += 4; v = hexval(h)
-                if (v >= 0 && v < 128) out = out sprintf("%c", v)
-                else out = out "\\u" h
-            }
-            else { print "PARSE_ERROR: invalid escape \\" e " at offset " i > "/dev/stderr"; exit 1 }
-        } else { out = out c; i++ }
-    }
-    return out
-}
 AWK_EOF
 
 # ---- parse inputs ----------------------------------------------------------
-awk -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
-awk -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
-awk -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
 if [[ -n $Values ]]; then
-    awk -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
 else
     : > "$work/values.tsv"
 fi
-awk -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
+awk -f "$work/jsonlib.awk" -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
 
 # ---- build the op list (copy-tree expanded per file) ------------------------
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
@@ -523,7 +458,7 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
         render)
             n=$((n + 1)); staged=$stage/$n.out
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
-            awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
+            awk -f "$work/jsonlib.awk" -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
             case $tgtRel in *.sh)
                 bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
                 ;;
@@ -558,10 +493,10 @@ if [[ -n $manifestOp ]]; then
     printf 'GENERATED_FILES\t%s\n' "$filesArray" >> "$work/extra.tsv"
     n=$((n + 1)); staged=$stage/$n.out
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
-    awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
     awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/rlog" >> "$work/seen.txt" || true
     awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/rlog" >> "$work/unresolved.txt" || true
-    awk -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
 
