@@ -10,10 +10,10 @@ payload=$(cat)
 text=$(json_get_str "$payload" response_text)
 
 msg=''
-if printf '%s' "$text" | grep -Eiq -e '\<CRITICAL\>'; then
+if re_match_i '\<CRITICAL\>' "$text"; then
     msg='Review report contains CRITICAL findings — merge is blocked until they are resolved and a human approves (Definition of Done).'
-elif printf '%s' "$text" | grep -Eiq -e 'REQUEST CHANGES'; then
+elif re_match_i 'REQUEST CHANGES' "$text"; then
     msg='Review report verdict: REQUEST CHANGES — do not merge; human approval required (Definition of Done).'
 fi
-[ -n "$msg" ] && emit_sysmsg "$msg"
+[[ -n $msg ]] && emit_sysmsg "$msg"
 exit 0

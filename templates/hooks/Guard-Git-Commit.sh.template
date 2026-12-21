@@ -31,11 +31,11 @@ defaultBranch='{{DEFAULT_BRANCH}}'
 commitPolicy='{{COMMIT_POLICY}}'
 branchEsc=$(regex_escape "$defaultBranch")
 
-if printf '%s' "$cmd" | grep -Eiq -e "git[[:space:]]+push\>[^|;&]*\<${branchEsc}\>"; then
+if re_match_i "git[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
     emit_deny "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
-elif [ "$commitPolicy" = 'human-commits-only' ] && printf '%s' "$cmd" | grep -Eiq -e '\<git[[:space:]]+commit\>'; then
+elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
-elif printf '%s' "$cmd" | grep -Eiq -e '\<git[[:space:]]+commit\>'; then
+elif re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
     forbidden=$(cat <<'EOF'
 ^out[/\\]
 \.log$
@@ -47,28 +47,26 @@ EOF
     forbidden=$(printf '%s\n' "$forbidden" | tr ',' '\n' | sed 's/^ *//; s/ *$//')
     fixtureList=$(printf '%s' '{{FIXTURE_DIR_LIST}}' | tr ',' ' ')
     deny=$(git diff --cached --name-only 2>/dev/null | while IFS= read -r path; do
-        [ -n "$found" ] && break
-        [ -n "$path" ] || continue
+        [[ -n $found ]] && break
+        [[ -n $path ]] || continue
         isFixture=0
         for d in $fixtureList; do
             d=${d%/}   # a trailing slash would make the pattern require a double separator
-            [ -n "$d" ] || continue
+            [[ -n $d ]] || continue
             esc=$(regex_escape "$d")
-            if printf '%s' "$path" | grep -Eiq -e "^${esc}[/\\\\]"; then isFixture=1; break; fi
+            if re_match_i "^${esc}[/\\\\]" "$path"; then isFixture=1; break; fi
         done
-        if [ "$isFixture" -eq 0 ]; then
+        if [[ $isFixture -eq 0 ]]; then
             while IFS= read -r pat; do
-                [ -n "$pat" ] || continue
-                if printf '%s' "$path" | grep -Eiq -e "$pat"; then
+                [[ -n $pat ]] || continue
+                if re_match_i "$pat" "$path"; then
                     found=1
                     printf '%s' "staged file '$path' must not be committed (forbidden path patterns; only synthetic fixtures under the fixture dirs are allowed)"
                     break
                 fi
-            done <<EOF2
-$forbidden
-EOF2
+            done <<< "$forbidden"
         fi
     done)
-    [ -n "$deny" ] && emit_deny "$deny"
+    [[ -n $deny ]] && emit_deny "$deny"
 fi
 exit 0

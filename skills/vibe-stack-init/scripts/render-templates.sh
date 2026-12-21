@@ -50,13 +50,13 @@
 set -u
 
 StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0 Adopt=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
     case $1 in
-        -StackRoot)   [ $# -ge 2 ] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
-        -ProjectRoot) [ $# -ge 2 ] || { echo 'missing value for -ProjectRoot' >&2; exit 2; }; ProjectRoot=$2; shift 2 ;;
-        -Map)         [ $# -ge 2 ] || { echo 'missing value for -Map' >&2; exit 2; }; Map=$2; shift 2 ;;
-        -Values)      [ $# -ge 2 ] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
-        -Defaults)    [ $# -ge 2 ] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
+        -StackRoot)   [[ $# -ge 2 ]] || { echo 'missing value for -StackRoot' >&2; exit 2; }; StackRoot=$2; shift 2 ;;
+        -ProjectRoot) [[ $# -ge 2 ]] || { echo 'missing value for -ProjectRoot' >&2; exit 2; }; ProjectRoot=$2; shift 2 ;;
+        -Map)         [[ $# -ge 2 ]] || { echo 'missing value for -Map' >&2; exit 2; }; Map=$2; shift 2 ;;
+        -Values)      [[ $# -ge 2 ]] || { echo 'missing value for -Values' >&2; exit 2; }; Values=$2; shift 2 ;;
+        -Defaults)    [[ $# -ge 2 ]] || { echo 'missing value for -Defaults' >&2; exit 2; }; Defaults=$2; shift 2 ;;
         -DryRun)      DryRun=1; shift ;;
         -Force)       Force=1; shift ;;
         -Adopt)       Adopt=1; shift ;;
@@ -68,51 +68,51 @@ done
 # unchanged from a plain clone, from a user-level plugin install (~/.vibe/plugins/vibe-stack),
 # and from any layout where the script stays inside the stack. pwd -P resolves symlinks.
 ScriptDir=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
-if [ -z "$StackRoot" ]; then
-    if [ -n "${VIBE_STACK_ROOT:-}" ]; then
+if [[ -z $StackRoot ]]; then
+    if [[ -n ${VIBE_STACK_ROOT:-} ]]; then
         StackRoot=$VIBE_STACK_ROOT
     else
         d=$ScriptDir
         while :; do
-            if [ -f "$d/stack/manifest.json" ]; then StackRoot=$d; break; fi
-            if [ "$d" = "/" ]; then break; fi
+            if [[ -f $d/stack/manifest.json ]]; then StackRoot=$d; break; fi
+            if [[ $d == "/" ]]; then break; fi
             d=$(dirname "$d")
         done
-        if [ -z "$StackRoot" ]; then
+        if [[ -z $StackRoot ]]; then
             echo "stack root not found: no stack/manifest.json at or above $ScriptDir — pass -StackRoot <dir> or set VIBE_STACK_ROOT (or install vibe-stack as a plugin: git clone <repo> ~/.vibe/plugins/vibe-stack)" >&2
             exit 2
         fi
     fi
 fi
-if [ -z "$ProjectRoot" ]; then
+if [[ -z $ProjectRoot ]]; then
     echo 'usage: bash render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
     echo '  -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script containing stack/manifest.json' >&2
     exit 2
 fi
 
 # derive defaults from the (not yet absolutized) stack root, then absolutize every path once
-[ -z "$Map" ] && Map=$StackRoot/skills/vibe-stack-init/references/install-map.json
-[ -z "$Defaults" ] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
+[[ -z $Map ]] && Map=$StackRoot/skills/vibe-stack-init/references/install-map.json
+[[ -z $Defaults ]] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
-[ -n "$Values" ] && Values=$(abs "$Values")
+[[ -n $Values ]] && Values=$(abs "$Values")
 Defaults=$(abs "$Defaults")
 
-[ -d "$ProjectRoot" ] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
-[ -f "$Map" ] || { echo "install map not found: $Map" >&2; exit 1; }
-[ -f "$Defaults" ] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
-if [ -n "$Values" ] && [ ! -f "$Values" ]; then echo "values file not found: $Values" >&2; exit 1; fi
+[[ -d $ProjectRoot ]] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
+[[ -f $Map ]] || { echo "install map not found: $Map" >&2; exit 1; }
+[[ -f $Defaults ]] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
+if [[ -n $Values ]] && [[ ! -f $Values ]]; then echo "values file not found: $Values" >&2; exit 1; fi
 StackManifest=$StackRoot/stack/manifest.json
-if [ ! -f "$StackManifest" ]; then
+if [[ ! -f $StackManifest ]]; then
     echo "stack manifest not found: $StackManifest (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)" >&2
     exit 1
 fi
 
 # re-init protection: never write into an initialized project without explicit -Force
-if [ "$DryRun" -eq 0 ] && [ "$Force" -eq 0 ] && { [ -e "$ProjectRoot/AGENTS.md" ] || [ -d "$ProjectRoot/.vibe" ]; }; then
+if [[ $DryRun -eq 0 ]] && [[ $Force -eq 0 ]] && { [[ -e $ProjectRoot/AGENTS.md ]] || [[ -d $ProjectRoot/.vibe ]]; }; then
     printf '{"ok":false,"error":"project already initialized (AGENTS.md or .vibe exists): run vibe-stack-update instead, or re-run with -Force only after explicit user confirmation"}\n'
     exit 1
 fi
@@ -454,7 +454,7 @@ AWK_EOF
 awk -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
 awk -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
 awk -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
-if [ -n "$Values" ]; then
+if [[ -n $Values ]]; then
     awk -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
 else
     : > "$work/values.tsv"
@@ -465,34 +465,34 @@ awk -f "$work/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/ops.tsv"
 while IFS="$tab" read -r mode srcRel tgtRel class; do
-    [ -n "$mode" ] || continue
+    [[ -n $mode ]] || continue
     src=$StackRoot/$srcRel
-    if [ "$Adopt" -eq 1 ] && [ "$mode" = "render" ] && [ "$tgtRel" = "AGENTS.md" ]; then
+    if [[ $Adopt -eq 1 ]] && [[ $mode == "render" ]] && [[ $tgtRel == "AGENTS.md" ]]; then
         # adopt mode: keep the existing AGENTS.md (recorded in the manifest, never written),
         # and render the template once more as a merge reference under .vibe/references/
-        [ -f "$ProjectRoot/$tgtRel" ] || { echo "adopt mode: existing file not found: $ProjectRoot/$tgtRel" >&2; exit 1; }
+        [[ -f $ProjectRoot/$tgtRel ]] || { echo "adopt mode: existing file not found: $ProjectRoot/$tgtRel" >&2; exit 1; }
         printf '%s\n' "keep$tab$ProjectRoot/$tgtRel$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
         printf '%s\n' "render$tab$src$tab.vibe/references/agents-md.stack-rendered.md$tab$class$tab$srcRel" >> "$work/ops.tsv"
         continue
     fi
     case $mode in
         copy)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "copy$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         copy-tree)
-            [ -d "$src" ] || { echo "source dir not found: $src" >&2; exit 1; }
+            [[ -d $src ]] || { echo "source dir not found: $src" >&2; exit 1; }
             find "$src" -type f | LC_ALL=C sort | while IFS= read -r f; do
                 rel=${f#"$src"/}
                 printf '%s\n' "copy$tab$f$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/ops.tsv"
             done
             ;;
         render)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "render$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         manifest)
-            [ -f "$src" ] || { echo "source not found: $src" >&2; exit 1; }
+            [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }
             printf '%s\n' "manifest$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         *) echo "unknown mode '$mode' for $srcRel" >&2; exit 1 ;;
@@ -537,7 +537,7 @@ done < "$work/ops.tsv"
 
 # ---- manifest entry: rendered last, engine supplies STACK_NAME/STACK_VERSION/GENERATED_FILES
 filesArray='[]'
-if [ -n "$manifestOp" ]; then
+if [[ -n $manifestOp ]]; then
     msrc=${manifestOp%%$tab*}; rest=${manifestOp#*$tab}
     mtgt=${rest%%$tab*}; rest=${rest#*$tab}
     mclass=${rest%%$tab*}; msrcRel=${rest#*$tab}
@@ -566,7 +566,7 @@ if [ -n "$manifestOp" ]; then
 fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
-if [ -s "$work/unresolved.txt" ]; then
+if [[ -s $work/unresolved.txt ]]; then
     u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
     exit 1
@@ -574,7 +574,7 @@ fi
 
 # ---- write ------------------------------------------------------------------
 written=0
-if [ "$DryRun" -eq 0 ]; then
+if [[ $DryRun -eq 0 ]]; then
     while IFS="$tab" read -r mode src tgtRel class srcRel; do
         case $mode in keep) continue ;; esac
         dest=$ProjectRoot/$tgtRel
@@ -585,6 +585,6 @@ if [ "$DryRun" -eq 0 ]; then
 fi
 
 seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
-if [ "$DryRun" -eq 1 ]; then dryJson=true; else dryJson=false; fi
+if [[ $DryRun -eq 1 ]]; then dryJson=true; else dryJson=false; fi
 printf '{"ok":true,"dryRun":%s,"written":%s,"kept":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$kept" "$seenJson" "$filesArray"
 exit 0

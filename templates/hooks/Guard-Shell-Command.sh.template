@@ -31,16 +31,17 @@ EOF
 # read-only directories: deny writes into them (dir list is word-split on purpose: plain paths)
 protectedList=$(printf '%s' '{{PROTECTED_DIR_LIST}}' | tr ',' ' ')
 for dir in $protectedList; do
-    while :; do case $dir in */) dir=${dir%/} ;; *) break ;; esac; done
+    while [[ $dir == */ ]]; do dir=${dir%/}; done
     esc=$(regex_escape "$dir")
     rules="$rules
 \<(cp|copy|move|mv|rm|del|rd|rmdir|erase|echo|set-content|out-file|tee|add-content)\>[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place"
 done
 
-[ -n "$cmd" ] || exit 0
-deny=$(printf '%s\n' "$rules" | while IFS="$VIBE_TAB" read -r pat reason; do
-    [ -n "$pat" ] || continue
-    if printf '%s' "$cmd" | grep -Eiq -e "$pat"; then printf '%s' "$reason"; break; fi
-done)
-[ -n "$deny" ] && emit_deny "$deny"
+[[ -n $cmd ]] || exit 0
+deny=''
+while IFS="$VIBE_TAB" read -r pat reason; do
+    [[ -n $pat ]] || continue
+    if re_match_i "$pat" "$cmd"; then deny=$reason; break; fi
+done <<< "$rules"
+[[ -n $deny ]] && emit_deny "$deny"
 exit 0
