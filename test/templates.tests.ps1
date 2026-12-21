@@ -422,6 +422,78 @@ try {
         }
     }
 
+    Test-Case 'adopt mode (-Adopt): existing AGENTS.md is kept byte-identical and recorded in the manifest' {
+        $aproj = Join-Path $tmp2 'adopt'
+        New-Item -ItemType Directory -Path (Join-Path $aproj '.vibe') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $aproj 'AGENTS.md') -Value '# My hand-written AGENTS.md' -NoNewline
+        $before = (Get-FileHash -LiteralPath (Join-Path $aproj 'AGENTS.md') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $out = Invoke-Sh $engine @('-ProjectRoot', $aproj, '-Adopt', '-Force') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "adopt render exit. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-Equal 1 $j.kept 'exactly one kept file (AGENTS.md)'
+        Assert-True ($j.written -ge 100) "stack files still written, got $($j.written)"
+        $after = (Get-FileHash -LiteralPath (Join-Path $aproj 'AGENTS.md') -Algorithm SHA256).Hash.ToLowerInvariant()
+        Assert-Equal $before $after 'AGENTS.md byte-identical after adopt render'
+        Assert-FileExists (Join-Path $aproj '.vibe/references/agents-md.stack-rendered.md')
+        $m = Get-Content -LiteralPath (Join-Path $aproj '.vibe/manifest.json') -Raw | ConvertFrom-Json
+        $e = @($m.files) | Where-Object { $_.path -eq 'AGENTS.md' }
+        Assert-Equal 1 $e.Count 'manifest has an AGENTS.md entry'
+        Assert-Equal 'template' ([string]$e[0].class) 'AGENTS.md recorded as class template'
+        Assert-Equal $before ([string]$e[0].sha256) 'manifest sha256 = sha256 of the kept file'
+    }
+
+    Test-Case 'adopt dry-run writes nothing, reports kept=1, leaves AGENTS.md untouched' {
+        $dproj = Join-Path $tmp2 'adopt-dry'
+        New-Item -ItemType Directory -Path $dproj -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dproj 'AGENTS.md') -Value 'hand-written' -NoNewline
+        $out = Invoke-Sh $engine @('-ProjectRoot', $dproj, '-Adopt', '-DryRun') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "adopt dry-run exit. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-Equal 1 $j.kept 'kept=1 in dry run too'
+        Assert-Equal 0 $j.written 'dry run writes nothing'
+        Assert-False (Test-Path -LiteralPath (Join-Path $dproj '.vibe')) 'no .vibe written in dry run'
+        Assert-Equal 'hand-written' (Get-Content -LiteralPath (Join-Path $dproj 'AGENTS.md') -Raw) 'AGENTS.md untouched'
+    }
+
+    Test-Case 'adopt mode without an existing AGENTS.md fails clearly' {
+        $nproj = Join-Path $tmp2 'adopt-none'
+        New-Item -ItemType Directory -Path $nproj -Force | Out-Null
+        $out = Invoke-Sh $engine @('-ProjectRoot', $nproj, '-Adopt') 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "adopt without AGENTS.md must fail. output: $out"
+        Assert-True ($out -match 'adopt mode') "error must name adopt mode. output: $out"
+    }
+
+    Test-Case 'analyze-agents-md.sh reports present/missing/auto and exits 2 without a file' {
+        $analyzer = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/analyze-agents-md.sh'
+        $fixture = Join-Path $tmp2 'sample-AGENTS.md'
+        @'
+# Sample project
+
+## What This Project Is
+A demo tool.
+
+- Run: pwsh -File tool.ps1
+- Tests: Invoke-Pester -Path ./test (Pester 5.7.1)
+- Default branch: master
+- Protected: lib/
+- Personas: code-reviewer, test-engineer
+'@ | Set-Content -LiteralPath $fixture
+        $out = Invoke-Sh $analyzer @($fixture, $stackRoot) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "analyzer exit. output: $out"
+        $byName = @{}
+        foreach ($i in ($out | ConvertFrom-Json)) { $byName[[string]$i.item] = $i }
+        Assert-Equal 'present' ([string]$byName['PROJECT_PURPOSE'].status) 'purpose detected'
+        Assert-Equal 'present' ([string]$byName['RUN_COMMAND'].status) 'run command detected'
+        Assert-Equal 'present' ([string]$byName['TEST_COMMAND'].status) 'test command detected'
+        Assert-Equal 'present' ([string]$byName['PROTECTED_DIR_LIST'].status) 'protected dirs detected'
+        Assert-Equal 'present' ([string]$byName['PERSONA_NAMES'].status) 'personas detected'
+        Assert-Equal 'auto' ([string]$byName['DEFAULT_BRANCH'].status) 'default branch auto-derived from git'
+        Assert-Equal 'auto' ([string]$byName['LAYOUT'].status) 'layout auto'
+        Assert-Equal 'missing' ([string]$byName['UNTRUSTED_INPUTS'].status) 'untrusted inputs missing'
+        $out2 = Invoke-Sh $analyzer @((Join-Path $tmp2 'nope.md')) 2>&1 | Out-String
+        Assert-Equal 2 $LASTEXITCODE 'missing AGENTS.md must exit 2'
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue

@@ -71,6 +71,17 @@ with sha256 + class in `.vibe/manifest.json`. Aborts without writing if `AGENTS.
 exist (unless you confirm) or if any placeholder is unresolved; if `.vibe/manifest.json` exists,
 the project is already initialized → use scenario 5. See `skills/vibe-stack-init/SKILL.md`.
 
+**Adopt case — the project already has a hand-written `AGENTS.md`:** the skill first runs
+`skills/vibe-stack-init/scripts/analyze-agents-md.sh AGENTS.md <project root>` and reports, per
+stack-required item, whether it is already documented in your `AGENTS.md` (with line evidence),
+missing (the interview will ask), or auto-derived (git, directory name). Then you choose in one
+batched question: **preview** (`-DryRun` lists every target file + `kept` count, then decide),
+**extend** (render with `-Adopt`: your `AGENTS.md` stays byte-identical and is recorded in
+`.vibe/manifest.json` as class `template`, so `vibe-stack-update` never overwrites it; the
+rendered template is written to `.vibe/references/agents-md.stack-rendered.md` as a merge
+reference), **rewrite** (`-Force`: `AGENTS.md` replaced by the rendered template, recoverable via
+`git show HEAD:AGENTS.md`), or **abort**.
+
 ### 5. Keep an initialized project updated (in Vibe): run `/vibe-stack:vibe-stack-update`
 
 Diffs `.vibe/manifest.json` against `stack/manifest.json`: class `generic` files are refreshed from

@@ -14,6 +14,12 @@ recorded `stack.version`.
 - `render-templates.sh` locates the stack root itself: `-StackRoot` → `$VIBE_STACK_ROOT` →
   nearest ancestor of the script containing `stack/manifest.json`. `-StackRoot` and `-Map`
   are now optional arguments.
+- Adopt mode for projects with an existing `AGENTS.md`: `vibe-stack-init` now analyzes the
+  existing file first (`scripts/analyze-agents-md.sh` — reports present/missing/auto per
+  stack-required item with line evidence), then the user chooses extend vs rewrite. Extend =
+  engine `-Adopt`: the existing `AGENTS.md` is kept byte-identical, recorded in the project
+  manifest (class `template`, never overwritten by `vibe-stack-update`), and the rendered
+  template is written to `.vibe/references/agents-md.stack-rendered.md` as a merge reference.
 - Documentation restructured: `docs/README.md` index added; executed plans/audits moved to
   `docs/plans/pstack-adoption/` and `docs/analyses/` and marked historical; runtime-environments
   decision recorded as `docs/adr/ADR-001`; new articles: `usage-examples.md`, `personas.md`,
