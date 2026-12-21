@@ -343,3 +343,48 @@ Residual risks / follow-ups from slice 1:
   any `cp`/`rm`/`echo` command whose path string contains `references/`, including reads
   from `skills/vibe-stack-init/references/` and writes to /tmp or docs (reproduced twice in
   slice 1).
+
+## Fix status — slice 2 (H-2), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **H-2: fixed-in-slice-2 (measured).** `stack/hooks/lib.sh` `json_get_str` awk fallback now
+  decodes `\uXXXX` for ASCII code points (< 0x80) via an index-based `hexval`; non-ASCII
+  stays literal (portable awk cannot emit UTF-8 locale-independently) and invalid escapes
+  stay undecoded, backslash dropped (fail open). Verified with jq absent: the
+  `\u002d\u002dforce` payload now DENYs (was ALLOW, exit 0 empty stdout); 11 decode vectors
+  pass (ASCII `\u002d\u002dforce`, `\u0041`, `\u003d`, uppercase `\u002D`, plain text, tab,
+  quote, backslash, invalid `\u00zz`, truncated `\u00`, non-ASCII `\u00e9` literal).
+  Regression coverage: new `deny_shell_raw_samples` key in
+  `skills/vibe-stack-init/references/defaults.json` plus a raw-JSON-sample loop in
+  `templates/tests/vibe-config.tests.sh.template` — plain-command samples cannot express
+  wire escapes because `run_shell_samples` json_escapes them into literal backslashes
+  (measured). Red: rendered guard suite 16 passed / 1 failed exit 1 and repo suite 35/1
+  exit 1 pre-fix; green: repo suite 36/0 exit 0, fresh render exit 0 + rendered guard suite
+  17/0 exit 0; project-local guard suite 15/0 exit 0 (pre-fix live `.vibe` copy — no
+  slice-2 signal; the dogfood refresh is the known follow-up). Residuals: on jq-less
+  machines non-ASCII `\uXXXX` still inspects literal while Vibe executes the decoded char
+  (deny matrices are ASCII-pattern based; project-added non-ASCII rules re-open this);
+  decode vectors measured on gawk 5.4.2 only — mawk (jq-less Ubuntu path) unverified here,
+  extend the slice-7 mawk smoke test to `json_get_str`; further pre-existing residuals
+  (NUL, key escapes, duplicate keys) tracked below.
+
+## New finding discovered during slice 2 — pending human triage (not fixed, out of scope)
+
+- **Engine `jsonlib.awk` `hexval` maps hex letters b-f/B-F to 10** (measured:
+  `hexval("002d")` = 42, not 45; `hexval("00e9")` = 169, not 233; `hexval("0041")` = 65
+  correct; `a`/`A` → 10 is accidentally correct). awk string arithmetic (`"d" - "a"`)
+  converts non-numeric strings to 0, so `c - "a" + 10` always yields 10. Consequence:
+  render-time `\uXXXX` decoding in `render-templates.sh` `unescape()` emits the wrong char
+  for escapes whose hex digits include b-f/B-F (e.g. `\u002d` renders as `*`); the < 0x80
+  decode-vs-literal branch decision is unaffected (verified exhaustively: 0/65536 branch
+  mismatches — only the emitted char value is wrong). Discovered when slice 2 adapted this
+  helper; lib.sh uses an index-based `hexval` instead. Recommended: record as an audit
+  finding and fix in its own slice (touches slice 3 / H-1 value decoding and L-9 strict
+  parsing).
+
+- **H-2-class residuals (pre-existing at base, proven at decoder level; reachability on the
+  live Vibe wire unverified — Vibe runtime not runnable here):** (a) `\u0000` — gawk emits
+  NUL, bash `$(...)` drops it, so the inspected string still diverges for that code point;
+  (b) `\uXXXX` in key names — the raw needle search does not decode keys
+  (`"\u0063ommand"` extracts empty → ALLOW); (c) duplicate `command` keys — the fallback
+  takes the first, strict JSON last-wins. All three predate slice 2. Recommended: triage
+  together with L-2 (`json_get_str` scoping, slice 6).

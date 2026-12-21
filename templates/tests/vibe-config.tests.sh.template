@@ -14,6 +14,7 @@
 #
 # Placeholders (filled by vibe-stack-init; defaults in defaults.json):
 # default: DENY_SHELL_SAMPLES = ref:defaults.json#deny_shell_samples
+# default: DENY_SHELL_RAW_SAMPLES = ref:defaults.json#deny_shell_raw_samples
 # default: ALLOW_SHELL_SAMPLES = ref:defaults.json#allow_shell_samples
 # default: DENY_SPAWN_SAMPLES = ref:defaults.json#deny_spawn_samples
 # default: ALLOW_SPAWN_SAMPLES = ref:defaults.json#allow_spawn_samples
@@ -144,6 +145,10 @@ deny_shell=$(cat <<'EOF'
 {{DENY_SHELL_SAMPLES}}
 EOF
 )
+deny_shell_raw=$(cat <<'EOF'
+{{DENY_SHELL_RAW_SAMPLES}}
+EOF
+)
 allow_shell=$(cat <<'EOF'
 {{ALLOW_SHELL_SAMPLES}}
 EOF
@@ -175,6 +180,23 @@ res=$(run_shell_samples Guard-Shell-Command.sh "$deny_shell" D)
 assert_eq 'guard-shell denies every DENY_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
 res=$(run_shell_samples Guard-Shell-Command.sh "$allow_shell" A)
 assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
+
+# Raw JSON string-token samples: wire-level escapes (e.g. \u002d) that plain-command samples
+# cannot express — run_shell_samples json_escapes them into literal backslashes. The hook must
+# decode these ASCII escapes the same way Vibe does (non-ASCII stays literal — see lib.sh
+# header). Covers the json_get_str path shared by all hooks (H-2 regression).
+run_shell_raw_samples() { # <hook> <samples: raw JSON string tokens per line>
+    local _hook=$1 _samples=$2
+    while IFS= read -r sample; do
+        [[ -n $sample ]] || continue
+        payload=$(printf '{"tool_input":{"command":%s}}' "$sample")
+        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
+        if is_deny "$out"; then echo D; else echo A; fi
+    done < <(printf '%s\n' "$_samples")
+}
+assert_eq 'deny_shell_raw_samples renders at least one sample' "1" "$([ -n "$deny_shell_raw" ] && echo 1 || echo 0)"
+res=$(run_shell_raw_samples Guard-Shell-Command.sh "$deny_shell_raw")
+assert_eq 'guard-shell denies raw \u-escape payloads' "$(printf '%s\n' "$deny_shell_raw" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
 
 run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
     local _hook=$1 _samples=$2
