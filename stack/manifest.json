@@ -23,12 +23,12 @@
   "files": [
     {
       "path": "stack/hooks/lib.sh",
-      "sha256": "852eb4922ea8583290223b7cf770c2bd55e3e47dd1a24ced3e2fb77f35c3b537",
+      "sha256": "62a42630ef501e755df4ee95e6982b786a512d792e38d70cb5b37d445f4f004b",
       "class": "generic"
     },
     {
       "path": "stack/hooks/Session-Context.sh",
-      "sha256": "ecd0118771e41786c91e984303cc10ab979d92e9117b08582a3b784dfbd6dee7",
+      "sha256": "839520542d324da42fcbb89a3b89df3d8f4260d240b6441ca3002004091c723a",
       "class": "generic"
     },
     {
@@ -183,7 +183,7 @@
     },
     {
       "path": "stack/skills/idea-refine/scripts/idea-refine.sh",
-      "sha256": "e5ae48b40cfa41edcaf032451a3516ab0efede39d483a10d87f5328cdc1764ee",
+      "sha256": "f73766a369020521488a6f414591f83145078965ef71162e187cff4fc90236df",
       "class": "generic"
     },
     {
