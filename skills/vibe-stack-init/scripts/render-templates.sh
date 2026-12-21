@@ -482,10 +482,10 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
             ;;
         copy-tree)
             [[ -d $src ]] || { echo "source dir not found: $src" >&2; exit 1; }
-            find "$src" -type f | LC_ALL=C sort | while IFS= read -r f; do
+            while IFS= read -r f; do
                 rel=${f#"$src"/}
                 printf '%s\n' "copy$tab$f$tab$tgtRel/$rel$tab$class$tab$srcRel/$rel" >> "$work/ops.tsv"
-            done
+            done < <(find "$src" -type f | LC_ALL=C sort)
             ;;
         render)
             [[ -f $src ]] || { echo "source not found: $src" >&2; exit 1; }

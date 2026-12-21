@@ -98,7 +98,7 @@ if [[ -f $agentsMd ]]; then
     missingPaths=0
     tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
     trap 'rm -f "$tmpfile"' EXIT
-    grep -oE '`[^`]+`' "$agentsMd" | tr -d '`' | while IFS= read -r p; do
+    while IFS= read -r p; do
         case $p in
             [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/bash, C:\...)
             *) continue ;;
@@ -119,7 +119,7 @@ if [[ -f $agentsMd ]]; then
             echo "CHECK $p"
             [[ -e $repoRoot/$p ]] || echo "MISSING $p"
         fi
-    done > "$tmpfile"
+    done < <(grep -oE '`[^`]+`' "$agentsMd" | tr -d '`') > "$tmpfile"
     checked=$(grep -c '^CHECK ' "$tmpfile" || true)
     missingPaths=$(grep -c '^MISSING ' "$tmpfile" || true)
     grep '^MISSING ' "$tmpfile" >&2 || true
@@ -158,12 +158,12 @@ EOF
 
 run_shell_samples() { # <hook> <samples> <expect-deny: D|A> -> prints D/A per sample
     local _hook=$1 _samples=$2 _expect=$3
-    printf '%s\n' "$_samples" | while IFS= read -r sample; do
+    while IFS= read -r sample; do
         [[ -n $sample ]] || continue
         payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
         out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
-    done
+    done < <(printf '%s\n' "$_samples")
 }
 
 res=$(run_shell_samples Guard-Shell-Command.sh "$deny_shell" D)
@@ -173,12 +173,12 @@ assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n
 
 run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
     local _hook=$1 _samples=$2
-    printf '%s\n' "$_samples" | while IFS= read -r sample; do
+    while IFS= read -r sample; do
         [[ -n $sample ]] || continue
         payload="{\"tool_input\":$sample}"
         out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
-    done
+    done < <(printf '%s\n' "$_samples")
 }
 res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$deny_spawn")
 assert_eq 'validate-subagent-spawn denies unknown config_name and short messages' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
