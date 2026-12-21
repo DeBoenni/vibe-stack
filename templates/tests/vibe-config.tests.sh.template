@@ -93,7 +93,7 @@ fi
 # AGENTS.md knowledge map: every repo-relative backticked path exists (or is an ephemeral dir)
 agentsMd=$repoRoot/AGENTS.md
 if [[ -f $agentsMd ]]; then
-    ephemeralList=$(printf '%s' '{{EPHEMERAL_DIRS}}' | tr ',' ' ')
+    IFS=', ' read -ra ephemeralDirs <<< '{{EPHEMERAL_DIRS}}'
     checked=0
     missingPaths=0
     tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
@@ -111,7 +111,7 @@ if [[ -f $agentsMd ]]; then
             *) continue ;;
         esac
         isEphemeral=0
-        for e in $ephemeralList; do
+        for e in "${ephemeralDirs[@]}"; do
             [[ -n $e ]] || continue
             if re_match_i "^$(regex_escape "$e")" "$p"; then isEphemeral=1; break; fi
         done

@@ -528,8 +528,8 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
                 bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
                 ;;
             esac
-            grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
-            grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
+            awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/rlog" >> "$work/seen.txt" || true
+            awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/rlog" >> "$work/unresolved.txt" || true
             printf '%s\n' "render$tab$staged$tab$tgtRel$tab$class$tab$srcRel" >> "$work/write.tsv"
             ;;
     esac
@@ -559,8 +559,8 @@ if [[ -n $manifestOp ]]; then
     n=$((n + 1)); staged=$stage/$n.out
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
     awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$msrc" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $msrcRel" >&2; exit 1; }
-    grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true
-    grep '^UNRESOLVED' "$work/rlog" | cut -f2 >> "$work/unresolved.txt" || true
+    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/rlog" >> "$work/seen.txt" || true
+    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/rlog" >> "$work/unresolved.txt" || true
     awk -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
