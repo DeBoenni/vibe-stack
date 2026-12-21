@@ -1,14 +1,14 @@
-#!/bin/sh
-# render-templates.sh — the vibe-stack placeholder engine (POSIX sh).
+#!/usr/bin/env bash
+# render-templates.sh — the vibe-stack placeholder engine (bash).
 #
 # Simple {{NAME}} substitution over the templates, driven by an install map:
-#   sh render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]
+#   bash render-templates.sh -ProjectRoot <project> [-StackRoot <vibe-stack>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]
 #   -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script that
 #   contains stack/manifest.json — so the engine works unchanged from a plain clone and from
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
-# Runs wherever Vibe runs hook commands: Git Bash on native Windows, /bin/sh on Linux/macOS
-# (dash-safe, no bashisms). Dependencies: POSIX sh, awk, sed, grep, coreutils; sha256 via
+# Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
+# Dependencies: bash, awk, sed, grep, coreutils; sha256 via
 # sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
@@ -43,7 +43,7 @@
 # Safety guards (both abort before anything is written):
 #   - without -Force the engine refuses to render into a project that already has AGENTS.md or
 #     .vibe (re-init protection; -Force = explicit user-confirmed overwrite)
-#   - every rendered *.sh target must pass `sh -n`, so a template/value combination that
+#   - every rendered *.sh target must pass `bash -n`, so a template/value combination that
 #     produces broken shell (e.g. a multi-line value spilling out of a comment line) aborts
 #   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<") is a parse error
 
@@ -85,7 +85,7 @@ if [ -z "$StackRoot" ]; then
     fi
 fi
 if [ -z "$ProjectRoot" ]; then
-    echo 'usage: sh render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
+    echo 'usage: bash render-templates.sh -ProjectRoot <dir> [-StackRoot <dir>] [-Map <install-map.json>] [-Values <values.json>] [-Defaults <defaults.json>] [-DryRun] [-Force] [-Adopt]' >&2
     echo '  -StackRoot defaults to $VIBE_STACK_ROOT, else the nearest ancestor of this script containing stack/manifest.json' >&2
     exit 2
 fi
@@ -525,7 +525,7 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
             case $tgtRel in *.sh) lf=1 ;; *) lf=0 ;; esac
             awk -f "$work/render.awk" -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" -v T="$src" -v O="$staged" -v LF="$lf" > "$work/rlog" || { echo "render failed for $srcRel" >&2; exit 1; }
             case $tgtRel in *.sh)
-                sh -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails sh -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
+                bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
                 ;;
             esac
             grep '^SEEN' "$work/rlog" | cut -f2 >> "$work/seen.txt" || true

@@ -1,23 +1,23 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # analyze-agents-md.sh — compare an existing (hand-written) AGENTS.md against the information
 # vibe-stack needs at init (the {{PLACEHOLDER}}s the interview would ask for), and report what
 # is already documented vs missing. Heuristic by design: the skill uses this report to pre-fill
 # interview values and to show the user the gap analysis before deciding rewrite vs extend.
 #
-#   sh analyze-agents-md.sh <AGENTS.md> [projectRoot]
+#   bash analyze-agents-md.sh <AGENTS.md> [projectRoot]
 #
 # Output: JSON array on stdout, one object per required item:
 #   {"item":"TEST_COMMAND","status":"present|missing|auto","evidence":"line 42: <trimmed line>"}
 #   status "auto" = init derives it itself (directory name, git ls-files, git branch), not from AGENTS.md.
 # Exit 0 on success, exit 2 if the AGENTS.md file is missing.
 #
-# Runs wherever Vibe runs hook commands: Git Bash on Windows, /bin/sh on Linux/macOS (dash-safe).
+# Runs wherever Vibe runs hook commands: Git Bash on Windows, bash on Linux/macOS.
 
 set -u
 
 AgentsFile=${1:-}
 ProjectRoot=${2:-}
-[ -n "$AgentsFile" ] || { echo 'usage: sh analyze-agents-md.sh <AGENTS.md> [projectRoot]' >&2; exit 2; }
+[ -n "$AgentsFile" ] || { echo 'usage: bash analyze-agents-md.sh <AGENTS.md> [projectRoot]' >&2; exit 2; }
 [ -f "$AgentsFile" ] || { echo "AGENTS.md not found: $AgentsFile" >&2; exit 2; }
 
 # item<TAB>ERE — first case-insensitive match in AGENTS.md becomes the evidence

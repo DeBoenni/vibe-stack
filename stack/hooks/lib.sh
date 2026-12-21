@@ -1,10 +1,10 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # lib.sh — shared helpers for the vibe-stack hooks. Every hook in .vibe/hooks/ sources this
 # file:  . "$(dirname "$0")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
 #
-# POSIX sh only (dash-safe, no bashisms). Hook wire protocol (Vibe): JSON payload on stdin,
+# bash (see docs/adr/ADR-002). Hook wire protocol (Vibe): JSON payload on stdin,
 # answer via exit code + stdout JSON, fail open on error. jq is used for payload parsing when
-# present; otherwise a POSIX-awk fallback decodes the JSON string fields we need.
+# present; otherwise a bash/awk fallback decodes the JSON string fields we need.
 #
 # Keep this API stable: hook scripts rendered at init are project-owned and never overwritten
 # by vibe-stack-update, while lib.sh is class generic and may be refreshed by an update.
