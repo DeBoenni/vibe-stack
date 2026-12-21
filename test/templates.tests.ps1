@@ -1031,6 +1031,167 @@ A demo tool.
         Assert-True ($toml -match 'cmd1\\ncmd2') 'the newline must be rendered as a TOML escape, not a raw line break'
     }
 
+    Test-Case 'M-3: SIGTERM mid-render exits 143 and writes no partial project (render-templates.sh)' {
+        # Regression test for audit finding M-3 (pre-fix: the combined EXIT/HUP/INT/TERM
+        # trap deleted the staging dir on SIGTERM and the script continued, exiting 1
+        # instead of 128+signal); see docs/analyses/bash-project-surface-audit.md.
+        # The fix under test: EXIT-only cleanup trap plus trap 'exit 129' HUP /
+        # 'exit 130' INT / 'exit 143' TERM.
+        # The huge but VALID -Defaults file passes the engine's -f check (a FIFO would not)
+        # and json.awk parses it char-by-char for many seconds, giving a deterministic
+        # mid-render window in the staging phase.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-m3a-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $harness = Join-Path $t 'm3a-harness.sh'
+            $harnessContent = @'
+set -u
+STACKROOT=$1
+T=$2
+mkdir -p "$T/tmp" "$T/project"
+{ printf '{"padding":"'; head -c 100000000 /dev/zero | tr '\0' 'a'; printf '"}\n'; } > "$T/huge-defaults.json"
+TMPDIR="$T/tmp" bash "$STACKROOT/skills/vibe-stack-init/scripts/render-templates.sh" \
+  -StackRoot "$STACKROOT" -ProjectRoot "$T/project" \
+  -Map "$STACKROOT/skills/vibe-stack-init/references/install-map.json" \
+  -Defaults "$T/huge-defaults.json" > "$T/out.json" 2> "$T/err.txt" &
+pid=$!
+# Portable child enumeration: GNU/BSD ps -o first; MSYS ps has no -o option (and
+# there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
+# ($2=PID, $3=PPID).
+kids_of() {
+  local out
+  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
+  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  [[ -n $out ]] && printf '%s\n' $out
+  return 0
+}
+# Anchor: defaults.tsv is created by the output redirection when the defaults parse
+# command starts; the parse itself then runs for many seconds.
+w=''
+for i in $(seq 1 2000); do
+  w=$(ls -d "$T/tmp"/vibe-render.* 2>/dev/null | head -1)
+  [[ -n $w && -e $w/defaults.tsv ]] && break
+  sleep 0.02
+done
+echo "ANCHOR=$([[ -n $w && -e $w/defaults.tsv ]] && echo found || echo missing)"
+sleep 0.2
+# TERM the parent and its children ONCE, then keep TERMing the parent only.
+# The single child-TERM is load-bearing post-fix: the pending TERM trap is deferred
+# while the defaults-parse child runs (many seconds), so without it the bounded
+# parent-only loop below would expire and the hard-kill fallback would yield 137
+# instead of 143. Repeatedly TERMing the children is avoided because it can catch
+# the rm inside the EXIT trap handler mid-cleanup (spurious WORK_DIR_EXISTS=yes).
+# Pre-fix this choreography exits 1 (the parse command's || guard converts the
+# child's 143 into the error path) — the recorded red value.
+kill -TERM "$pid" 2>/dev/null
+for c in $(kids_of "$pid"); do kill -TERM "$c" 2>/dev/null; done
+for i in $(seq 1 100); do
+  kill -TERM "$pid" 2>/dev/null
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.05
+done
+if kill -0 "$pid" 2>/dev/null; then
+  kill -KILL "$pid" 2>/dev/null
+  for c in $(kids_of "$pid"); do kill -KILL "$c" 2>/dev/null; done
+fi
+wait "$pid"; rc=$?
+echo "SCRIPT_EXIT=$rc"
+echo "PROJECT_FILES=$(find "$T/project" -type f | wc -l)"
+echo "WORK_DIR_EXISTS=$([[ -n $w && -d $w ]] && echo yes || echo no)"
+'@
+            [System.IO.File]::WriteAllText($harness, ($harnessContent -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-Bash $harness @($stackRoot, $t) 2>&1 | Out-String
+            $props = @{}
+            foreach ($line in ($out -split "`r?`n")) {
+                if ($line -match '^([A-Z_]+)=(.*)$') { $props[$Matches[1]] = $Matches[2].Trim() }
+            }
+            Assert-True ($props.ContainsKey('SCRIPT_EXIT')) "harness did not report SCRIPT_EXIT. output: $out"
+            Assert-Equal 'found' $props['ANCHOR'] "harness anchor must fire (found); a missing anchor invalidates the mid-operation window. output: $out"
+            Assert-Equal 143 ([int]$props['SCRIPT_EXIT']) "SIGTERM mid-render must exit 143 (128+SIGTERM). output: $out"
+            Assert-Equal 0 ([int]$props['PROJECT_FILES']) "no partial project files may be written. output: $out"
+            Assert-Equal 'no' $props['WORK_DIR_EXISTS'] "staging dir must be cleaned up on the way out. output: $out"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'M-3: SIGTERM mid-analysis exits 143 with no partial JSON (analyze-agents-md.sh)' {
+        # Regression test for audit finding M-3 (pre-fix: the combined EXIT/HUP/INT/TERM
+        # trap deleted the result file mid-loop on SIGTERM and the script continued,
+        # exiting 2 with corrupt partial JSON on stdout instead of 128+signal); see
+        # docs/analyses/bash-project-surface-audit.md. The ~30MB AGENTS.md fixture
+        # matches none of the analyzer's item patterns, so each of its 20 greps
+        # full-scans it, giving a wide window. Post-fix nothing reaches stdout before
+        # the loop ends, so a SIGTERM kill must leave stdout empty.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-m3b-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $harness = Join-Path $t 'm3b-harness.sh'
+            $harnessContent = @'
+set -u
+STACKROOT=$1
+T=$2
+mkdir -p "$T/tmp"
+yes 'lorem ipsum dolor sit amet' | head -c 30000000 > "$T/AGENTS.md"
+TMPDIR="$T/tmp" bash "$STACKROOT/skills/vibe-stack-init/scripts/analyze-agents-md.sh" "$T/AGENTS.md" \
+  > "$T/out.json" 2> "$T/err.txt" &
+pid=$!
+# Portable child enumeration: GNU/BSD ps -o first; MSYS ps has no -o option (and
+# there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
+# ($2=PID, $3=PPID).
+kids_of() {
+  local out
+  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
+  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  [[ -n $out ]] && printf '%s\n' $out
+  return 0
+}
+# Wait until the loop has written its first result line, then TERM.
+f=''
+for i in $(seq 1 3000); do
+  f=$(ls "$T/tmp"/agents-md-analyze.* 2>/dev/null | head -1)
+  [[ -n $f && -s $f ]] && break
+  sleep 0.01
+done
+echo "ANCHOR=$([[ -n $f && -s $f ]] && echo found || echo missing)"
+# TERM the PARENT ONLY (proven repro choreography). TERMing the command-substitution
+# children too masks the pre-fix bug via set -e: when the substitution subshell dies
+# from SIGTERM, the hit=$(grep …) assignment returns 143 and set -e exits the script
+# 143 before the loop ends (stdout still empty) — measured: parent+child TERM gives
+# pre-fix exit 143 / 0 bytes, parent-only gives the real pre-fix behavior exit 2
+# with 281 bytes of corrupt partial JSON. (Mechanism verified by probe: child-only
+# TERM kills a set -e script 143 with the TERM trap never running; without set -e
+# the script continues.) The parent-only loop plus the hard-kill fallback below
+# guarantees the suite can never hang.
+kill -TERM "$pid" 2>/dev/null
+for i in $(seq 1 100); do
+  kill -TERM "$pid" 2>/dev/null
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.05
+done
+if kill -0 "$pid" 2>/dev/null; then
+  kill -KILL "$pid" 2>/dev/null
+  for c in $(kids_of "$pid"); do kill -KILL "$c" 2>/dev/null; done
+fi
+wait "$pid"; rc=$?
+echo "SCRIPT_EXIT=$rc"
+echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
+'@
+            [System.IO.File]::WriteAllText($harness, ($harnessContent -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-Bash $harness @($stackRoot, $t) 2>&1 | Out-String
+            $props = @{}
+            foreach ($line in ($out -split "`r?`n")) {
+                if ($line -match '^([A-Z_]+)=(.*)$') { $props[$Matches[1]] = $Matches[2].Trim() }
+            }
+            Assert-True ($props.ContainsKey('SCRIPT_EXIT')) "harness did not report SCRIPT_EXIT. output: $out"
+            Assert-Equal 'found' $props['ANCHOR'] "harness anchor must fire (found); a missing anchor invalidates the mid-operation window. output: $out"
+            Assert-Equal 143 ([int]$props['SCRIPT_EXIT']) "SIGTERM mid-analysis must exit 143 (128+SIGTERM). output: $out"
+            Assert-Equal 0 ([int]$props['STDOUT_BYTES']) "no partial JSON may reach stdout. output: $out"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue

@@ -48,7 +48,14 @@ json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 emit() { printf '{"item":"%s","status":"%s","evidence":"%s"}' "$(json_esc "$1")" "$2" "$(json_esc "$3")"; }
 
 tmp=$(mktemp "${TMPDIR:-/tmp}/agents-md-analyze.XXXXXXXX")
-trap 'rm -f "$tmp"' EXIT HUP INT TERM
+# Signal traps exit with 128+signal; the EXIT trap is the single cleanup path (it
+# also runs on the signal exit), so a signal mid-loop can no longer leave the
+# script running with the result file deleted (M-3). The || warning keeps a failed
+# cleanup (e.g. a Windows file lock) from masking the exit code under set -e.
+trap 'rm -f "$tmp" || printf "warning: could not remove result file: %s\n" "$tmp" >&2' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 for ((i = 0; i < ${#items[@]}; i += 2)); do
     item=${items[i]}
