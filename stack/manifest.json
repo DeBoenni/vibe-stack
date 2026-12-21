@@ -23,7 +23,7 @@
   "files": [
     {
       "path": "stack/hooks/lib.sh",
-      "sha256": "62a42630ef501e755df4ee95e6982b786a512d792e38d70cb5b37d445f4f004b",
+      "sha256": "86de336b63fb3ecea71885223465678fa8058785ab2e9e40cb8f91120ba43473",
       "class": "generic"
     },
     {
@@ -183,7 +183,7 @@
     },
     {
       "path": "stack/skills/idea-refine/scripts/idea-refine.sh",
-      "sha256": "21d5a103b32e89c59a1929b75dcb38619ad35829088657871925c6db816f6c43",
+      "sha256": "6e9c78cd0f5ef567da72ce700ba0a36150a2c7915efa3ad040e44342eb8af5fd",
       "class": "generic"
     },
     {
