@@ -22,6 +22,10 @@
 # default: EPHEMERAL_DIRS = ref:defaults.json#ephemeral_dirs
 # default: DEFAULT_BRANCH = main (deny_push_samples references it; an interview value wins over this default)
 
+# set -u only: failures are counted explicitly, so set -e would abort on the first failing
+# assertion instead of reporting all of them.
+set -u
+
 repoRoot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 vibeDir=$repoRoot/.vibe
 

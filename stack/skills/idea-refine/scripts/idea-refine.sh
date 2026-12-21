@@ -4,7 +4,7 @@
 # Creates docs/ideas/ when missing; prints a JSON status line on stdout
 # ({"status": "ready", "directory": "docs/ideas"}), diagnostics on stderr.
 # Runs under bash (see docs/adr/ADR-002).
-set -e
+set -euo pipefail
 
 IDEAS_DIR="docs/ideas"
 
