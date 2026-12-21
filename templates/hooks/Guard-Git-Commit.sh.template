@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # pre_tool hook on the shell tools (bash, git_bash, process_start) for git commands.
 #
 # Rules (AGENTS.md "Git" + Definition of Done):
@@ -22,6 +22,7 @@
 #
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + JSON on stdout.
 # The script runs in the session cwd (the repo root) and inspects the real index.
+# Runs under bash (see docs/adr/ADR-002).
 . "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
