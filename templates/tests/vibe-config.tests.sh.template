@@ -20,6 +20,7 @@
 # default: ALLOW_SPAWN_SAMPLES = ref:defaults.json#allow_spawn_samples
 # default: DENY_PUSH_SAMPLES = ref:defaults.json#deny_push_samples
 # default: FORBIDDEN_STAGED_FILE = ref:defaults.json#forbidden_staged_file
+# default: FORBIDDEN_STAGED_FILE_NONASCII = ref:defaults.json#forbidden_staged_file_nonascii
 # default: EPHEMERAL_DIRS = ref:defaults.json#ephemeral_dirs
 # default: DEFAULT_BRANCH = main (deny_push_samples references it; an interview value wins over this default)
 
@@ -230,6 +231,40 @@ rel='{{FORBIDDEN_STAGED_FILE}}'
 out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
 rm -rf "$trepo"
 if is_deny "$out"; then ok 'guard-git-commit-push denies committing a forbidden staged file'; else bad 'guard-git-commit-push denies committing a forbidden staged file' "no deny, got: $out"; fi
+
+# M-2 regression: a staged non-ASCII filename must reach the forbidden-pattern match
+# unquoted. Pre-fix, core.quotePath mangled the listing to "d\303\241ta.log" and the
+# trailing quote defeated the $ anchors (measured bypass). The hook lists staged
+# files NUL-separated (-z), so the raw name is what the patterns see.
+trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
+rel='{{FORBIDDEN_STAGED_FILE_NONASCII}}'
+(
+    cd "$trepo" &&
+    git init -q . &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git config core.quotePath true &&
+    printf 'x\n' > "$rel" &&
+    git add -- "$rel"
+) 2>/dev/null
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+rm -rf "$trepo"
+if is_deny "$out"; then ok 'guard-git-commit-push denies a staged non-ASCII forbidden file (M-2 quotePath bypass)'; else bad 'guard-git-commit-push denies a staged non-ASCII forbidden file (M-2 quotePath bypass)' "no deny, got: $out"; fi
+
+trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
+relCtrl=${rel%.*}.txt
+(
+    cd "$trepo" &&
+    git init -q . &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git config core.quotePath true &&
+    printf 'x\n' > "$relCtrl" &&
+    git add -- "$relCtrl"
+) 2>/dev/null
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+rm -rf "$trepo"
+if is_deny "$out"; then bad 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)' "unexpected deny, got: $out"; else ok 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)'; fi
 
 echo ''
 echo "passed: $pass  failed: $fail"
