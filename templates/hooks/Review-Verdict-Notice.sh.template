@@ -4,7 +4,7 @@
 # system message so the verdict is visible without re-reading the report.
 # Exit 0 with empty stdout (no finding) = silent pass-through.
 # Runs under bash (see docs/adr/ADR-002).
-. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
 text=$(json_get_str "$payload" response_text)

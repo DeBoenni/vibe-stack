@@ -3,7 +3,7 @@
 # new session, so agents (and humans) start from `git status` without asking.
 # Payload contract: JSON on stdin; exit 0 + structured JSON on stdout = act on it.
 # Runs under bash (see docs/adr/ADR-002).
-. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)   # the session_start payload is not needed
 

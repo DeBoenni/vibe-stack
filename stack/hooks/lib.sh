@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lib.sh — shared helpers for the vibe-stack hooks. Every hook in .vibe/hooks/ sources this
-# file:  . "$(dirname "$0")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
+# file:  . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
 #
 # bash (see docs/adr/ADR-002). Hook wire protocol (Vibe): JSON payload on stdin,
 # answer via exit code + stdout JSON, fail open on error. jq is used for payload parsing when
@@ -14,7 +14,7 @@
 # command must not take the hook down with a non-zero exit.
 set -u
 
-VIBE_TAB=$(printf '\t')
+VIBE_TAB=$'\t'
 
 # json_escape <string> — print the string as a JSON string body (without surrounding quotes)
 json_escape() {
@@ -69,7 +69,7 @@ json_get_str() {
 # Uses bash [[ =~ ]] (ERE dialect, same as grep -E). Word boundaries in patterns: \< and \>
 # (portable across GNU and BSD grep; \b and [[:<:]] are not).
 re_match()   { [[ $2 =~ $1 ]]; }
-re_match_i() { local -; shopt -s nocasematch; [[ $2 =~ $1 ]]; }
+re_match_i() { ( shopt -s nocasematch; [[ $2 =~ $1 ]] ); }
 
 # regex_escape <literal> — escape for embedding in an ERE pattern (/ is not special in ERE)
 regex_escape() { printf '%s' "$1" | sed 's/[][\.*^$(){}?+|&]/\\&/g'; }
