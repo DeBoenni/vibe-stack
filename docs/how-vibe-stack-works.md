@@ -22,8 +22,8 @@ branch without a PR and human approval.
 
 Which script language runs where is decided by surface, not OS
 ([docs/runtime-environments.md](runtime-environments.md)): everything rendered into a project
-or run inside a Vibe session (hooks, guard tests, the render engine) is POSIX sh, because Vibe
-runs hook commands in the same shell as its bash tool (Git Bash on Windows, `/bin/sh` on
+or run inside a Vibe session (hooks, guard tests, the render engine) is bash, because Vibe
+runs hook commands in the same shell as its bash tool (Git Bash on Windows, bash on
 Linux/macOS); the repo-internal tooling under `test/` stays PowerShell.
 
 ```
