@@ -6,6 +6,15 @@ recorded `stack.version`.
 
 ## Unreleased
 
+### 0.5.0 — project surface: sh → bash
+
+- Project-surface scripts are now **bash**, not POSIX sh (decision:
+  `docs/adr/ADR-002-bash-project-surface.md`, details: `docs/runtime-environments.md`):
+  every project-surface script uses `#!/usr/bin/env bash`, `hooks.toml` commands are
+  `bash .vibe/hooks/<Name>.sh`, and `lib.sh` / hook templates / the guard tests use bash
+  idioms (arrays, `[[ ]]`, `printf -v`). The render engine's syntax guard is `bash -n`.
+  Repo-side tooling (`test/*.ps1`) stays PowerShell 7. Requires Git Bash on Windows,
+  bash on Linux/macOS. No migration needed — no deployed projects exist.
 - Distribution: the repo is now an Agent Plugins 1.0 package (`plugin.json` at the root).
   Install with `git clone <repo> ~/.vibe/plugins/vibe-stack` + `/reload-plugins`; the
   meta-skills run as `/vibe-stack:vibe-stack-init` / `/vibe-stack:vibe-stack-update`. Copying the
