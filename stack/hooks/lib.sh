@@ -9,6 +9,11 @@
 # Keep this API stable: hook scripts rendered at init are project-owned and never overwritten
 # by vibe-stack-update, while lib.sh is class generic and may be refreshed by an update.
 
+# set -u for every sourcing hook: catches unset-variable bugs at the source. set -e is
+# deliberately NOT set — the fail-open contract (exit 0 on any error) means an aborting
+# command must not take the hook down with a non-zero exit.
+set -u
+
 VIBE_TAB=$(printf '\t')
 
 # json_escape <string> — print the string as a JSON string body (without surrounding quotes)

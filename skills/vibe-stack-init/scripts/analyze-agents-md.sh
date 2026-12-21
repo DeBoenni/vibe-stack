@@ -13,7 +13,7 @@
 #
 # Runs wherever Vibe runs hook commands: Git Bash on Windows, bash on Linux/macOS.
 
-set -u
+set -euo pipefail
 
 AgentsFile=${1:-}
 ProjectRoot=${2:-}

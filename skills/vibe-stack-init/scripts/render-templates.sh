@@ -47,7 +47,7 @@
 #     produces broken shell (e.g. a multi-line value spilling out of a comment line) aborts
 #   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<") is a parse error
 
-set -u
+set -euo pipefail
 
 StackRoot='' ProjectRoot='' Map='' Values='' Defaults='' DryRun=0 Force=0 Adopt=0
 while [[ $# -gt 0 ]]; do
@@ -91,14 +91,14 @@ if [[ -z $ProjectRoot ]]; then
 fi
 
 # derive defaults from the (not yet absolutized) stack root, then absolutize every path once
-[[ -z $Map ]] && Map=$StackRoot/skills/vibe-stack-init/references/install-map.json
-[[ -z $Defaults ]] && Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json
+if [[ -z $Map ]]; then Map=$StackRoot/skills/vibe-stack-init/references/install-map.json; fi
+if [[ -z $Defaults ]]; then Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json; fi
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
-[[ -n $Values ]] && Values=$(abs "$Values")
+if [[ -n $Values ]]; then Values=$(abs "$Values"); fi
 Defaults=$(abs "$Defaults")
 
 [[ -d $ProjectRoot ]] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
