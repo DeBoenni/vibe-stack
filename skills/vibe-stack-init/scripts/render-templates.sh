@@ -305,7 +305,7 @@ function render_one(T, O, LF,   buf, text, p, newtext, s, u, crlf, n, L, i, line
         line = L[i]
         chk = line; sub(/\r$/, "", chk)
         if (chk ~ /^[ \t]*(#|<!--)[ \t]*default:[ \t]*[A-Z0-9_]+[ \t]*=/) continue
-        out = out line
+        out = out chk
         if (i < n) out = out (crlf ? "\r\n" : "\n")
     }
     printf "%s", out > O
