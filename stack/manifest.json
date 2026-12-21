@@ -183,7 +183,7 @@
     },
     {
       "path": "stack/skills/idea-refine/scripts/idea-refine.sh",
-      "sha256": "f73766a369020521488a6f414591f83145078965ef71162e187cff4fc90236df",
+      "sha256": "21d5a103b32e89c59a1929b75dcb38619ad35829088657871925c6db816f6c43",
       "class": "generic"
     },
     {
@@ -403,7 +403,7 @@
     },
     {
       "path": "stack/skills/show-me-your-work/scripts/log.sh",
-      "sha256": "edee4e84f4f8836bb712c5ae4c14c0928b5a3fe6a1cbcff7647c32e575991d8e",
+      "sha256": "656e374989f1da4121fdb30be07f59650ccff0b6e86d611ecf43803d0e00663c",
       "class": "generic"
     },
     {
