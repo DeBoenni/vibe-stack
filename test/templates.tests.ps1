@@ -561,6 +561,46 @@ A demo tool.
         } finally { Pop-Location }
     }
 
+    Test-Case 'CRLF template renders without \r\r corruption on a binary-reading awk (audit H-4)' {
+        # Git Bash's awk reads files in text mode (strips \r), which hides the \r\r corruption
+        # on Windows; Linux/WSL/macOS awks read binary and keep the \r. The gawk BINMODE=1
+        # wrapper below simulates a binary-reading awk. Fixture stack files are written LF by
+        # this test; only the template is CRLF — the input the engine must survive.
+        $fs = Join-Path $tmp2 'crlfstack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        foreach ($f in @('stack/manifest.json', 'skills/vibe-stack-init/references/defaults.json')) {
+            $lf = (Get-Content -LiteralPath (Join-Path $stackRoot $f) -Raw) -replace "`r`n", "`n"
+            [System.IO.File]::WriteAllText((Join-Path $fs $f), $lf, [System.Text.UTF8Encoding]::new($false))
+        }
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "alpha`r`nbeta`r`n", [System.Text.UTF8Encoding]::new($false))
+        $cmap = Join-Path $tmp2 'crlf-map.json'
+        $mapJson = @{ entries = @(
+            @{ source = 'scratch/x.template'; target = 'out.md'; mode = 'render'; class = 'template' }
+            @{ source = 'scratch/x.template'; target = 'tool.sh'; mode = 'render'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 -Compress
+        [System.IO.File]::WriteAllText($cmap, $mapJson, [System.Text.UTF8Encoding]::new($false))
+        $realAwk = (Invoke-BashArgs @('-c', 'command -v awk') | Out-String).Trim()
+        $wrapDir = Join-Path $tmp2 'binmode-awk'
+        New-Item -ItemType Directory -Path $wrapDir -Force | Out-Null
+        $wrapper = Join-Path $wrapDir 'awk'
+        $wrapperContent = "#!/usr/bin/env bash`n" + ('exec "{0}" -v BINMODE=1 "$@"' -f $realAwk) + "`n"
+        [System.IO.File]::WriteAllText($wrapper, $wrapperContent, [System.Text.UTF8Encoding]::new($false))
+        $null = Invoke-BashArgs @('-c', "chmod +x '$(ConvertTo-BashPath $wrapper)'") 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "chmod +x on the awk wrapper failed"
+        $cproj = Join-Path $tmp2 'crlfproj'
+        New-Item -ItemType Directory -Path $cproj -Force | Out-Null
+        $cmd = "export PATH='$(ConvertTo-BashPath $wrapDir)':`"`$PATH`"; exec bash '$(ConvertTo-BashPath $engine)' -StackRoot '$(ConvertTo-BashPath $fs)' -ProjectRoot '$(ConvertTo-BashPath $cproj)' -Map '$(ConvertTo-BashPath $cmap)'"
+        $out = Invoke-BashArgs @('-c', $cmd) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "engine exit code. output: $out"
+        $md = [System.IO.File]::ReadAllText((Join-Path $cproj 'out.md'))
+        Assert-False ($md.Contains("`r`r")) "non-.sh target from a CRLF template contains \r\r: $($md -replace "`r", '<CR>' -replace "`n", '<LF>')"
+        Assert-Equal "alpha`r`nbeta`r`n" $md 'non-.sh target keeps single-CRLF line endings'
+        $sh = [System.IO.File]::ReadAllText((Join-Path $cproj 'tool.sh'))
+        Assert-Equal "alpha`nbeta`n" $sh '.sh target is written with LF endings'
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
