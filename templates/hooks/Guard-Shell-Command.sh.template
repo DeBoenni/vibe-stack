@@ -14,7 +14,7 @@
 # default: PROTECTED_DIR_LIST =
 #
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + {"decision":"deny",...}.
-. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
 cmd=$(json_get_str "$payload" command)

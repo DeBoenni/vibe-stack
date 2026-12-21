@@ -11,7 +11,7 @@
 # it is rendered into a single-quoted bash assignment below.
 # default: FAST_CHECK_COMMAND = echo FAST_CHECK_COMMAND not configured - set it to the project fast-check command
 # default: DEFAULT_BRANCH = main
-. "$(dirname "$0")/lib.sh" 2>/dev/null || exit 0
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
 FAST_CHECK_COMMAND='{{FAST_CHECK_COMMAND}}'
