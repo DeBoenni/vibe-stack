@@ -406,6 +406,35 @@ try {
         Assert-False (Test-Path -LiteralPath (Join-Path $bproj 'AGENTS.md')) 'nothing may be written'
     }
 
+    Test-Case 'engine decodes \uXXXX escapes with b-f hex digits correctly (M-8)' {
+        # Wire-format \u escapes via a values file: b-f hex digits (the M-8 defect class),
+        # uppercase hex, the 0x7f/0x80 decode/literal boundary, invalid hex and non-ASCII
+        # (literal passthrough). Escaped control chars decode in render.awk after the TSV
+        # transport, so \u000d -> CR renders exactly (measured); raw control bytes in the
+        # JSON source are the L-9 truncation class.
+        $fs = Join-Path $tmp2 'hexstack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination (Join-Path $fs 'skills/vibe-stack-init/references/defaults.json')
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "value={{NAME}}`n", [System.Text.UTF8Encoding]::new($false))
+        $hmap = Join-Path $tmp2 'hex-map.json'
+        @{ entries = @(@{ source = 'scratch/x.template'; target = 'x.txt'; mode = 'render'; class = 'template' }) } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $hmap
+        $hproj = Join-Path $tmp2 'hexproj'
+        New-Item -ItemType Directory -Path $hproj -Force | Out-Null
+        # wire-format \u escapes: \u002d=- \u003d== \u003c=< \u003e=> \u002f=/ \u002D=- (uppercase)
+        # \u000d=CR \u007f=DEL (both decode) \u0080 \u00e9 \u00zz (literal passthrough)
+        $hvals = Join-Path $tmp2 'hex-values.json'
+        [System.IO.File]::WriteAllText($hvals, '{"NAME": "a\u002db\u003dc\u003cd\u003ee\u002ff\u002Dg\u000dh\u007fi\u0080j\u00e9k\u00zzz"}', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $hproj, '-Map', $hmap, '-Values', $hvals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $hproj 'x.txt'))
+        $expected = 'value=a-b=c<d>e/f-g' + [char]13 + 'h' + [char]0x7f + 'i\u0080j\u00e9k\u00zzz' + "`n"
+        Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; boundary/invalid/non-ASCII stay literal'
+    }
+
     Test-Case 'engine auto-discovers the stack root from its own location (no -StackRoot)' {
         $aproj = Join-Path $tmp2 'autodisc'
         New-Item -ItemType Directory -Path $aproj -Force | Out-Null

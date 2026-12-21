@@ -399,3 +399,22 @@ Residual risks / follow-ups from slice 1:
   (`"\u0063ommand"` extracts empty → ALLOW); (c) duplicate `command` keys — the fallback
   takes the first, strict JSON last-wins. All three predate slice 2. Recommended: triage
   together with L-2 (`json_get_str` scoping, slice 6).
+
+## Fix status — slice 9 (M-8, engine hexval), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **M-8: fixed-in-slice-9 (measured).** `hexval` in the embedded `jsonlib.awk`
+  (`skills/vibe-stack-init/scripts/render-templates.sh`) is now index-based
+  (`index("0123456789abcdef", tolower(c))`), matching the lib.sh fix from slice 2.
+  Exhaustive verification: all 65536 four-hex-digit inputs decode correctly in both
+  cases (0 mismatches; invalid or truncated (<4 chars) inputs return -1, longer inputs
+  read the first 4 — all live callers pass exactly 4). Regression test:
+  'engine decodes \uXXXX escapes with b-f hex digits correctly (M-8)' in
+  test/templates.tests.ps1 — vectors cover b-f digits, uppercase hex, the 0x7f/0x80
+  decode/literal boundary, invalid hex and non-ASCII (literal passthrough), and
+  \u000d -> CR (escaped control chars decode in render.awk after the TSV transport;
+  raw control bytes in the JSON source are the L-9 class) — red pre-fix (repo suite
+  36/1 exit 1; old engine renders wrong chars incl. LF-for-CR), green post-fix
+  (repo suite 37/0 exit 0, fresh render exit 0 + rendered guard suite 17/0 exit 0,
+  project-local 15/0 exit 0). The engine's strict invalid-escape-letter behavior
+  (PARSE_ERROR) and the < 0x80 literal rule are unchanged. Residual: measured on
+  gawk 5.4.2 only (mawk class tracked in slice 7 / M-4).
