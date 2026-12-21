@@ -17,8 +17,8 @@ set -u
 
 AgentsFile=${1:-}
 ProjectRoot=${2:-}
-[ -n "$AgentsFile" ] || { echo 'usage: bash analyze-agents-md.sh <AGENTS.md> [projectRoot]' >&2; exit 2; }
-[ -f "$AgentsFile" ] || { echo "AGENTS.md not found: $AgentsFile" >&2; exit 2; }
+[[ -n $AgentsFile ]] || { echo 'usage: bash analyze-agents-md.sh <AGENTS.md> [projectRoot]' >&2; exit 2; }
+[[ -f $AgentsFile ]] || { echo "AGENTS.md not found: $AgentsFile" >&2; exit 2; }
 
 # item<TAB>ERE — first case-insensitive match in AGENTS.md becomes the evidence
 items='
@@ -52,9 +52,9 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 tab=$(printf '\t')
 
 printf '%s\n' "$items" | while IFS="$tab" read -r item pat; do
-    [ -n "$item" ] || continue
+    [[ -n $item ]] || continue
     hit=$(grep -n -i -E -m1 -- "$pat" "$AgentsFile" 2>/dev/null || true)
-    if [ -n "$hit" ]; then
+    if [[ -n $hit ]]; then
         ln=${hit%%:*}
         txt=$(printf '%s' "$hit" | cut -d: -f2- | sed 's/^ *//; s/ *$//' | cut -c1-120)
         printf '{"item":"%s","status":"present","evidence":"line %s: %s"}\n' "$item" "$ln" "$(json_esc "$txt")"
@@ -67,9 +67,9 @@ printf '['
 emit PROJECT_NAME auto 'derived from the project directory name'
 printf ','
 emit LAYOUT auto 'derived via git ls-files at init'
-if [ -n "$ProjectRoot" ] && command -v git >/dev/null 2>&1 && git -C "$ProjectRoot" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [[ -n $ProjectRoot ]] && command -v git >/dev/null 2>&1 && git -C "$ProjectRoot" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     b=$(git -C "$ProjectRoot" symbolic-ref --short refs/heads/HEAD 2>/dev/null || git -C "$ProjectRoot" branch --show-current 2>/dev/null)
-    if [ -n "$b" ]; then printf ','; emit DEFAULT_BRANCH auto "derived from git: $b"; else printf ','; emit DEFAULT_BRANCH missing 'not a git repo; interview asks'; fi
+    if [[ -n $b ]]; then printf ','; emit DEFAULT_BRANCH auto "derived from git: $b"; else printf ','; emit DEFAULT_BRANCH missing 'not a git repo; interview asks'; fi
 else
     printf ','
     emit DEFAULT_BRANCH missing 'no project root / not a git repo; interview asks'

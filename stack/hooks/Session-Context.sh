@@ -8,13 +8,13 @@
 payload=$(cat)   # the session_start payload is not needed
 
 branch=$(git branch --show-current 2>/dev/null)
-if [ -z "$branch" ]; then
+if [[ -z $branch ]]; then
     branch=$(git rev-parse --short HEAD 2>/dev/null)
 fi
 status=$(git status --porcelain 2>/dev/null)
-if [ -n "$status" ]; then
+if [[ -n $status ]]; then
     count=$(printf '%s\n' "$status" | wc -l | tr -d ' ')
-    if [ "$count" -gt 50 ]; then
+    if [[ $count -gt 50 ]]; then
         status=$(printf '%s\n' "$status" | head -n 50)
         status="$status
 ... ($count entries total)"

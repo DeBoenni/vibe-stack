@@ -18,10 +18,10 @@ FAST_CHECK_COMMAND='{{FAST_CHECK_COMMAND}}'
 
 if out=$(bash -c "$FAST_CHECK_COMMAND" 2>&1); then rc=0; else rc=$?; fi
 # the stub default prints a notice and exits 0 — stay silent in that case
-if printf '%s' "$out" | grep -q 'not configured'; then
+if [[ $out == *'not configured'* ]]; then
     exit 0
 fi
-if [ "$rc" -ne 0 ]; then
+if [[ $rc -ne 0 ]]; then
     emit_sysmsg "Fast checks failed after the last edit (fix the output, do not weaken the check):
 $out"
 fi
