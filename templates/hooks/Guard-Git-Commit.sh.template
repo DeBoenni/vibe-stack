@@ -36,37 +36,52 @@ if re_match_i "git[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
 elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
 elif re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
-    forbidden=$(cat <<'EOF'
+    forbiddenRaw=$(cat <<'EOF'
 ^out[/\\]
 \.log$
 \.(nupkg|dll|zip)$
 {{FORBIDDEN_PATTERN_LIST}}
 EOF
 )
-    # comma-separated values are accepted too: split into one ERE per line, trimming spaces
-    forbidden=$(printf '%s\n' "$forbidden" | tr ',' '\n' | sed 's/^ *//; s/ *$//')
-    fixtureList=$(printf '%s' '{{FIXTURE_DIR_LIST}}' | tr ',' ' ')
-    deny=$(git diff --cached --name-only 2>/dev/null | while IFS= read -r path; do
-        [[ -n $found ]] && break
-        [[ -n $path ]] || continue
-        isFixture=0
-        for d in $fixtureList; do
-            d=${d%/}   # a trailing slash would make the pattern require a double separator
-            [[ -n $d ]] || continue
-            esc=$(regex_escape "$d")
-            if re_match_i "^${esc}[/\\\\]" "$path"; then isFixture=1; break; fi
+    # comma-separated values are accepted too: split into one ERE per entry, trimming spaces
+    forbiddenPatterns=()
+    while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        IFS=',' read -ra parts <<< "$line"
+        for pat in "${parts[@]}"; do
+            pat="${pat#"${pat%%[![:space:]]*}"}"
+            pat="${pat%"${pat##*[![:space:]]}"}"
+            [[ -n $pat ]] && forbiddenPatterns+=("$pat")
         done
-        if [[ $isFixture -eq 0 ]]; then
-            while IFS= read -r pat; do
-                [[ -n $pat ]] || continue
-                if re_match_i "$pat" "$path"; then
-                    found=1
-                    printf '%s' "staged file '$path' must not be committed (forbidden path patterns; only synthetic fixtures under the fixture dirs are allowed)"
-                    break
-                fi
-            done <<< "$forbidden"
+    done <<< "$forbiddenRaw"
+    # fixture dirs exempt from the forbidden patterns (comma- or space-separated)
+    IFS=', ' read -ra fixtureDirs <<< '{{FIXTURE_DIR_LIST}}'
+
+    # is_forbidden_staged_path <path> — print the deny reason and return 0 when the path
+    # matches a forbidden pattern; return 1 when under a fixture dir or matching nothing.
+    is_forbidden_staged_path() {
+        local path=$1 d esc pat
+        for d in "${fixtureDirs[@]}"; do
+            [[ -n $d ]] || continue
+            esc=$(regex_escape "${d%/}")   # a trailing slash would require a double separator
+            re_match_i "^${esc}[/\\\\]" "$path" && return 1   # fixture: allowed
+        done
+        for pat in "${forbiddenPatterns[@]}"; do
+            if re_match_i "$pat" "$path"; then
+                printf 'staged file %s must not be committed (forbidden path patterns; only synthetic fixtures under the fixture dirs are allowed)' "'$path'"
+                return 0
+            fi
+        done
+        return 1
+    }
+
+    deny=''
+    while IFS= read -r path; do
+        [[ -n $path ]] || continue
+        if deny=$(is_forbidden_staged_path "$path"); then
+            break
         fi
-    done)
+    done < <(git diff --cached --name-only 2>/dev/null)
     [[ -n $deny ]] && emit_deny "$deny"
 fi
 exit 0
