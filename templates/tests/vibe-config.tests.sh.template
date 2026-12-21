@@ -96,6 +96,8 @@ if [[ -f $agentsMd ]]; then
     ephemeralList=$(printf '%s' '{{EPHEMERAL_DIRS}}' | tr ',' ' ')
     checked=0
     missingPaths=0
+    tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
+    trap 'rm -f "$tmpfile"' EXIT
     grep -oE '`[^`]+`' "$agentsMd" | tr -d '`' | while IFS= read -r p; do
         case $p in
             [A-Za-z0-9_.]*) ;;                  # must start with a path-name char (skips /bin/bash, C:\...)
@@ -117,11 +119,10 @@ if [[ -f $agentsMd ]]; then
             echo "CHECK $p"
             [[ -e $repoRoot/$p ]] || echo "MISSING $p"
         fi
-    done > "$repoRoot/.vibe-config-tests.tmp.$$"
-    checked=$(grep -c '^CHECK ' "$repoRoot/.vibe-config-tests.tmp.$$" || true)
-    missingPaths=$(grep -c '^MISSING ' "$repoRoot/.vibe-config-tests.tmp.$$" || true)
-    grep '^MISSING ' "$repoRoot/.vibe-config-tests.tmp.$$" >&2 || true
-    rm -f "$repoRoot/.vibe-config-tests.tmp.$$"
+    done > "$tmpfile"
+    checked=$(grep -c '^CHECK ' "$tmpfile" || true)
+    missingPaths=$(grep -c '^MISSING ' "$tmpfile" || true)
+    grep '^MISSING ' "$tmpfile" >&2 || true
     assert_eq 'AGENTS.md: knowledge-map paths checked' 1 "$([[ $checked -gt 0 ]] && echo 1 || echo 0)"
     assert_eq 'AGENTS.md: every knowledge-map path exists (or is ephemeral)' 0 "$missingPaths"
 else
