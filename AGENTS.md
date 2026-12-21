@@ -27,11 +27,11 @@ vibe-stack/
   LICENSE
   plugin.json
   README.md
-  docs/  (24 files)
+  docs/  (27 files)
   skills/  (6 files)
   stack/  (111 files)
   templates/  (28 files)
-  test/  (5 files)
+  test/  (6 files)
   references/  (gitignored vendored source material - read-only)
 ```
 
@@ -41,7 +41,7 @@ One line per artifact. Every repo-relative path named in this section must exist
 gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 
 - `docs/README.md` — documentation index
-- `docs/adr/` — architecture decision records (ADR-001..003)
+- `docs/adr/` — architecture decision records (ADR-001..004)
 - `docs/plans/` — plans, draft and executed with measured results
 - `docs/analyses/` — analyses (e.g. the skills audit)
 - `docs/ideas/` — ideas not yet promoted to plans
@@ -70,8 +70,12 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
   bash (`#!/usr/bin/env bash`; arrays, `[[ ]]`, `printf -v`), invoked as
   `bash .vibe/hooks/<Name>.sh`; the repo surface is PowerShell 7 (`pwsh`,
   `#Requires -Version 7.0`) under `test/`.
-- LF line endings for every `*.sh` (pinned by `.gitattributes`); the render engine writes
-  `*.sh` targets with LF.
+- LF line endings for canonical sources, pinned in `.gitattributes` (`stack/**`, `templates/**`,
+  `skills/**`, `docs/**`, `test/**`, named root files, and `*.sh` everywhere; `eol=lf` overrides
+  `core.autocrlf` — see docs/adr/ADR-004). Human-owned rendered files (`.vibe/` non-`.sh`, this
+  file, `CONSTRAINTS.md`) are deliberately unpinned. The render engine writes `*.sh` targets
+  with LF. Manifest hashes are of LF-normalized bytes (ADR-004 D2) — do not "fix" the
+  normalization in `test/regenerate-manifest.ps1` or `test/manifest.tests.ps1`.
 - Regexes are ERE only: case-insensitive via `grep -i` or `[[ =~ ]]`, word boundaries `\<` `\>`
   (`\b` is not portable). Hooks fail open: answer via exit code + stdout JSON; jq optional.
 - No runtime downloads or installs: hooks and the render engine need only bash, awk, sed, grep,
