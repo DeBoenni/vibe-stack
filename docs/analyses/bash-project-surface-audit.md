@@ -1,0 +1,306 @@
+# bash-project-surface audit — findings, evidence, verdict
+
+> **Audit record** — read-only audit of `feat/bash-project-surface` executed 2026-12-21
+> (Windows + Git Bash). Scope: `git diff dev...HEAD`, merge-base `50603bb`, HEAD `6609ef2`
+> (22 commits, 34 files; the branch had moved +3 commits since the audit was drafted —
+> perf commits `6ba1082`, `0fbd7ee`, `6609ef2` — re-scoped to current HEAD).
+> Verdict: **REQUEST CHANGES**. Fix prompt: [bash-project-surface-audit-fix-prompt.md](../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md).
+
+Baseline reproduced by the auditor: `pwsh -NoProfile -File test/run-tests.ps1` → exit 0,
+34 passed / 0 failed; real render into a temp dir → exit 0, 138 files, 1.9s; rendered
+`bash test/vibe-config.tests.sh` → exit 0, 15 passed / 0 failed.
+
+Method: three read-only audit lanes (render engine / hooks+lib.sh security / tests+manifest+docs)
+plus independent re-verification of every high finding by the main session. Evidence labels:
+**measured** = executed with command + output + exit code; **inferred** = code reading only.
+Environment: bash 5.3.20, gawk 5.4.2, **jq absent** (default Git for Windows state),
+`core.autocrlf=true`. Ubuntu/WSL/mawk not executed.
+
+Finding IDs are stable; the fix prompt references them. "Pre-existing" means the pattern
+already existed at merge-base `50603bb` and was carried through the branch's rewrites.
+
+## High
+
+### H-1 — Arbitrary code injection via rendered placeholder values (measured, pattern pre-existing)
+
+- **Files:** `templates/hooks/Guard-Git-Commit.sh.template:30` (also
+  `Validate-Subagent-Spawn.sh.template:30`, `Guard-Shell-Command.sh.template:32`,
+  `Run-Fast-Checks.sh.template:17`, `Run-Tests-After-Test-Engineer.sh.template:17`);
+  substitution engine `skills/vibe-stack-init/scripts/render-templates.sh`.
+- **Finding:** placeholder values are substituted raw into single-quoted shell assignments,
+  herestrings and `[[ ]]` contexts — no escaping or validation. `DEFAULT_BRANCH` is
+  auto-detected from `git branch --show-current` during init, and git refnames may contain
+  `' $ ( ) ;` (verified: `git check-ref-format` accepts them).
+- **Evidence (reproduced by auditor):** values.json with
+  `"DEFAULT_BRANCH": "main'; touch /tmp/l2-1-pwned; #"` → render exit 0; injected line at
+  rendered `Guard-Git-Commit.sh:25` (`defaultBranch='main'; touch /tmp/l2-1-pwned; #'`);
+  `bash -n` passes; executing the hook with a benign payload created the marker file.
+- **Blast radius:** any project initialized from attacker-influenced repo content; injected
+  code runs with user privileges on every pre_tool hook invocation.
+- **Fix direction:** per-placeholder validation at render time (refname format +
+  metacharacter rejection for `DEFAULT_BRANCH`; integer checks for numeric values) and/or
+  escaping on substitution. Design choice (reject vs escape for free-text values) is a
+  human decision — prototype and recommend.
+
+### H-2 — `\uXXXX` mangling in the awk JSON fallback bypasses deny matrices when jq is absent (measured, acknowledged-but-unfixed in plan §8)
+
+- **File:** `stack/hooks/lib.sh:61` (`else out = out e` in `json_get_str` awk fallback).
+- **Finding:** unknown escapes are appended literally (`\u002d` → `u002d`), so the hook
+  inspects a different command string than the one Vibe JSON-decodes and executes.
+- **Evidence (reproduced by auditor):** jq absent (`command -v jq` rc=1);
+  `echo '{"tool_input":{"command":"git push \u002d\u002dforce origin main"}}' | bash …/Guard-Shell-Command.sh`
+  → exit 0, empty stdout (ALLOW); pwsh `ConvertFrom-Json` decodes the same payload to
+  `git push --force origin main`.
+- **Blast radius:** all JSON-parsing guard hooks on every jq-less machine — the default
+  Git for Windows / default distro install. Silent bypass of every deny rule.
+- **Fix direction:** decode `\uXXXX` in the awk fallback (a `hexval` helper already exists
+  in the engine's `jsonlib.awk` to adapt); at minimum document the bypass in lib.sh and
+  `docs/runtime-environments.md`.
+
+### H-3 — Manifest sha256 entries hash CRLF working-tree bytes, not LF git blobs (measured, pre-existing at 50603bb, perpetuated by branch manifest regen 3df7db9)
+
+- **Files:** `stack/manifest.json` files[]; `test/manifest.tests.ps1:27-35`;
+  `test/regenerate-manifest.ps1`.
+- **Finding:** 106/110 manifest entries match this machine's CRLF working-tree bytes, not
+  the LF blob content. Hash verification is machine-dependent.
+- **Evidence (reproduced by auditor):** `stack/skills/architect/SKILL.md` — blob (LF)
+  sha256 `a4506e20…` ≠ manifest `b1185c97…` = CRLF worktree hash;
+  `git ls-files --eol` → `i/lf w/crlf attr/`; `core.autocrlf=true` (system); same mismatch
+  already present in `git show 50603bb:stack/manifest.json`.
+- **Blast radius:** the pwsh suite and update hash-checks fail on any LF checkout
+  (Linux/macOS/Windows autocrlf=false) — contradicting the branch-rewritten
+  `docs/runtime-environments.md` cross-platform claims.
+- **Fix direction:** pin endings repo-wide (`.gitattributes`), `git add --renormalize`,
+  regenerate the manifest from LF bytes (or hash blob content). Shares its root cause
+  with H-4 and L-4 — fix the class once.
+
+### H-4 — Silent `\r\r\n` corruption of non-`.sh` rendered targets from CRLF templates on binary-reading awks (measured via simulation; mechanism pre-existing, carried into rewritten `render_one`)
+
+- **File:** `skills/vibe-stack-init/scripts/render-templates.sh:300-311` (`render_one`
+  output loop: `out = out line` keeps the trailing `\r`; separator adds `crlf ? "\r\n"`).
+- **Finding:** on awks that read files in binary mode (Linux/WSL/macOS), a CRLF template
+  renders non-`.sh` targets (`.md`, `.toml`, `hooks.toml`) with `\r\r\n` on every line,
+  exit 0, silent. `.sh` targets are safe (`gsub(/\r/,"")` at :301). Latent on Git Bash
+  (MSYS text-mode reads strip `\r`).
+- **Evidence:** lane measured via `awk -v BINMODE=1` wrapper simulation (`od -c` shows
+  `\r \r \n`); auditor verified the code mechanism and that the same `crlf` logic exists
+  at base (dev lines 310-319). Reachable because `.gitattributes` covers only `*.sh`,
+  not `*.template` (see L-4).
+- **Blast radius:** rendered docs/TOML corruption on supported Linux targets; silent.
+- **Fix direction:** build output from the `\r`-stripped line (`chk`) and emit one
+  separator per line; or normalize all render output to LF.
+
+## Medium
+
+### M-1 — Deny matrices bypassable via git global options and shell semantics (measured, pre-existing on dev)
+
+- **Files:** `templates/hooks/Guard-Shell-Command.sh.template:22-27`,
+  `templates/hooks/Guard-Git-Commit.sh.template:33`.
+- **Evidence (reproduced by auditor):** `git -C sub push origin main`,
+  `git --git-dir=x push origin main` → empty stdout (ALLOW) while plain form denies; lane
+  also measured `git push --''force`, `f=--force; git push $f`, `rm -rf $HOME` (vs denied
+  `rm -rf ~`). Case/whitespace/tab variants ARE denied. Same regex shape exists on dev.
+- **Fix direction:** deny `git -C`/`-c`/`--git-dir` forms; strip `''`/`""` concatenations
+  before matching; document in `runtime-environments.md` + template headers that the
+  matrix is defense-in-depth, not a security boundary. Add bypass samples to
+  `references/defaults.json` deny lists.
+
+### M-2 — git `core.quotePath` quoting defeats staged-file patterns (measured)
+
+- **File:** `templates/hooks/Guard-Git-Commit.sh.template:84`.
+- **Evidence (reproduced by auditor):** scratch repo with only `dáta.log` staged →
+  `git diff --cached --name-only` outputs `"d\303\241ta.log"`; hook → exit 0, empty
+  stdout (ALLOW); control `normal.log` → deny. The trailing `"` defeats `$` anchors.
+- **Fix direction:** `git -c core.quotePath=false diff --cached --name-only` or `-z` with
+  `read -d ''`.
+
+### M-3 — Signal traps don't exit (measured by lane)
+
+- **Files:** `render-templates.sh:121`, `analyze-agents-md.sh:51`
+  (`trap 'rm -rf "$work"' EXIT HUP INT TERM`).
+- **Evidence:** self-signal demo — handler runs, script continues after TERM, exit 0.
+  Ctrl-C during the tar write can delete staging mid-pipe → partial project write +
+  re-init guard blocks retry without `-Force`.
+- **Fix direction:** `trap 'rm -rf "$work"; exit 130' INT` (143 TERM, 129 HUP); keep EXIT
+  trap for normal paths.
+
+### M-4 — mawk unverified on a supported target; in-script comment overstates verification (measured contradiction; risk inferred)
+
+- **Files:** `render-templates.sh:125-128` (comment claims mawk smoke test), `:287`
+  (`split("", arr)` array-clear), all repeated `awk -f` call sites; plan header
+  `docs/plans/bash-modernization-followup/plan.md:10-12` says the test is NOT done.
+- **Risk (inferred):** repeated `-f` concatenation semantics and `split("")` clearing on
+  Ubuntu's mawk 1.3.4; under the new batching (6ba1082) one leaked per-job state corrupts
+  many files instead of one.
+- **Fix direction:** run the planned Ubuntu/WSL smoke test, or adopt the plan's own
+  sidestep (runtime `cat` concatenation + single `-f`; explicit `delete` loops). Fix the
+  overstated comment either way. Cannot be verified on a Windows-only host — record as
+  residual risk if deferred.
+
+### M-5 — Stale install instructions in branch-rewritten doc (measured)
+
+- **File:** `docs/runtime-environments.md:48-49` prescribes
+  `~/.vibe/skills/vibe-stack-init` + `/vibe-stack-init`, contradicting `README.md:89-91`
+  (user-level plugin install) and the plugin model this repo now ships.
+- **Fix direction:** rewrite to plugin install + `/vibe-stack:vibe-stack-init`.
+
+### M-6 — `json_escape` emits invalid JSON for C0 control chars (measured by lane)
+
+- **File:** `stack/hooks/lib.sh:20-27` (only `\n \r \t` escaped).
+- **Evidence:** `emit_deny` with a `\x01` byte → strict JSON parsers reject the output →
+  Vibe fails open → the guard action is lost. Reachable via staged filenames embedded in
+  deny reasons (directly on Linux, where control-byte filenames are legal).
+- **Fix direction:** escape all C0 controls as `\u00XX`.
+
+### M-7 — Find-Bash `Get-Command` shortcut can resolve WSL's System32 bash.exe (existence measured; capture inferred)
+
+- **File:** `test/templates.tests.ps1:37-55`.
+- **Evidence:** `Test-Path C:\Windows\System32\bash.exe` → True on this machine; Git bash
+  wins here only because of PATH order. On WSL machines with different PATH order, engine
+  invocations would run inside WSL where `C:\` paths are invalid.
+- **Fix direction:** try curated Git candidates first; reject `*\System32\*` results.
+
+## Low
+
+| ID | File:line | Finding | Fix direction |
+|---|---|---|---|
+| L-1 | `Validate-Subagent-Spawn.sh.template:23-27,46` | Fails **closed** on malformed/empty payload (deny JSON) — contradicts the fail-open contract in spirit; empty `config_name` skips the allowlist | Distinguish unparseable payload (exit 0 silent) from parsed-but-invalid (deny) |
+| L-2 | `stack/hooks/lib.sh:35-40` | `json_get_str` reads the first key occurrence anywhere in the payload, not `tool_input.<key>` | Scope extraction to `tool_input` (jq: `.tool_input[$k]?`) |
+| L-3 | `Guard-Shell-Command.sh.template:43-46` | Custom `FORBIDDEN_COMMAND_RULES` line without a TAB silently no-ops (pattern matches, reason empty) | Validate rule lines at render/init; abort or warn |
+| L-4 | `.gitattributes:1` | Only `*.sh text eol=lf` pinned; `*.sh.template`, `*.toml.template`, `stack/**/*.md` unpinned (`attr/` empty) | Extend pin; shares root cause with H-3/H-4 |
+| L-5 | `CHANGELOG.md:7-30` | "## Unreleased" contains `### 0.5.1` and `### 0.5.0` headings while plugin.json/manifest declare 0.5.1; no git tags exist | Move entries under released headings or tag releases |
+| L-6 | `docs/runtime-environments.md:85-86` | Stale hook-writing rules: doc says `dirname "$0"` sourcing and `grep -Ei` matching; actual code uses `${BASH_SOURCE[0]}` and `[[ =~ ]]` | Update the doc |
+| L-7 | `templates/tests/vibe-config.tests.sh.template:174-193` | Vacuous-pass sample assertions: empty rendered sample list gives 0==0 → silent pass | Assert sample count > 0 before comparing |
+| L-8 | `test/*.ps1` | Coverage gaps: no vibe-stack-update behavioral tests; 4 hooks (Review-Verdict-Notice, Run-Fast-Checks, Run-Tests-After-Test-Engineer, Session-Context) get only `bash -n`; **no LF/CRLF assertion anywhere**; default-branch render's guard suite never executed; regenerate-manifest.ps1 untested | Add the missing tests (see fix prompt slice 6) |
+| L-9 | `render-templates.sh:187-199,360` | "JSON inputs are parsed strictly" (header) overstated: invalid escapes in *unreferenced* values never validated; raw control chars inside strings silently truncate values via TSV transport | Validate escapes/control chars in `parse_string_raw` |
+| L-10 | `analyze-agents-md.sh:47` | `json_esc` escapes only `\` and `"` — raw tab/CR bytes emitted in JSON strings (pre-existing) | Escape `\t \r \n` |
+| L-11 | `analyze-agents-md.sh:74` | `b=$(git … \|\| git …)` aborts under `set -e` with no JSON if both git commands fail (corrupt HEAD edge) | Append `\|\| true` |
+| L-12 | `render-templates.sh:505-513` | copy-tree semantics changed vs base: `cp -r` preserves empty dirs (absent from manifest/`written` count) and dereferences symlinks; no current effect (no empty dirs/symlinks in stack/) | Document semantics or expand per-file as base did |
+| L-13 | `render-templates.sh:405-406` | hashjoin fixed-width `substr` parse of sha256sum output breaks on escaped-filename form (leading `\`) | Use `sha256sum --zero` + `RS='\0'`, or reject such paths |
+| L-14 | `stack/hooks/lib.sh:15` + array iterations | `set -u` + `"${arr[@]}"` on empty arrays errors on bash ≤ 4.3 → hook exits 1 → fail-open (inferred; out-of-scope targets per ADR-002) | `${arr[@]+...}` idiom or document bash ≥ 4.4 |
+| L-15 | `stack/hooks/Session-Context.sh:10-25` | Outside a git repo, emits "branch: \n(clean working tree)" — git errors swallowed, reported as clean | Distinguish "not a repo" from "clean tree" |
+| L-16 | `docs/plans/test-suite-performance/plan.md` §4.1 | Plan section prescribes a pure-bash BASH_REMATCH rewrite that its own header records as deviated from (renderer stays in awk, batched) | Amend §4.1 inline |
+
+## Judged acceptable (no action)
+
+- `skills/vibe-stack-update/SKILL.md:39` `sh .vibe/hooks/...` — historical/conditional
+  description of 0.4.x projects, not an invocation instruction.
+- `docs/adr/ADR-001…:29`, `CHANGELOG.md:67` `sh` references — historical record; plans
+  forbid rewriting history.
+- `TEST_COMMAND`/`FAST_CHECK_COMMAND` repo-file detection (`Run-Fast-Checks.sh.template:17-24`)
+  — documented trust tradeoff; worth recording in ADR-002 "Accepted trades".
+
+## Coverage matrix (ADR-002 D1–D5 + plan claims)
+
+| Item | Status | Evidence |
+|---|---|---|
+| D1 shebang | verified | 13/13 repo + 8/8 rendered `#!/usr/bin/env bash` |
+| D2 invocation strings | verified | 7/7 hooks.toml `bash .vibe/hooks/<Name>.sh`; stale-`sh` grep clean except acceptable historical refs |
+| D3 modernization (C2/C3/S1–S4/M1–M3/L1–L3) | verified | all confirmed applied; zero pipe-to-while project-wide |
+| D4 versioning | verified | plugin.json = manifest = 0.5.1; migration notes present (L-5 placement issue) |
+| D5a LF endings | verified on Git Bash; **failed as cross-platform claim** | H-3, H-4 |
+| D5b ERE-only regexes | verified | no `\b`/`grep -P`/`[[:<:]]` |
+| D5c fail-open contract | verified with exceptions | L-1, M-6 |
+| D5d jq-optional parsing | present; **bypass found** | H-2 |
+| D5e pwsh repo tooling | verified | suite exit 0, 34/0 (reproduced) |
+| C1 log.sh CRLF | verified fixed | CR census clean |
+| C4 unbound `found` | verified resolved | no `found` remains; staged deny re-tested firing |
+| Perf commits output-preserving | verified | 138/138 byte-identical base/mid/HEAD, tar + no-tar; 37.2s → 5.0s → 2.0s |
+| "34 passed / 0 failed" | reproduced | auditor run: exit 0, 34/0 |
+| Rendered guard tests | reproduced | auditor run: exit 0, 15/0 |
+| Ubuntu/WSL/mawk run | not run | no Linux host; consistent with plans |
+
+## Commands run by the auditor (main session)
+
+`git rev-list --count dev..HEAD` (22) · `git diff --stat dev...HEAD` (34 files) ·
+`bash -n` over all project-surface `.sh` (all OK) · shebang audit (13/13) · stale-`sh` grep ·
+CRLF census over `*.sh`/`*.template`/`*.toml` (clean) ·
+`pwsh -NoProfile -File test/run-tests.ps1` (exit 0, 34/0) · dry-run render (exit 0) ·
+real render into `/tmp/vibe-stack-audit.EA7Et2/project` (exit 0, 138 files, 1.9s) ·
+rendered `bash test/vibe-config.tests.sh` (exit 0, 15/0) · manifest hash check
+(110 files, 0 mismatches on this CRLF machine — see H-3) · blob-vs-worktree-vs-manifest
+sha256 comparison (H-3 evidence) · hook smoke payloads incl. adversarial bypasses
+(H-1, H-2, M-1, M-2 reproductions) · `git ls-files --eol` · `git check-attr`.
+
+## Re-verification status — 2026-12-21, HEAD `bdc470f` (branch `fix/bash-surface-audit-findings`)
+
+> Slice references follow the fix prompt
+> (`docs/plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md`). Baselines
+> reproduced on this HEAD: repo suite exit 0, 34 passed / 0 failed; fresh render exit 0,
+> 138 files; rendered guard suite exit 0, 15/0; jq absent; `core.autocrlf=true`;
+> bash 5.3.20, gawk 5.4.2. Evidence labels as defined in the header above: **measured** =
+> executed with command + output + exit code; **inferred** = code/doc reading only.
+
+- **H-1: reproduced (measured, slice 0).** Render exit 0 with
+  `DEFAULT_BRANCH="main'; touch /tmp/h1-repro-pwned; #"`; injected line at rendered
+  `Guard-Git-Commit.sh:25` (`defaultBranch='main'; touch /tmp/h1-repro-pwned; #'`); `bash -n`
+  passes; executing the hook with a benign payload created the marker file.
+- **H-2: reproduced (measured, slice 0).** jq absent; `\u002d\u002dforce` payload → exit 0,
+  empty stdout (ALLOW); plaintext `--force` control → DENY.
+- **H-3: reproduced (measured, slice 0).** `git ls-files --eol` → `i/lf w/crlf attr/`;
+  blob sha `a4506e20…` ≠ manifest `b1185c97…` = CRLF worktree hash; `core.autocrlf=true`.
+- **H-4: reproduced (measured via gawk `BINMODE=1` simulation, slice 0).** CRLF template
+  renders `alpha\r\r\n…` (od -c), exit 0, silent; text-mode control renders clean LF
+  (latent on Git Bash, as audited).
+- **M-1: reproduced (measured, slice 0).** `git -C sub push origin main`,
+  `git --git-dir=x push origin main`, `git push --''force`, `f=--force; git push $f`,
+  `rm -rf $HOME` all ALLOW; plaintext controls (`git push origin main`, `git push --force`,
+  `rm -rf ~`) DENY.
+- **M-2: reproduced (measured, slice 0).** Staged `dáta.log` listed as `"d\303\241ta.log"` →
+  ALLOW; `normal.log` control → DENY.
+- **M-3: reproduced (measured, slice 0).** Self-signal demo with the identical trap line
+  continues after TERM, exit 0; trap lines confirmed at `render-templates.sh:121` and
+  `analyze-agents-md.sh:51`.
+- **M-4: reproduced (inferred, slice 0).** `render-templates.sh:125-128` comment claims the
+  mawk smoke test ran; the plan header (`bash-modernization-followup/plan.md`) records it as
+  "Not yet done" — contradiction confirmed. `split("")` array-clears and repeated `-f` sites
+  present. Ubuntu/WSL execution not possible on this host (residual risk).
+- **M-5: reproduced (inferred, slice 0).** `docs/runtime-environments.md:48-49` prescribes
+  `~/.vibe/skills/vibe-stack-init` + `/vibe-stack-init`, contradicting the plugin model.
+- **M-6: reproduced (measured, slice 0).** `emit_deny` with a 0x01 byte emits it raw;
+  System.Text.Json strict parse rejects ("'0x01' is invalid within a JSON string").
+- **M-7: reproduced (measured + inferred, slice 0).** `Test-Path C:\Windows\System32\bash.exe`
+  → True; `Find-Bash` (`test/templates.tests.ps1:37-55`) tries `Get-Command bash` (PATH
+  order) before the curated Git candidates.
+- **L-1: reproduced (measured, slice 0).** Malformed and empty payloads → DENY (fail-closed,
+  contradicting the fail-open contract); empty `config_name` with a long message → silent
+  ALLOW (allowlist skipped); unknown-name and valid-spawn controls behave.
+- **L-2: reproduced (measured, slice 0).** A top-level `"command"` key shadows
+  `tool_input.command` → force-push payload ALLOWs; normal-payload control DENYs.
+- **L-3: reproduced (measured, slice 0).** A TAB-less custom rule line silently no-ops
+  (ALLOW) and stops the rule loop; the TAB+reason control DENYs.
+- **L-4: reproduced (measured + inferred, slice 0).** `.gitattributes` pins only `*.sh`;
+  working-tree `*.template` / `stack/**/*.md` are CRLF with `attr/` empty.
+- **L-5: reproduced (inferred + measured, slice 0).** CHANGELOG "Unreleased" holds
+  `### 0.5.1` / `### 0.5.0` headings while plugin.json/manifest declare 0.5.1; `git tag`
+  is empty.
+- **L-6: reproduced (inferred, slice 0).** Doc prescribes `dirname "$0"` sourcing and
+  `grep -Ei` matching; the code uses `${BASH_SOURCE[0]}` and `[[ =~ ]]`.
+- **L-7: reproduced (inferred, slice 0).** Sample assertions compare count-vs-count; an empty
+  rendered sample list passes vacuously (0==0).
+- **L-8: partially invalid (slice 0).** "Default-branch render's guard suite never executed"
+  is stale — the master-branch guard-suite test existed at audit HEAD `6609ef2` (added in
+  `50603bb`). Confirmed sub-claims: no vibe-stack-update behavioral tests (mentions are
+  comments/structural only); Review-Verdict-Notice, Run-Fast-Checks,
+  Run-Tests-After-Test-Engineer and Session-Context get only `bash -n`; no LF/CRLF assertion
+  in any test; `regenerate-manifest.ps1` untested.
+- **L-9: reproduced (measured, slice 0).** Invalid escape in an *unreferenced* value →
+  render exit 0 (the header's "parsed strictly" is overstated); a raw newline inside a
+  string value silently truncates via the TSV transport (rendered `defaultBranch='"mai'`).
+- **L-10: reproduced (inferred, slice 0).** `json_esc` (`analyze-agents-md.sh:47`) escapes
+  only `\` and `"`.
+- **L-11: reproduced (inferred, slice 0).** `b=$(git … || git …)`
+  (`analyze-agents-md.sh:74`) can abort under `set -e` with no JSON if both git commands
+  fail (corrupt-HEAD edge).
+- **L-12: reproduced (inferred + measured, slice 0).** copy-tree stages with one `cp -r` and
+  expands via `find -type f`; no empty dirs or symlinks exist under `stack/` today
+  (no current effect).
+- **L-13: reproduced (inferred, slice 0).** `hashjoin.awk` parses sha256sum output with
+  fixed-width `substr($0,1,64)` / `substr($0,67)`; the escaped-filename form (leading `\`)
+  breaks the parse.
+- **L-14: not re-verified by execution (inferred, slice 0).** bash 5.3 here cannot demo
+  bash ≤4.3 empty-array `set -u` behavior; those targets are out of scope per ADR-002.
+- **L-15: reproduced (measured, slice 0).** Outside a git repo, Session-Context emits
+  "branch: \n(clean working tree)" — git errors swallowed, reported as clean.
+- **L-16: reproduced (inferred, slice 0).** Plan §4.1 body still prescribes the pure-bash
+  `BASH_REMATCH` rewrite while its own heading records the batched-awk deviation.
