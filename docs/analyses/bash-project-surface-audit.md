@@ -160,6 +160,26 @@ already existed at merge-base `50603bb` and was carried through the branch's rew
   invocations would run inside WSL where `C:\` paths are invalid.
 - **Fix direction:** try curated Git candidates first; reject `*\System32\*` results.
 
+### M-8 — Engine `jsonlib.awk` `hexval` maps hex letters b-f/B-F to 10, rendering wrong chars for `\uXXXX` escapes (measured, discovered during slice 2; pre-existing)
+
+- **File:** `skills/vibe-stack-init/scripts/render-templates.sh:130-140` (`hexval` in the
+  embedded `jsonlib.awk`), consumed by `unescape()` at :158.
+- **Finding:** awk string arithmetic (`"d" - "a"`) coerces non-numeric strings to 0, so
+  `c - "a" + 10` always yields 10: every hex letter b-f/B-F maps to 10 (`a`/`A` → 10 is
+  accidentally correct). Render-time `\uXXXX` decoding emits the wrong char for escapes
+  whose hex digits include b-f (e.g. `\u002d` → `*` instead of `-`, `\u000d` → LF instead
+  of CR). The < 0x80 decode-vs-literal branch decision is unaffected (verified
+  exhaustively: 0/65536 branch mismatches — only the emitted char value is wrong).
+- **Evidence (measured):** `hexval("002d")` = 42 (expect 45), `hexval("00e9")` = 169
+  (expect 233), `hexval("0041")` = 65 (correct, digits only); brute force over all 65536
+  four-hex-digit inputs: 50895 value mismatches, exactly the escapes containing a b-f
+  digit, 0 branch mismatches. Discovered when slice 2 adapted this helper for
+  `stack/hooks/lib.sh` (which uses an index-based `hexval` instead).
+- **Blast radius:** any defaults.json/values.json string value containing a `\uXXXX`
+  escape with b-f hex digits renders with a wrong character, silently, exit 0.
+- **Fix direction:** index-based `hexval` (as in `stack/hooks/lib.sh` after slice 2);
+  regression test with b-f-digit escape vectors through the engine.
+
 ## Low
 
 | ID | File:line | Finding | Fix direction |
@@ -367,19 +387,10 @@ Residual risks / follow-ups from slice 1:
   extend the slice-7 mawk smoke test to `json_get_str`; further pre-existing residuals
   (NUL, key escapes, duplicate keys) tracked below.
 
-## New finding discovered during slice 2 — pending human triage (not fixed, out of scope)
+## Findings discovered during slice 2 — triage status
 
-- **Engine `jsonlib.awk` `hexval` maps hex letters b-f/B-F to 10** (measured:
-  `hexval("002d")` = 42, not 45; `hexval("00e9")` = 169, not 233; `hexval("0041")` = 65
-  correct; `a`/`A` → 10 is accidentally correct). awk string arithmetic (`"d" - "a"`)
-  converts non-numeric strings to 0, so `c - "a" + 10` always yields 10. Consequence:
-  render-time `\uXXXX` decoding in `render-templates.sh` `unescape()` emits the wrong char
-  for escapes whose hex digits include b-f/B-F (e.g. `\u002d` renders as `*`); the < 0x80
-  decode-vs-literal branch decision is unaffected (verified exhaustively: 0/65536 branch
-  mismatches — only the emitted char value is wrong). Discovered when slice 2 adapted this
-  helper; lib.sh uses an index-based `hexval` instead. Recommended: record as an audit
-  finding and fix in its own slice (touches slice 3 / H-1 value decoding and L-9 strict
-  parsing).
+- **Engine `jsonlib.awk` `hexval` bug: promoted to finding M-8** (human direction
+  2026-12-21) — see the Medium section; fix scheduled as slice 9, before slice 3.
 
 - **H-2-class residuals (pre-existing at base, proven at decoder level; reachability on the
   live Vibe wire unverified — Vibe runtime not runnable here):** (a) `\u0000` — gawk emits

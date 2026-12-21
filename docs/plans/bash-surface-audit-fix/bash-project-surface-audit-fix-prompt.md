@@ -200,6 +200,16 @@ ALLOW, a write into the repo's `references/` must still DENY. Edit the canonical
 rendered guard tests and any docs that describe the rule. Security-auditor spawn before
 done (hook-behavior change); code-reviewer at the review gate.
 
+**Slice 9 — M-8 (engine hexval b-f digits; added 2026-12-21 by human direction, scheduled
+before slice 3).** Fix `hexval` in the embedded `jsonlib.awk` of
+`skills/vibe-stack-init/scripts/render-templates.sh` (index-based, as in
+`stack/hooks/lib.sh` after slice 2). Red-green: an engine test with `\uXXXX` vectors whose
+hex digits include b-f (e.g. `\u002d` → `-`, `\u003d` → `=`, `\u000d` → CR) rendered
+through a values file; pre-fix renders wrong chars. Keep the engine's strict
+invalid-escape behavior (PARSE_ERROR) and the < 0x80 literal rule unchanged. Gates as
+usual; security-auditor (input decoding) + code-reviewer at the review gate,
+comment-hunter before commit.
+
 ## Done criteria
 
 1. Every finding H-1…L-16 has a status line in the audit doc: fixed (with slice
