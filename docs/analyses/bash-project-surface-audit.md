@@ -605,3 +605,60 @@ Residual risks / follow-ups from slice 1:
   classes listed under M-1 above remain open by design (documented boundary,
   ADR-006 D4); the live `.vibe/` hooks still carry the pre-slice-4 patterns until
   the human refreshes the rendered copy (known follow-up).
+
+## Fix status — slice 5 (M-3, signal traps), 2026-12-21, branch fix/bash-surface-audit-findings
+
+- **M-3: fixed-in-slice-5 (measured).** Both trap setups replaced: `render-templates.sh`
+  (finding cited :121) and `analyze-agents-md.sh` (finding cited :51) now use an
+  EXIT-only cleanup trap plus `trap 'exit 129' HUP` / `trap 'exit 130' INT` /
+  `trap 'exit 143' TERM` — the EXIT trap is the single cleanup path and also runs on
+  the signal exit, so cleanup happens exactly once and the exit code is 128+signal.
+  Pre-fix repros re-measured on HEAD `dcb6ca3`: self-signal demo with the identical
+  trap line continues after TERM, exit 0; analyzer end-to-end (SIGTERM mid-loop,
+  deterministic via a ~30MB no-match AGENTS.md) exits 2 with 281 bytes of corrupt
+  unterminated partial JSON on stdout and the result file deleted mid-loop; engine
+  end-to-end (SIGTERM during the defaults parse, deterministic via a ~100MB valid
+  `-Defaults` file — a FIFO is rejected by the engine's `-f` input checks) exits 1
+  with a misleading "defaults file is not valid JSON" error after the trap deleted
+  the staging dir mid-render. Post-fix re-measured on the real scripts: INT → 130,
+  HUP → 129, TERM → 143, no continuation, cleanup done in every case; analyzer
+  stdout 0 bytes; engine 0 project files written, staging dir removed. Red-green:
+  two new Test-Cases in `test/templates.tests.ps1` (test-engineer) — red pre-fix
+  (repo suite 60 passed / 2 failed, exit 1: SCRIPT_EXIT=1 and SCRIPT_EXIT=2 with
+  STDOUT_BYTES=281), green post-fix (62 passed / 0 failed, exit 0). Gates:
+  `bash -n` OK on both scripts; fresh temp render exit 0 (138 files); rendered
+  guard suite 19/0 exit 0; project-local guard suite 15/0 exit 0. Test-design note
+  (mechanism verified by probe, 2026-12-21): TERMing the signaled script's children
+  too can mask the pre-fix bug via `set -e` — when a command-substitution child dies
+  from the signal, the assignment returns 128+signal and `set -e` exits the script
+  with that code (probe: child-only TERM kills a `set -e` script 143 with the TERM
+  trap never running; without `set -e` the script continues) — so the analyzer test
+  TERMs the parent only (parent+child measured pre-fix: exit 143 / 0 bytes, masking
+  the bug; parent-only: exit 2 / 281 bytes). The engine test TERMs the children once
+  because the post-fix trap is deferred while the multi-second defaults parse runs
+  (without it the bounded parent-only loop would expire into the hard-kill fallback,
+  137); pre-fix that choreography exits 1 via the parse command's `||` guard, which
+  is the recorded red value. Both harnesses hard-kill after the TERM loop so a
+  regression can never hang the suite.
+  Residuals: SIGKILL is uncatchable (by design); a group-signal during the final tar
+  write phase can still leave a partial ProjectRoot write (the exit code is now
+  correct, but write-phase atomicity is unchanged pre-existing architecture, out of
+  M-3's fix scope); measured on Git Bash (bash 5.3.20) only.
+- **Review round (security-auditor + code-reviewer, both APPROVE with Low/Optional
+  findings; fixes landed in-slice and re-measured):** (a) EXIT-trap hardening — under
+  `set -e` a failing cleanup command inside the EXIT trap masked the pending exit
+  code (measured on the pre-hardening shape: TERM with failing cleanup → exit 1, not
+  143); both EXIT traps now end in `|| printf "warning: …" >&2`. Measured
+  post-hardening: TERM + failing cleanup → 143 + warning; normal exit + failing
+  cleanup → 0 + warning; working-cleanup paths unchanged (143 / 0, silent, dir
+  removed). (b) The "INT → 130" claim is scoped to foreground invocation: a script
+  spawned as a background job of a non-interactive shell inherits SIGINT ignored and
+  cannot trap it (POSIX async-command semantics, measured; identical pre-fix; real
+  invocations are foreground) — the `&`-spawn test harnesses therefore exercise TERM
+  (HUP → 129 verified in ad-hoc repro harnesses; no committed test sends HUP), not INT. (c) Both test harnesses now emit and assert `ANCHOR=found` (a
+  missed timing anchor fails loudly instead of potentially passing vacuously) and
+  enumerate children portably (`ps -ax -o pid=,ppid=` first, MSYS `ps -ef` field
+  fallback — measured working on this Git Bash; the GNU/BSD form is unverified on
+  macOS, no macOS CI exists). Suite re-run after the round: 62/0 exit 0; all repro
+  harnesses still flip (130/129/143, 0 partial output, cleanup done); gates green
+  (render 138 files, rendered guard 19/0, project-local 15/0).

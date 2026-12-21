@@ -118,7 +118,14 @@ if [[ $DryRun -eq 0 ]] && [[ $Force -eq 0 ]] && { [[ -e $ProjectRoot/AGENTS.md ]
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/vibe-render.XXXXXXXX") || exit 1
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+# Signal traps exit with 128+signal; the EXIT trap is the single cleanup path (it
+# also runs on the signal exit), so a signal mid-render can no longer leave the
+# script running with the staging dir deleted (M-3). The || warning keeps a failed
+# cleanup (e.g. a Windows file lock) from masking the exit code under set -e.
+trap 'rm -rf "$work" || printf "warning: could not remove staging dir: %s\n" "$work" >&2' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 tab=$(printf '\t')
 
 # ---- embedded awk programs -------------------------------------------------
