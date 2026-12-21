@@ -210,6 +210,36 @@ invalid-escape behavior (PARSE_ERROR) and the < 0x80 literal rule unchanged. Gat
 usual; security-auditor (input decoding) + code-reviewer at the review gate,
 comment-hunter before commit.
 
+**Slice 10 — review-round findings M-9, M-10, M-11 (added 2026-12-21 by human direction
+after the slice-4 review round; independent of the other slices, can run in any order).**
+All three were re-verified measured on HEAD `3bc8e4c` (fresh render) before promotion;
+full finding text and evidence in the audit doc's Medium section.
+
+- **M-9 (over-denial):** make the Guard-Shell force-push pattern separator-safe — the
+  `.*` between `push` and the force flag crosses `;`/`&&`/`|`, denying benign compounds
+  (measured: `git push origin feature-x && echo --force` → DENY). Fix direction: bound
+  the gap like Guard-Git-Commit's push rule (`[^|;&]*`); decide newline handling; keep
+  ERE-only. Regression tests: separator-compounds mentioning --force must ALLOW; real
+  force pushes (including the slice-4 global-option and quote-concatenation forms) must
+  still DENY.
+- **M-10 (bypass):** bare `git push` without refspec ALLOWs (measured) — on the default
+  branch with an upstream it pushes to the default branch, bypassing the push rule.
+  Fix direction: deny refspec-less push forms. Scope decision — bare `git push` only
+  vs. also `git push <remote>` with no refspec — is a product decision: present options
+  + recommendation to the human, then wait. Add deny samples + rendered/repo tests.
+- **M-11 (bypass):** the rm root-delete target alternation misses multi-char dot targets
+  (measured: `rm -rf ./`, `rm -rf ./*`, `rm -rf ./.git`, `rm -rf ..`, `rm -rf ../` →
+  ALLOW while `.`, `/`, `~` → DENY; `..` deletes the parent directory). Fix direction:
+  extend the alternation to deny bare `..` and all `./`-/`../`-prefixed targets —
+  adding only `\./`/`\.\./` alternatives would still miss `./*`/`./.git`/bare `..`
+  because the group is followed by `[[:space:]]*$`; regression tests for the measured
+  vectors plus the existing controls.
+
+All three are hook-behavior changes: red-green per operating rule 5, security-auditor
+spawn before done, code-reviewer at the review gate, comment-hunter before commit.
+Gates as usual (repo suite + fresh temp render + rendered guard suite + project-local
+guard suite).
+
 ## Done criteria
 
 1. Every finding H-1…L-16 has a status line in the audit doc: fixed (with slice

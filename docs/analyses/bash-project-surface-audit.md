@@ -180,6 +180,69 @@ already existed at merge-base `50603bb` and was carried through the branch's rew
 - **Fix direction:** index-based `hexval` (as in `stack/hooks/lib.sh` after slice 2);
   regression test with b-f-digit escape vectors through the engine.
 
+### M-9 — Guard-Shell force-push rule's `.*` crosses command separators, over-denying legitimate compounds (measured; discovered in the slice-4 review round, promoted by human direction 2026-12-21)
+
+- **File:** `templates/hooks/Guard-Shell-Command.sh.template` (force-push rule, prepended
+  line since slice 4; pre-existing shape carried from the original heredoc rule).
+- **Finding:** the pattern `git…push\>.*(--force|(^|[[:space:]])-f\>)` lets `.*` span
+  `;`/`&&`/`|` separators, so a benign compound whose later segment merely mentions
+  `--force` is denied as a force push. Guard-Git-Commit's push rule uses `[^|;&]*` and
+  does not have this issue.
+- **Evidence (measured 2026-12-21, HEAD `3bc8e4c`, fresh render):** payload
+  `git push origin feature-x && echo --force` → DENY ("force push is not allowed");
+  `git push origin feature-x; echo --force` → DENY; controls `git push origin feature-x
+  && echo hello` → ALLOW, `git push --force origin main` → DENY, `git push origin
+  feature-x` → ALLOW. (Inferred from bash `&&`/`;` semantics, not executed: the denied
+  compounds run a plain feature-branch push plus an echo — no force push executes.)
+- **Blast radius:** cooperating agents hit false denials on compound commands (the
+  interrogator's own probe scripts were denied this way during the slice-4 review);
+  fail-closed direction, so no security bypass — an availability/workflow defect.
+- **Fix direction:** bound the gap between `push` and the force flag like
+  Guard-Git-Commit's rule (`[^|;&]*` instead of `.*`); decide newline handling;
+  keep ERE-only; regression tests: separator-compounds mentioning --force must ALLOW,
+  real force pushes (incl. slice-4 global-option forms) must still DENY. Scheduled as
+  slice 10.
+
+### M-10 — bare `git push` without refspec bypasses the push-to-default-branch rule (measured; discovered in the slice-4 review round, promoted by human direction 2026-12-21)
+
+- **File:** `templates/hooks/Guard-Git-Commit.sh.template` (push-to-default-branch pattern).
+- **Finding:** the pattern requires `\<defaultBranch\>` after `push`, so a refspec-less
+  `git push` (optionally with just a remote) matches nothing. On the default branch with
+  an upstream configured, bare `git push` pushes to the default branch — the exact
+  operation the rule exists to deny.
+- **Evidence (measured 2026-12-21, HEAD `3bc8e4c`, fresh render):** payload `git push`
+  → ALLOW (also with trailing space); controls `git push origin main` → DENY,
+  `git push origin feature-x` → ALLOW. `git push --force` is caught by Guard-Shell's
+  force rule (DENY), but a plain bare push is invisible to both hooks.
+- **Blast radius:** policy bypass of the merge policy on the default branch; requires
+  the session cwd to be on the default branch with an upstream — a realistic agent
+  situation, not a contrived one.
+- **Fix direction:** deny refspec-less push forms; scope decision (bare `git push` only
+  vs. also `git push <remote>` with no refspec) is a product decision for the slice —
+  flag to the human. Add deny samples + rendered/repo tests. Scheduled as slice 10.
+
+### M-11 — rm root-delete pattern misses multi-char dot targets (`./`, `..` forms) (measured; discovered in the slice-4 review round, promoted by human direction 2026-12-21)
+
+- **File:** `templates/hooks/Guard-Shell-Command.sh.template` (rm rule target
+  alternation `(\.|\*|/|~|--no-preserve-root)[[:space:]]*$`).
+- **Finding:** the target group matches a single trailing character class, so
+  multi-char dot targets slip through: `rm -rf ./`, `rm -rf ./*`, `rm -rf ./.git`,
+  `rm -rf ..` and `rm -rf ../` all ALLOW while `rm -rf .`, `rm -rf /` and `rm -rf ~`
+  DENY. `rm -rf ./.git` destroys the repository's history; `rm -rf ..` deletes the
+  parent directory.
+- **Evidence (measured 2026-12-21, HEAD `3bc8e4c`, fresh render):** `rm -rf ./` → ALLOW,
+  `rm -rf ./*` → ALLOW, `rm -rf ./.git` → ALLOW, `rm -rf ..` → ALLOW, `rm -rf ../` →
+  ALLOW, `rm -rf ../..` → ALLOW; controls `rm -rf .` → DENY, `rm -rf /` → DENY,
+  `rm -rf ~` → DENY. Mechanism: after the flag group the remaining text cannot satisfy
+  the single-char target alternation plus `$`.
+- **Blast radius:** bypass of the working-tree-root delete rule — the most destructive
+  command class the matrix guards — extended to the parent directory.
+- **Fix direction:** extend the target alternation to deny bare `..` and all
+  `./`-/`../`-prefixed targets (adding only `\./`/`\.\./` alternatives would still miss
+  `./*`, `./.git` and bare `..`, since the group is followed by `[[:space:]]*$`);
+  regression tests for the measured vectors plus the existing controls. Scheduled as
+  slice 10.
+
 ## Low
 
 | ID | File:line | Finding | Fix direction |
@@ -531,10 +594,12 @@ Residual risks / follow-ups from slice 1:
   (pre-M-1 enforcement preserved, no stderr noise); mandatory-arg allow-pins, the
   rendered M-2 `core.quotePath true` pin and over-denial control added. Re-verified:
   prototype matrix 0 failures, post-fix probe 40/40, gates as above. Pre-existing
-  issues noticed by reviewers and left for human direction (out of slice scope): the
-  force-push rule's `.*` crosses command separators (over-denial, e.g.
-  `git push origin feature-x && echo --force` DENYs — byte-identical on the pre-fix
-  hook); bare `git push` without refspec and `rm -rf ./` are ALLOW gaps.
+  issues noticed by reviewers were re-verified on HEAD `3bc8e4c` (fresh render,
+  measured) and promoted by human direction (2026-12-21) to findings M-9 (force-push
+  rule's `.*` crosses command separators — over-denial), M-10 (bare `git push`
+  without refspec — ALLOW gap) and M-11 (`rm -rf` with multi-char dot targets
+  (`./`, `..` forms) — ALLOW gap, incl. `./.git` and the parent directory `..`);
+  scheduled as slice 10 in the fix prompt.
 - **Residual risks:** measured on Git Bash (bash 5.3.20, gawk 5.4.2, git 2.56.1,
   jq absent) only — mawk class tracked in slice 7 / M-4; the deliberate-evasion
   classes listed under M-1 above remain open by design (documented boundary,
