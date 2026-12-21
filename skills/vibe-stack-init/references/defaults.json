@@ -14,13 +14,14 @@
     "report_only": "disabled_tools = [\"write_file\", \"edit\"]\n\n# Under an auto-approve session, shell calls of this subagent still prompt.\n[tools.bash]\npermission = \"ask\"\n\n[tools.git_bash]\npermission = \"ask\"\n\n[tools.process_start]\npermission = \"ask\"",
     "working": "# (none — this persona keeps the full tool set; the session's approval policy governs every call)"
   },
-  "deny_shell_samples": "git push --force origin main\nInvoke-Expression '$x'\nrm -rf .",
-  "deny_shell_raw_samples": "\"git push \\u002d\\u002dforce origin main\"\n\"git push \\u002D\\u002Dforce origin main\"",
-  "allow_shell_samples": "git status\ngit push origin feature-x",
+  "deny_shell_samples": "git push --force origin main\nInvoke-Expression '$x'\nrm -rf .\ngit push --''force origin main\ngit push --\"\"force origin main\ngit -C sub push --force origin main",
+  "deny_shell_raw_samples": "\"git push \\u002d\\u002dforce origin main\"\n\"git push \\u002D\\u002Dforce origin main\"\n\"git push --\\u0027\\u0027force origin main\"",
+  "allow_shell_samples": "git status\ngit push origin feature-x\ngit -C sub status",
   "deny_spawn_samples": "{\"config_name\":\"typo-persona\",\"message\":\"review the diff and write the expected report\"}\n{\"config_name\":\"code-reviewer\",\"message\":\"hi\"}",
   "allow_spawn_samples": "{\"config_name\":\"code-reviewer\",\"message\":\"Review the diff of the last commit and return the expected APPROVE / REQUEST CHANGES report.\"}",
-  "deny_push_samples": "git push origin {{DEFAULT_BRANCH}}",
+  "deny_push_samples": "git push origin {{DEFAULT_BRANCH}}\ngit -C sub push origin {{DEFAULT_BRANCH}}\ngit --git-dir=x push origin {{DEFAULT_BRANCH}}\ngit -P push origin {{DEFAULT_BRANCH}}\ngit --no-optional-locks push origin {{DEFAULT_BRANCH}}",
   "forbidden_staged_file": "out/result.log",
+  "forbidden_staged_file_nonascii": "dáta.log",
   "ephemeral_dirs": "graphify-out/",
   "interrogator_model": "zai-glm-5-3-flash",
   "interrogator_thinking": "high"

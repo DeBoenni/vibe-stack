@@ -23,19 +23,35 @@
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + JSON on stdout.
 # The script runs in the session cwd (the repo root) and inspects the real index.
 # Runs under bash (see docs/adr/ADR-002).
+#
+# Scope: defense-in-depth, not a security boundary (docs/runtime-environments.md).
+# The rules text-match the JSON-decoded command string after empty quote
+# concatenations are stripped and git global options (-C/-c/--git-dir/...) between
+# `git` and the subcommand are seen through (M-1 class). Still invisible to them:
+# non-empty quote fragmentation ('git', "ma"in), backslash word-splitting
+# (\-\-force), variable indirection, aliases and encoded payloads. Staged files are
+# listed NUL-separated (git -c core.quotePath=false diff --cached --name-only -z)
+# so non-ASCII names reach the patterns unquoted (M-2 class).
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
 cmd=$(json_get_str "$payload" command)
+# strip empty quote concatenations ('' and "") so the patterns see the word bash
+# executes (M-1 class); on an older lib.sh without normalize_cmd the raw string is
+# kept and the patterns run in their pre-M-1 shape (fail-open contract)
+if declare -F normalize_cmd >/dev/null; then cmd=$(normalize_cmd "$cmd"); fi
 defaultBranch='{{DEFAULT_BRANCH}}'
 commitPolicy='{{COMMIT_POLICY}}'
 branchEsc=$(regex_escape "$defaultBranch")
 
-if re_match_i "git[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
+# ${GIT_GLOBAL_OPTS:-} sees through git global options (-C/-c/--git-dir/...) between
+# `git` and the subcommand so they cannot hide a push/commit (M-1 class); it
+# degrades to the pre-M-1 pattern shape on an older lib.sh (fail-open contract).
+if re_match_i "git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
     emit_deny "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
-elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
+elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
-elif re_match_i '\<git[[:space:]]+commit\>' "$cmd"; then
+elif re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
     forbiddenRaw=$(cat <<'EOF'
 ^out[/\\]
 \.log$
@@ -76,12 +92,14 @@ EOF
     }
 
     deny=''
-    while IFS= read -r path; do
+    # NUL-separated listing (-z): core.quotePath quoting ("d\303\241ta.log") used to
+    # defeat the $ anchors of the forbidden patterns for non-ASCII names (M-2 class)
+    while IFS= read -r -d '' path; do
         [[ -n $path ]] || continue
         if deny=$(is_forbidden_staged_path "$path"); then
             break
         fi
-    done < <(git diff --cached --name-only 2>/dev/null)
+    done < <(git -c core.quotePath=false diff --cached --name-only -z 2>/dev/null)
     [[ -n $deny ]] && emit_deny "$deny"
 fi
 exit 0
