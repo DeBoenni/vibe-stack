@@ -20,6 +20,7 @@
 # default: DENY_PUSH_SAMPLES = ref:defaults.json#deny_push_samples
 # default: FORBIDDEN_STAGED_FILE = ref:defaults.json#forbidden_staged_file
 # default: EPHEMERAL_DIRS = ref:defaults.json#ephemeral_dirs
+# default: DEFAULT_BRANCH = main (deny_push_samples references it; an interview value wins over this default)
 
 repoRoot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 vibeDir=$repoRoot/.vibe

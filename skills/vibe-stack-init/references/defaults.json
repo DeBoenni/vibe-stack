@@ -18,7 +18,7 @@
   "allow_shell_samples": "git status\ngit push origin feature-x",
   "deny_spawn_samples": "{\"config_name\":\"typo-persona\",\"message\":\"review the diff and write the expected report\"}\n{\"config_name\":\"code-reviewer\",\"message\":\"hi\"}",
   "allow_spawn_samples": "{\"config_name\":\"code-reviewer\",\"message\":\"Review the diff of the last commit and return the expected APPROVE / REQUEST CHANGES report.\"}",
-  "deny_push_samples": "git push origin main",
+  "deny_push_samples": "git push origin {{DEFAULT_BRANCH}}",
   "forbidden_staged_file": "out/result.log",
   "ephemeral_dirs": "graphify-out/",
   "interrogator_model": "zai-glm-5-3-flash",
