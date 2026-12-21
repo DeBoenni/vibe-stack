@@ -373,25 +373,110 @@ function lookup(name,   raw, val, p, r) {
     found = 1
     return val
 }
-function pass(text,   out, i, seg, k, name, val) {
+function pass(text,   out, i, seg, k, token, name, marker, c, val) {
     out = ""
     while ((i = index(text, "{{")) > 0) {
         out = out substr(text, 1, i - 1)
         seg = substr(text, i + 2)
         k = index(seg, "}}")
-        if (k == 0) { out = out "{{"; text = seg; continue }
-        name = substr(seg, 1, k - 1)
+        if (k == 0) { unresolved["{{"] = 1; out = out "{{"; text = seg; continue }
+        token = substr(seg, 1, k - 1)
         text = substr(seg, k + 2)
+        name = token; marker = ""
+        c = index(token, ":")
+        if (c > 0) { name = substr(token, 1, c - 1); marker = substr(token, c + 1) }
         if (name ~ /^[A-Z0-9_]+$/) {
             seen[name] = 1
             val = lookup(name)
-            if (found) out = out val
-            else { unresolved[name] = 1; out = out "{{" name "}}" }
+            if (!found) { unresolved[name] = 1; out = out "{{" token "}}"; continue }
+            # Escaping markers (ADR-005 D3).
+            if (marker == "sq") val = escape_sq(val)
+            else if (marker == "toml") val = escape_toml(val)
+            else if (c > 0) { unresolved[token] = 1; out = out "{{" token "}}"; continue }
+            out = out val
         } else {
-            out = out "{{" name "}}"
+            unresolved[token] = 1
+            out = out "{{" token "}}"
         }
     }
     return out text
+}
+function escape_sq(s,   out, i, c) {
+    out = ""
+    for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "'") out = out "'\\''"
+        else out = out c
+    }
+    return out
+}
+function escape_toml(s,   out, i, c) {
+    out = ""
+    for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\") out = out "\\\\"
+        else if (c == "\"") out = out "\\\""
+        else if (c == "\n") out = out "\\n"
+        else if (c == "\r") out = out "\\r"
+        else if (c == "\t") out = out "\\t"
+        else if (c == "\b") out = out "\\b"
+        else if (c == "\f") out = out "\\f"
+        else out = out c
+    }
+    return out
+}
+AWK_EOF
+
+# validate.awk: render-time validation of values.json entries (ADR-005 D1).
+# Rules apply to the DECODED value (same unescape() as lookup(), so \u-encoded
+# wire forms cannot bypass them).
+cat > "$work/validate.awk" <<'AWK_EOF'
+function classof(name) {
+    if (name == "DEFAULT_BRANCH") return "refname"
+    if (name == "SPAWN_MIN_MESSAGE_LENGTH") return "integer"
+    if (name == "HOOK_TIMEOUTS") return "number"
+    if (name == "COMMIT_POLICY") return "enum"
+    if (name == "FIXTURE_DIR_LIST" || name == "PROTECTED_DIR_LIST" || name == "PERSONA_NAME_LIST" || name == "EPHEMERAL_DIRS" || name == "FORBIDDEN_STAGED_FILE") return "sqsafe"
+    if (name == "MERGE_POLICY" || name == "TEST_PERSONA" || name == "REVIEW_PERSONA_MATCH" || name == "DISPLAY_NAME" || name == "INTERROGATOR_MODEL" || name == "INTERROGATOR_THINKING" || name == "ALLOWED_WRITE_PATHS") return "dqsafe"
+    return "raw"
+}
+function fail(name, reason) {
+    printf "{\"ok\":false,\"error\":\"invalid value for %s: %s\"}\n", name, reason
+    exit 1
+}
+{
+    # Split on the FIRST tab only, mirroring the renderer's loadinto(): json.awk
+    # decodes keys and accepts raw control bytes in strings, so a values.tsv line
+    # can hold extra tabs — validation must inspect the same token the renderer
+    # substitutes.
+    i = index($0, "\t")
+    if (i == 0) next
+    name = substr($0, 1, i - 1)
+    if (name == "") next
+    tok = substr($0, i + 1)
+    if (length(tok) >= 2 && substr(tok, 1, 1) == "\"" && substr(tok, length(tok), 1) == "\"") val = unescape(tok)
+    else val = tok
+    # Raw TOML config lines are stack-authored (comment defaults / defaults.json
+    # refs); a values.json entry must not override them (ADR-005 D4).
+    if (name == "PERSONA_SCOPE" || name == "TOOL_PERMISSIONS" || name == "ACTIVE_MODEL_LINE") fail(name, "must not be set via values.json (stack-authored config line)")
+    if (index(val, "{{") > 0 || index(val, "}}") > 0) fail(name, "must not contain {{ or }} (placeholder chaining)")
+    cls = classof(name)
+    if (cls == "refname" && val !~ /^[A-Za-z0-9._\/-]+$/) fail(name, "refname characters only, no shell metacharacters")
+    if (cls == "integer" && val !~ /^[0-9]+$/) fail(name, "integer required")
+    if (cls == "number" && val !~ /^[0-9]+(\.[0-9]+)?$/) fail(name, "number required")
+    if (cls == "enum" && val !~ /^(pr-human-approval|agent-commits-per-slice|human-commits-only)$/) fail(name, "unknown commit policy")
+    if (cls == "sqsafe" && (index(val, "'") > 0 || index(val, "\n") > 0 || index(val, "\r") > 0)) fail(name, "single quote or newline not allowed in this value")
+    if (cls == "dqsafe" && val ~ /["\\$`\n\r]/) fail(name, "double quote, backslash, $ backtick or newline not allowed in this value")
+    # Raw values rendered inside quoted heredocs (delimiter EOF) must not contain a
+    # line equal to the delimiter — it breaks out into live shell (ADR-005 D4).
+    # .sh targets are \r-stripped after substitution (render_one), so a value line
+    # "EOF\r" would become a bare EOF line after validation; rejecting \r for these
+    # names is harmless (a raw rule line with CR is anomalous; they also render into
+    # markdown prose where \r is preserved but meaningless).
+    if (name == "FORBIDDEN_PATTERN_LIST" || name == "FORBIDDEN_COMMAND_RULES" || name == "DENY_SHELL_SAMPLES" || name == "DENY_SHELL_RAW_SAMPLES" || name == "ALLOW_SHELL_SAMPLES" || name == "DENY_SPAWN_SAMPLES" || name == "ALLOW_SPAWN_SAMPLES" || name == "DENY_PUSH_SAMPLES") {
+        if (index(val, "\r") > 0) fail(name, "carriage return not allowed in this value (.sh render strips it)")
+        if (val ~ /(^|\n)EOF(\n|$)/) fail(name, "must not contain a line equal to the heredoc delimiter EOF")
+    }
 }
 AWK_EOF
 
@@ -422,6 +507,7 @@ awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.t
 awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
 if [[ -n $Values ]]; then
     awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/validate.awk" "$work/values.tsv" || exit 1
 else
     : > "$work/values.tsv"
 fi
@@ -609,7 +695,7 @@ fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
 if [[ -s $work/unresolved.txt ]]; then
-    u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
+    u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 }')
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
     exit 1
 fi

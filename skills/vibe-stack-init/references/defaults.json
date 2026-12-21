@@ -8,7 +8,7 @@
   "dependency_notes": "- Dependencies are pinned to exact versions\n- Downloaded artifacts are hash-verified before use\n- Every added/removed dependency is recorded in an ADR under `docs/adr/`\n- The tool never downloads, installs or updates dependencies at runtime; that stays with the user",
   "persona_scope": {
     "report_only": "You are report-only: write_file and edit are disabled for you. Deliver the report as your final message, using the persona's report template. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide.",
-    "working": "You may create and edit files under {{ALLOWED_WRITE_PATHS}} and run the test suite with {{TEST_COMMAND}}. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide."
+    "working": "You may create and edit files under {{ALLOWED_WRITE_PATHS}} and run the test suite with {{TEST_COMMAND:toml}}. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide."
   },
   "tool_permissions": {
     "report_only": "disabled_tools = [\"write_file\", \"edit\"]\n\n# Under an auto-approve session, shell calls of this subagent still prompt.\n[tools.bash]\npermission = \"ask\"\n\n[tools.git_bash]\npermission = \"ask\"\n\n[tools.process_start]\npermission = \"ask\"",
