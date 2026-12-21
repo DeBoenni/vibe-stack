@@ -29,13 +29,31 @@ json_escape() {
 
 # json_get_str <payload> <key> — print the string value of a (unique) key anywhere in the
 # payload, "" when absent or not a string. jq fast path when available, awk fallback.
+# The awk fallback decodes the standard escapes and \uXXXX for ASCII code points (< 0x80);
+# non-ASCII \uXXXX stays literal (awk cannot emit UTF-8 bytes locale-independently) and
+# invalid escapes stay undecoded, backslash dropped (fail open). This closes the
+# value-decoding bypass for printable ASCII (H-2); pre-existing residuals (\u0000 NUL
+# dropped by bash $(...), \uXXXX in key names, duplicate keys) are tracked in the audit
+# doc. The non-ASCII bound holds for the shipped ASCII-only deny patterns; project-added
+# non-ASCII rules re-open it.
 json_get_str() {
     local _payload=$1 _key=$2
     if command -v jq >/dev/null 2>&1; then
         printf '%s' "$_payload" | jq -r --arg k "$_key" '.. | objects | .[$k]? // empty | strings' 2>/dev/null | head -n 1
         return
     fi
-    JSON_IN=$_payload JSON_KEY=$_key awk 'BEGIN {
+    JSON_IN=$_payload JSON_KEY=$_key awk '
+    function hexval(h,   i, c, v) {
+        # 4 hex digits -> code point, -1 on invalid; index-based so a-f map to 10-15.
+        v = 0
+        for (i = 1; i <= 4; i++) {
+            c = tolower(substr(h, i, 1))
+            if (length(c) != 1 || index("0123456789abcdef", c) == 0) return -1
+            v = v * 16 + index("0123456789abcdef", c) - 1
+        }
+        return v
+    }
+    BEGIN {
         s = ENVIRON["JSON_IN"]; key = ENVIRON["JSON_KEY"]
         needle = "\"" key "\""
         i = index(s, needle)
@@ -58,6 +76,12 @@ json_get_str() {
                 else if (e == "r") out = out "\r"
                 else if (e == "b") out = out "\b"
                 else if (e == "f") out = out "\f"
+                else if (e == "u") {
+                    h = substr(s, j, 4); v = hexval(h)
+                    if (v >= 0 && v < 128) { out = out sprintf("%c", v); j += 4 }
+                    else if (v >= 128) { out = out "\\u" h; j += 4 }
+                    else out = out "u"
+                }
                 else out = out e
             } else { out = out c; j++ }
         }
