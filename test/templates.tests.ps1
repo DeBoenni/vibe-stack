@@ -85,6 +85,31 @@ $tmp2 = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-dryrun-$([guid]:
 New-Item -ItemType Directory -Path $tmp | Out-Null
 New-Item -ItemType Directory -Path $tmp2 | Out-Null
 
+# Minimal map fixture (~3 entries covering render + copy + manifest) for the pure
+# control-flow tests. References real stack files so it works with or without
+# -StackRoot. Cuts those tests from full-map renders (~138 files) to ~3 files.
+$miniMap = Join-Path $tmp2 'mini-map.json'
+@{ entries = @(
+    @{ source = 'templates/constraints-md.template'; target = 'AGENTS.md'; mode = 'render'; class = 'template' }
+    @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $miniMap
+
+# Reduced maps (just the hook under test + lib.sh + manifest) for the hook-specific
+# rendering tests. The hooks source lib.sh at runtime, so it must be in the map.
+$reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
+@{ entries = @(
+    @{ source = 'templates/hooks/Guard-Shell-Command.sh.template'; target = '.vibe/hooks/Guard-Shell-Command.sh'; mode = 'render'; class = 'template' }
+    @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapShell
+$reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
+@{ entries = @(
+    @{ source = 'templates/hooks/Guard-Git-Commit.sh.template'; target = '.vibe/hooks/Guard-Git-Commit.sh'; mode = 'render'; class = 'template' }
+    @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+    @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapGit
+
 try {
     Test-Case 'engine renders the full install map with defaults only (exit 0, ok=true)' {
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $tmp, '-Map', $map) 2>&1 | Out-String
@@ -116,9 +141,11 @@ try {
     }
 
     Test-Case 'dry run validates but writes nothing' {
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $tmp2, '-Map', $map, '-DryRun') 2>&1 | Out-String
+        $dryProj = Join-Path $tmp2 'dryrun-proj'
+        New-Item -ItemType Directory -Path $dryProj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $dryProj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "dry-run exit code. output: $out"
-        $files = @(Get-ChildItem -LiteralPath $tmp2 -Recurse -File)
+        $files = @(Get-ChildItem -LiteralPath $dryProj -Recurse -File)
         Assert-Equal 0 $files.Count 'dry run must not write files'
     }
 
@@ -338,14 +365,14 @@ try {
     Test-Case 'engine refuses re-init without -Force (exit 1, files untouched); -Force overwrites' {
         $rproj = Join-Path $tmp2 'reinit'
         New-Item -ItemType Directory -Path $rproj -Force | Out-Null
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $miniMap) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "first render must succeed. output: $out"
         Assert-FileExists (Join-Path $rproj 'AGENTS.md')
         Add-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Value 'HUMAN EDIT MARKER'
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $miniMap) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "re-render without -Force must exit 1. output: $out"
         Assert-True ((Get-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Raw) -match 'HUMAN EDIT MARKER') 'AGENTS.md must be untouched without -Force'
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $map, '-Force') 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $miniMap, '-Force') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "re-render with -Force must succeed. output: $out"
         Assert-False ((Get-Content -LiteralPath (Join-Path $rproj 'AGENTS.md') -Raw) -match 'HUMAN EDIT MARKER') '-Force must overwrite'
     }
@@ -358,7 +385,7 @@ try {
             FORBIDDEN_COMMAND_RULES = "\<sudo[[:space:]]+`tno sudo here`n\<shutdown[[:space:]]+`tno shutdown here"
             PROTECTED_DIR_LIST = 'docs/adr/'
         } | ConvertTo-Json | Set-Content -LiteralPath $vals
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $mproj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $mproj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render with multi-line rules must pass the engine's bash -n guard. output: $out"
         $hook = Join-Path $mproj '.vibe/hooks/Guard-Shell-Command.sh'
         $null = Invoke-BashArgs @('-n', $hook) 2>&1 | Out-String
@@ -379,10 +406,10 @@ try {
         Assert-False (Test-Path -LiteralPath (Join-Path $bproj 'AGENTS.md')) 'nothing may be written'
     }
 
-    Test-Case 'engine auto-discovers the stack root from its own location (no -StackRoot/-Map)' {
+    Test-Case 'engine auto-discovers the stack root from its own location (no -StackRoot)' {
         $aproj = Join-Path $tmp2 'autodisc'
         New-Item -ItemType Directory -Path $aproj -Force | Out-Null
-        $out = Invoke-Bash $engine @('-ProjectRoot', $aproj, '-DryRun') 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-ProjectRoot', $aproj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "auto-discovery dry-run exit code. output: $out"
         $j = $out | ConvertFrom-Json
         Assert-True $j.ok 'auto-discovery dry-run ok=true'
@@ -398,7 +425,7 @@ try {
         $oldEnv = $env:VIBE_STACK_ROOT
         $env:VIBE_STACK_ROOT = ConvertTo-BashPath $stackRoot
         try {
-            $out = Invoke-Bash (Join-Path $iso 'render-templates.sh') @('-ProjectRoot', $iproj, '-DryRun') 2>&1 | Out-String
+            $out = Invoke-Bash (Join-Path $iso 'render-templates.sh') @('-ProjectRoot', $iproj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "VIBE_STACK_ROOT dry-run exit code. output: $out"
         } finally {
             $env:VIBE_STACK_ROOT = $oldEnv
@@ -446,7 +473,7 @@ try {
         $dproj = Join-Path $tmp2 'adopt-dry'
         New-Item -ItemType Directory -Path $dproj -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $dproj 'AGENTS.md') -Value 'hand-written' -NoNewline
-        $out = Invoke-Bash $engine @('-ProjectRoot', $dproj, '-Adopt', '-DryRun') 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-ProjectRoot', $dproj, '-Map', $miniMap, '-Adopt', '-DryRun') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "adopt dry-run exit. output: $out"
         $j = $out | ConvertFrom-Json
         Assert-Equal 1 $j.kept 'kept=1 in dry run too'
@@ -517,7 +544,7 @@ A demo tool.
         New-Item -ItemType Directory -Path $rproj -Force | Out-Null
         $vals = Join-Path $tmp2 'patterns-values.json'
         @{ FORBIDDEN_PATTERN_LIST = '^out/, \.pdf$, \.xlsx?$'; FIXTURE_DIR_LIST = 'test/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
-        $out = Invoke-Bash $engine @('-ProjectRoot', $rproj, '-Values', $vals) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $rproj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $rproj '.vibe/hooks/Guard-Git-Commit.sh'
         $null = Invoke-BashArgs @('-n', $hook) 2>&1 | Out-String
