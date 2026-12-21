@@ -128,13 +128,13 @@ tab=$(printf '\t')
 # docs/plans/bash-modernization-followup/plan.md section 7.)
 cat > "$work/jsonlib.awk" <<'AWK_EOF'
 function hexval(h,   i, c, v) {
+    # 4 hex digits -> code point, -1 on invalid; index-based digit values (awk string
+    # arithmetic coerces non-numeric strings to 0, mapping letters to 10 — M-8).
     v = 0
     for (i = 1; i <= 4; i++) {
-        c = substr(h, i, 1)
-        if (c >= "0" && c <= "9") v = v * 16 + (c - "0")
-        else if (c >= "a" && c <= "f") v = v * 16 + (c - "a" + 10)
-        else if (c >= "A" && c <= "F") v = v * 16 + (c - "A" + 10)
-        else return -1
+        c = tolower(substr(h, i, 1))
+        if (length(c) != 1 || index("0123456789abcdef", c) == 0) return -1
+        v = v * 16 + index("0123456789abcdef", c) - 1
     }
     return v
 }
