@@ -1170,3 +1170,29 @@ annotation: jsonlib.awk header lines 138-143, parse_string_raw NUL comment lines
 cites 138-143 and 271-278, which are unchanged and still exact (net-0 line shift);
 its json_no_nul citation "633-640" was off-by-one as committed (pre-annotation span
 633-639) and is exact only in the post-annotation layout.
+
+## Fix status — residual (b) DECIDED + lib.sh reachability wording, 2026-12-22, branch fix/bash-surface-audit-findings
+
+**Human decision (2026-12-22): residual (b) (escaped key names) is documentation-only —
+accepted as a documented residual, no code change** (human: "isn't it just something to
+document?"). Same shape as residual (c): on the live wire Vibe parses tool_input before
+the hook sees it (vibe:vibe skill, "Hooks — Wire protocol"), so an ASCII-escaped key
+arrives decoded and the awk needle matches; the residual bites only on hand-crafted
+payloads piped directly to the hooks on jq-absent machines. Caveat kept honest:
+non-ASCII serializer re-escaping is not documented (serializer-dependent) — relevant
+only to project-added non-ASCII deny rules, not to schema keys like "command".
+
+**Also in this change (stack/hooks/lib.sh comment-only; manifest regenerated):**
+- header residual block: the blanket "reachability on the live wire is UNVERIFIED for
+  all of them" replaced — (b) and (c) live-wire reachability is documented unreachable
+  (wire protocol; human decisions 2026-12-22); the (b) tail "Vibe's serializer emitting
+  plain ASCII keys is inferred, not verified" replaced; the (c) tail "(inferred)"
+  replaced with the documented basis + decision reference.
+- both jq/awk divergence notes sharpened: residuals (b)/(c) bite only on hand-crafted
+  payloads on jq-absent machines (on the live wire the parsed tool_input carries
+  neither).
+- L-14 comment annotated: fail-open allow documented (Vibe wire protocol +
+  docs/runtime-environments.md); L-14 itself accepted out of scope per human decision
+  2026-12-22 (see "Human decisions — residual scope").
+- test/templates.tests.ps1: residual (b) pin comment and one assert message updated to
+  record the decision (assertions unchanged).
