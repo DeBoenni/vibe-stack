@@ -314,7 +314,7 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 4: hook deletions (D6 to D8; D6 and D8 decided, D7 gated on verification)
 
-- [ ] Task 4.1: verify the native behaviors the deletions rely on, and write the findings
+- [x] Task 4.1: verify the native behaviors the deletions rely on, and write the findings
   into this plan: (a) Vibe rejects spawning an undefined config name natively;
   (b) `enabled_agents`/`disabled_agents` narrow spawn availability; (c) the native project
   context (`include_project_context`) contents, specifically whether branch and
@@ -323,6 +323,51 @@ one session. All human decisions are recorded in section 12; no open questions r
     fails verification blocks the corresponding deletion (D6 stays if (a) or (b) fails; D7
     stays if (c) fails).
   - Dependencies: none (run first). Files: this plan. Scope: S.
+
+  **Verification record (2026-12-22, runtime, Vibe 3.2.7 on Windows + Git Bash, session
+  `<session-id>` in `<repo-root>`):**
+
+  - **(a) PASS — native rejection of an undefined config name.** Method: the project's
+    `validate-subagent-spawn` pre_tool hook was temporarily neutralized (script moved aside so
+    the hook command fails open), then `agents.spawn` was called with
+    `config_name: "task41-undefined-probe"`. Native Vibe rejected it with `ToolError` code
+    `subagent_type_not_found`: "Unknown subagent type 'task41-undefined-probe'. Available
+    types: code-reviewer, comment-hunter, delegate-worker, explore, interrogator,
+    security-auditor, test-engineer". Control with the hook active: the same spawn was denied
+    earlier by the hook itself (`tool_skipped`, the hook's allowlist reason), proving the hook
+    fires on sandbox-nested tool calls and that the second probe reached native validation.
+    Hook script restored afterwards; `git status` clean. Consequence: the hook's config_name
+    allowlist duplicates native behavior for undefined names; a defined-but-unlisted name is
+    over-denial, not coverage (the allowlist is rendered from the same `.vibe/agents/`
+    directory native reads); a present-but-empty `config_name` fails the native tool schema
+    (`minLength: 1`) — schema-level, not runtime-tested here.
+  - **(b) PASS — `enabled_agents`/`disabled_agents` narrow spawn availability.** Method:
+    headless `vibe -p --trust` runs in this repo (prompt file in /tmp, since deleted) asking
+    the agent to spawn `config_name: "explore"` with a hook-passing message. With
+    `VIBE_DISABLED_AGENTS='["explore"]'`: native rejected with `subagent_type_not_found`,
+    "Unknown subagent type 'explore'. Available types: code-reviewer, comment-hunter,
+    delegate-worker, interrogator, security-auditor, test-engineer" (explore removed; the
+    project hook had passed the spawn, so the rejection is native). With
+    `VIBE_ENABLED_AGENTS='["default"]'` (names the primary agent, not explore): native
+    rejected with `subagent_type_not_found`, "Available types: none". Nuance measured: with
+    `VIBE_ENABLED_AGENTS='["code-reviewer"]'` (names only a subagent config, no primary
+    agent), the explore spawn SUCCEEDED — an enabled_agents list that names no primary agent
+    does not narrow subagent availability. Matches the bundled `vibe:vibe` skill documentation
+    ("`disabled_agents = ["explore"]` turns it off, and so does an `enabled_agents` list that
+    names a primary agent but not `explore`"). Control evidence that explore exists natively:
+    it appears in this session's `agents.list_configs`.
+  - **(c) FAIL for the D7 deletion criterion — native context does NOT cover
+    uncommitted-status.** Method: this session's own journal
+    (`~/.vibe/logs/session/unified/<session-id>-…/journal/0000000000000001.jsonl`). The native
+    `include_project_context` block in the system instructions (`checkpoint_system_instructions`)
+    contains exactly: current branch, main branch, and the 5 most recent commits — no
+    working-tree status, no uncommitted-changes list (the tree held an untracked file at
+    session start; it does not appear). The builtin `pre_agent_turn` hook
+    `builtin:session_start_context` passed the first user message through unchanged
+    (`type: continue`, no added context). The project's `Session-Context.sh` provides branch +
+    `git status --porcelain` (up to 50 entries) — content native context does not provide.
+    Consequence: **D7 stays** — `stack/hooks/Session-Context.sh` is kept; the target hook
+    count is 7 → 5 (D6 + D8), not 4. Recorded again at Task 4.3.
 - [ ] Task 4.2 (D6, decision 5): delete Validate-Subagent-Spawn, gated on the Task 4.1(a)(b)
   result; move the message-length rule to `templates/agents-md.template` prose.
   - Acceptance: hook entry removed from `templates/hooks/hooks.toml.template`, template
