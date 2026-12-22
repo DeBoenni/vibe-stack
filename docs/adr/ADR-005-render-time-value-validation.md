@@ -107,3 +107,12 @@ contexts are restricted; free-form command values get lossless escaping instead 
   (engine-invocation trust, out of threat model); validation regexes are measured on gawk 5.4.2
   only (mawk class tracked in slice 7 / M-4); the live `.vibe/` copy still carries the pre-fix
   engine behavior until the human refreshes it.
+- **Addendum (slice 11, 2026-12-22; audit finding L-17, security-auditor recommendation):**
+  D1's `sqsafe` class now also rejects **TAB** (render-templates.sh:525) and covers **six**
+  names — `FORBIDDEN_STAGED_FILE_NONASCII` joined the class before this slice; the D1 bullet
+  above predates both changes. Rationale: a decoded TAB lands in the rendered hook's
+  TAB-separated rule lines and the runtime rules loop splits pattern/reason early, truncating
+  patterns (measured false deny); the rejection is class-wide as defense-in-depth (only
+  `PROTECTED_DIR_LIST` actually flows into rule lines). Remaining C0 controls (`\u0000`–`\u001f`
+  beyond the rejected four) still pass `sqsafe` via `\u00XX` escapes — recorded as proposed
+  finding L-26 in the audit doc for a future slice.

@@ -137,6 +137,18 @@ no-read) while writes into it still DENY — the slice-1 false positives (denied
 from `skills/vibe-stack-init/references/`, denied commands merely mentioning the
 path) are gone.
 
+**Known limitation — protected dirs must start with a word character (audit finding
+L-18, pre-existing, not a slice-8 regression).** A `PROTECTED_DIR_LIST` entry whose
+first character is a non-word character (`/abs/path`, `./rel`) renders fine (exit 0)
+but every generated rule is a no-op: the patterns anchor `\<` immediately before the
+dir, and a word boundary cannot match before a non-word character (measured on a fresh
+render at HEAD `174f0bb`: `PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
+`cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaries
+this loudly — its Part 2b per-dir write samples FAIL (measured: suite rc=1,
+26 passed / 4 failed on such a render) — so a project configuring such a dir sees the
+failure at its first guard-suite run. Configure word-character-starting relative dir
+names (e.g. `references/`).
+
 What the matrix **cannot** see (deliberate-evasion class, accepted residual risk):
 
 - Variable indirection: `f=--force; git push $f`, `rm -rf $HOME`.
@@ -164,9 +176,22 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   forms not ending in `t` (`cp -D…`) ALLOW — accepted residual (human decision
   2026-12-22), reachable only via embedded PowerShell (t-ending prefixes like
   `cp -Dest` accidentally deny, fail-closed); the `cpi` alias forms ALLOW
-  (pre-existing gap); same-named deeper directories in target position still deny
-  (over-denial); quoted `>` text and input redirects from the protected dir still
-  deny.
+  (pre-existing gap, part of the L-19 list below); same-named deeper directories in
+  target position still deny (over-denial); quoted `>` text and input redirects from
+  the protected dir still deny. Verb coverage gaps (audit finding L-19, measured ALLOW
+  on a fresh render at HEAD `174f0bb`, pre-existing class unchanged by slice 8): verbs
+  outside the rule alternations write into a protected dir unseen — `install`,
+  `dd of=`, `printf >`, `find -delete`/`-exec rm`, `xargs rm` (measured:
+  `install /tmp/y references/z`, `dd if=/tmp/y of=references/z`,
+  `printf x > references/z`, `find references/ -delete`,
+  `find references/ -exec rm {} +`, `ls references/ | xargs rm` all ALLOW while the
+  `cp`/`rm`/`echo >` controls DENY); the echo redirect forms `&>` and `>|` ALLOW
+  (measured: `echo x &> references/z`, `echo x >| references/z` — the pattern gap
+  `[^|;&]*` cannot cross `&`/`|`); and the general variable-indirection and
+  backslash-splitting classes above defeat these rules too (measured:
+  `d=references; cp /tmp/y $d/z`, `cp /tmp/y referen\ces/z` ALLOW while bash executes
+  the write). Same deliberate-evasion/coverage class as ADR-006 D4 (`cpi` also noted
+  in ADR-007 D3); triage with any future deny-matrix hardening slice.
 
 Since fix slice 10 (M-9/M-10/M-11, audit doc) the push and rm rules cover more of the
 command surface. The force-push rule bounds the gap between `push` and the force flag
