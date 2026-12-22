@@ -73,7 +73,15 @@ Command: `pwsh -NoProfile -File test/run-tests.ps1` — **34/34 pass**.
 ## 4. Phase 1 — Engine: batch the subprocess spawns (`skills/vibe-stack-init/scripts/render-templates.sh`)
 
 1. **Render in one batched awk process** (deviation from the original pure-bash
-   plan — same spawn elimination, zero semantic-drift risk). Replace the per-file
+   plan — same spawn elimination, zero semantic-drift risk).
+
+   > **Amendment (2026-12-21, audit finding L-16):** the prescription below (a pure-bash
+   > `BASH_REMATCH` substitution loop) was **not** executed. What shipped is what the
+   > heading describes: one batched awk process over `jobs.tsv` with `render.awk` kept,
+   > proven byte-identical by golden `diff -r` (see the status header). The original
+   > prescription is kept below as the plan record.
+
+   Replace the per-file
    `awk -f render.awk`
    (line 526) with a bash function: load defaults/values/extra into associative arrays,
    then substitute with a `while [[ $text =~ \{\{([A-Z0-9_]+)\}\} ]]` loop

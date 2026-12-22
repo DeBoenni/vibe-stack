@@ -45,14 +45,15 @@ Consequences of the rule:
 
 ## Environments and usage examples
 
-The usage model is identical everywhere: install the meta skill at user level
-(`~/.vibe/skills/vibe-stack-init`), open any project in Vibe, run `/vibe-stack-init`.
+The usage model is identical everywhere: install vibe-stack as a user-level **plugin**
+(`git clone <repo-url> ~/.vibe/plugins/vibe-stack` + `/reload-plugins` — see `README.md`),
+open any project in Vibe, run `/vibe-stack:vibe-stack-init`.
 Afterwards every session auto-loads `AGENTS.md` and runs the hooks; the human commits and
 approves PRs.
 
 | Environment | Setup | Init | Hooks fire as | Guard tests |
 |---|---|---|---|---|
-| Windows (Vibe Desktop or CLI) | Git for Windows installed (default for dev machines) | `vibe` in the project → `/vibe-stack-init`; engine: `bash skills/vibe-stack-init/scripts/render-templates.sh …` via the bash tool (Git Bash) | `bash .vibe/hooks/Guard-Shell-Command.sh` in Git Bash | `bash test/vibe-config.tests.sh` |
+| Windows (Vibe Desktop or CLI) | Git for Windows installed (default for dev machines) | `vibe` in the project → `/vibe-stack:vibe-stack-init`; engine: `bash skills/vibe-stack-init/scripts/render-templates.sh …` via the bash tool (Git Bash) | `bash .vibe/hooks/Guard-Shell-Command.sh` in Git Bash | `bash test/vibe-config.tests.sh` |
 | Linux / macOS (Vibe CLI) | none beyond Vibe + git | identical commands | same, in `bash` | same |
 | WSL2 / dev container / Codespaces / remote SSH | Vibe CLI in the Linux userland; image needs git + bash | identical | same, `bash` | same; also wireable into the project's CI |
 | CI for an initialized project | any runner with bash | — | — | `bash test/vibe-config.tests.sh` on ubuntu/windows/macos runners, zero setup |
@@ -82,8 +83,9 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   (arrays, `[[ ]]`, `printf -v`). Invoke as `bash .vibe/hooks/<Name>.sh` in `hooks.toml` — do
   not rely on the exec bit (`core.fileMode=false` on Windows). Scripts are standalone fresh
   processes per event; shared helpers live in `.vibe/hooks/lib.sh` (generic, sourced via
-  `. "$(dirname "$0")/lib.sh"`), which provides JSON payload extraction (jq when present,
-  bash/awk otherwise), JSON escaping for output, and ERE matching via `grep -Ei`.
+  `. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"`), which provides JSON payload extraction (jq
+  when present, bash/awk otherwise), JSON escaping for output, and ERE matching via
+  `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).
 - **Line endings:** the render engine writes `*.sh` targets with LF (a CRLF shebang/interpreter
   line breaks under bash); the repo pins this with `.gitattributes` (`*.sh text eol=lf`).
 - **Regexes:** ERE only, case-insensitivity via `grep -i` or `[[ =~ ]]` (both ERE), word

@@ -26,7 +26,9 @@
 # Modes per install-map entry:
 #   render     — substitute placeholders, write text (*.sh targets are written with LF endings)
 #   copy       — byte-identical copy of one file
-#   copy-tree  — byte-identical recursive copy
+#   copy-tree  — recursive copy via one cp -r (semantics — empty dirs and symlinks are
+#                copied but not manifest-listed, see the copy-tree staging comment
+#                below; stack/ has neither today, measured 2026-12-21)
 #   manifest   — render the project manifest last; {{GENERATED_FILES}}, {{STACK_NAME}},
 #                {{STACK_VERSION}} are supplied by the engine
 #   keep       — do not write anything; record the EXISTING project file in the manifest with
@@ -492,15 +494,54 @@ AWK_EOF
 #   hashes.txt: <64 hex><space><space|*>abspath  (sha256sum/shasum output format)
 #   write.tsv:  mode<TAB>src<TAB>tgtRel<TAB>class<TAB>srcRel
 # Replicates the per-file sed escaping (backslash then double-quote) exactly.
+# L-13: GNU sha256sum escapes filenames containing a backslash or newline — the line
+# starts with a backslash and each such character is backslash-escaped (\\ and \n) —
+# which the old fixed-width parse misread (wrong hash slice, wrong key, silent empty
+# sha256 in the manifest). The escaped form is now parsed: strip the leading backslash,
+# keep the same offsets, unescape left to right. A write.tsv source with no hash entry
+# aborts non-zero naming the path — a silent empty sha256 is worse than a loud failure.
 cat > "$work/hashjoin.awk" <<'AWK_EOF'
+function unescape_name(s,   out, i, c, n) {
+    # Left-to-right decode of the GNU sha256sum escaped-filename form: \\ -> \ and
+    # \n -> newline; any other backslash sequence is kept literal rather than decoded
+    # — no supported sha256 tool emits one (GNU escapes only \\ and \n; shasum and the
+    # openssl fallback emit no escaping), so this branch is defensive only: if a
+    # foreign producer ever emits one, the join misses and aborts instead of silently
+    # dropping the backslash.
+    out = ""
+    n = length(s)
+    for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < n) {
+            i++
+            c = substr(s, i, 1)
+            if (c == "n") out = out "\n"
+            else if (c == "\\") out = out "\\"
+            else out = out "\\" c
+        } else {
+            out = out c
+        }
+    }
+    return out
+}
 FILENAME == ARGV[1] {
-    h = substr($0, 1, 64)
-    fn = substr($0, 67)
-    hash[fn] = h
+    line = $0
+    if (substr(line, 1, 1) == "\\") {
+        # escaped-filename form (L-13): the leading backslash shifts every offset by one
+        line = substr(line, 2)
+        hash[unescape_name(substr(line, 67))] = substr(line, 1, 64)
+    } else {
+        hash[substr(line, 67)] = substr(line, 1, 64)
+    }
     next
 }
 {
     src = $2; tgtRel = $3; class = $4; srcRel = $5
+    if (!(src in hash)) {
+        # L-13: never emit a silent empty sha256 — abort naming the path
+        printf "hashjoin: no sha256 entry for source path: %s\n", src > "/dev/stderr"
+        exit 1
+    }
     h = hash[src]
     ep = tgtRel; gsub(/\\/, "\\\\", ep); gsub(/"/, "\\\"", ep)
     es = srcRel; gsub(/\\/, "\\\\", es); gsub(/"/, "\\\"", es)
@@ -544,6 +585,8 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
             # Keep copy-tree as a single op (not per-file expanded): the render
             # loop stages it with one cp -r and expands to per-file write.tsv
             # entries for the manifest. Avoids ~100 per-file cp spawns.
+            # cp -r semantics (empty dirs and symlinks copied but unlisted) are
+            # documented at the staging site below (audit L-12).
             printf '%s\n' "copy-tree$tab$src$tab$tgtRel$tab$class$tab$srcRel" >> "$work/ops.tsv"
             ;;
         render)
@@ -604,6 +647,17 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
         copy-tree)
             # One cp -r stages the whole tree; then expand to per-file write.tsv
             # entries for manifest hashing. Replaces ~100 per-file cp spawns.
+            # Semantics (audit L-12; corrected in the slice-6a review round — the
+            # original "cp -r dereferences symlinks" claim was an artifact of MSYS
+            # ln -s degrading to a content copy, measured on Git Bash): cp -r copies
+            # empty directories, and copies encountered symlinks as symlinks (GNU
+            # coreutils default, measured on WSL) — both land in the project but are
+            # absent from write.tsv and the manifest because find -type f lists only
+            # regular files (an absolute-target symlink points outside the project
+            # and breaks on relocation). stack/ currently contains no empty directories and no
+            # symlinks (measured 2026-12-21), so there is no current effect; if
+            # stack/ ever gains either, expand per-file here (as the pre-batch
+            # engine did) or reject them explicitly.
             mkdir -p "$stage/$tgtRel"
             cp -r "$src/." "$stage/$tgtRel/" || { echo "stage copy-tree failed: $src" >&2; exit 1; }
             while IFS= read -r f; do

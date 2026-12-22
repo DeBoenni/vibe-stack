@@ -453,6 +453,102 @@ try {
         Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; boundary/invalid/non-ASCII stay literal'
     }
 
+    Test-Case 'M-6: json_escape escapes every C0 control so emit_deny output strict-parses (lib.sh)' {
+        # Regression test for audit finding M-6 (pre-fix: json_escape escaped only backslash,
+        # double-quote, \n \r \t, so a deny reason containing other raw C0 bytes (0x01, 0x02,
+        # 0x1b, ...) produced hook output that strict JSON parsers reject — the deny answer is
+        # lost, fail open); see docs/analyses/bash-project-surface-audit.md. The fix under
+        # test: every byte < 0x20 becomes \u00XX except \n \r \t which keep their short forms;
+        # non-control characters (multibyte UTF-8, DEL 0x7f) pass through unchanged. The probe
+        # script stays pure ASCII — the reason is built inside bash via printf octal escapes.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-m6-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $probe = Join-Path $t 'm6-probe.sh'
+            $probeContent = @'
+#!/usr/bin/env bash
+set -u
+. "$1"
+reason=$(printf 'bad\001reason\002byte\033end\b\f\037x\ny\rz\tw\\q\"v\303\251z\177')
+emit_deny "$reason" > "$2"
+'@
+            [System.IO.File]::WriteAllText($probe, ($probeContent -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            $outFile = Join-Path $t 'deny.json'
+            $null = Invoke-Bash $probe @((Join-Path $stackRoot 'stack/hooks/lib.sh'), $outFile)
+            Assert-Equal 0 $LASTEXITCODE 'probe exit code'
+            $raw = [System.IO.File]::ReadAllBytes($outFile)
+            $json = [System.Text.Encoding]::UTF8.GetString($raw)
+            # (a) strict parse must succeed — pre-fix it throws on the raw 0x01 byte
+            $doc = [System.Text.Json.JsonDocument]::Parse($json)
+            # (b) the parsed reason round-trips byte-exact to the original string
+            # vectors: 0x01 0x02 0x1b 0x08 (bs) 0x0c (ff) 0x1f, \n \r \t, backslash, double
+            # quote, multibyte é (UTF-8 c3 a9), DEL 0x7f
+            $reason = $doc.RootElement.GetProperty('reason').GetString()
+            $expected = 'bad' + [char]1 + 'reason' + [char]2 + 'byte' + [char]0x1b + 'end' + [char]8 + [char]0x0c + [char]0x1f + "x`n" + "y`r" + "z`t" + 'w\' + 'q"v' + [char]0xe9 + 'z' + [char]0x7f
+            Assert-Equal $expected $reason 'deny reason must round-trip byte-exact through the JSON'
+            # (c) no raw C0 bytes remain in the output file except the single trailing
+            # newline emit_deny adds — scan every byte but the last (review round: the old
+            # scan exempted 0x0a anywhere, looser than this comment)
+            $rawControls = @($raw[0..($raw.Length - 2)] | Where-Object { $_ -lt 0x20 })
+            Assert-Equal 0 $rawControls.Count 'no raw C0 control bytes may remain except the single trailing newline'
+            # NB: decimal literal — a bare 0x0a in argument mode binds as int 10 but its
+            # [string] cast returns the token text "0x0a" (measured pwsh quirk), which
+            # Assert-Equal's string comparison would fail spuriously
+            Assert-Equal 10 $raw[$raw.Length - 1] 'output ends with the single newline emit_deny adds'
+            # non-control characters pass through unescaped (not \uXXXX-escaped)
+            Assert-True ($json.Contains([char]0xe9)) 'multibyte UTF-8 (é) passes through unescaped'
+            Assert-True ($json.Contains([char]0x7f)) 'DEL 0x7f passes through unescaped'
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'L-15: Session-Context hook reports not-inside-a-work-tree outside a git repo' {
+        # Regression test for audit finding L-15 (pre-fix: outside a git repo the hook swallowed
+        # git's "not a git repository" error and emitted "Session context — branch: \n(clean
+        # working tree)", claiming a clean tree that was never checked); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: check
+        # git rev-parse --is-inside-work-tree OUTPUT (not just its exit code — a bare repo or
+        # a .git dir exits 0 printing "false", measured in the slice-6a review round) first
+        # and, outside a work tree, emit an honest "not inside a git work tree" context
+        # instead of a clean-tree claim.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l15-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $hook = Join-Path $stackRoot 'stack/hooks/Session-Context.sh'
+            Push-Location $t
+            try {
+                $out = ('{}') | & $script:Bash (ConvertTo-BashPath $hook) | Out-String
+            } finally { Pop-Location }
+            $null = [System.Text.Json.JsonDocument]::Parse($out.Trim()) # output must be valid JSON
+            Assert-True ($out.Contains('not inside a git work tree')) "outside a repo the hook must say branch/status are unavailable. output: $out"
+            Assert-False ($out.Contains('(clean working tree)')) "outside a repo the hook must not claim a clean working tree. output: $out"
+            # bare repo: rev-parse --is-inside-work-tree exits 0 printing "false" (measured) —
+            # an exit-code-only guard passes here and re-emits the dishonest clean-tree claim
+            $bare = Join-Path $t 'bare.git'
+            & git init --bare -q $bare
+            Assert-Equal 0 $LASTEXITCODE 'git init --bare'
+            Push-Location $bare
+            try {
+                $outBare = ('{}') | & $script:Bash (ConvertTo-BashPath $hook) | Out-String
+            } finally { Pop-Location }
+            Assert-True ($outBare.Contains('not inside a git work tree')) "in a bare repo the hook must say branch/status are unavailable. output: $outBare"
+            Assert-False ($outBare.Contains('(clean working tree)')) "in a bare repo the hook must not claim a clean working tree. output: $outBare"
+            # control: from the repo root the output still carries the current branch name
+            # (skipped on a detached HEAD, where no branch name exists)
+            $branch = (& git -C $stackRoot branch --show-current).Trim()
+            if ($branch.Length -gt 0) {
+                Push-Location $stackRoot
+                try {
+                    $outRepo = ('{}') | & $script:Bash (ConvertTo-BashPath $hook) | Out-String
+                } finally { Pop-Location }
+                Assert-True ($outRepo.Contains($branch)) "inside the repo the hook must still report the current branch ($branch). output: $outRepo"
+            }
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     Test-Case 'engine auto-discovers the stack root from its own location (no -StackRoot)' {
         $aproj = Join-Path $tmp2 'autodisc'
         New-Item -ItemType Directory -Path $aproj -Force | Out-Null
@@ -566,6 +662,97 @@ A demo tool.
         Assert-Equal 'missing' ([string]$byName['UNTRUSTED_INPUTS'].status) 'untrusted inputs missing'
         $out2 = Invoke-Bash $analyzer @((Join-Path $tmp2 'nope.md')) 2>&1 | Out-String
         Assert-Equal 2 $LASTEXITCODE 'missing AGENTS.md must exit 2'
+    }
+
+    Test-Case 'L-10: analyzer evidence containing a raw tab still strict-parses as JSON (json_esc)' {
+        # Regression test for audit finding L-10 (pre-fix: json_esc escaped only backslash and
+        # double-quote, so an evidence line containing a raw TAB byte made the analyzer's stdout
+        # invalid JSON — strict parsers reject it at the raw 0x09); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: json_esc also escapes
+        # \t \r \n and any remaining C0 control as \u00XX.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l10-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $analyzer = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/analyze-agents-md.sh'
+            $fixture = Join-Path $t 'AGENTS.md'
+            # one line matching the CONVENTIONS item pattern ('convention') with an interior TAB
+            [System.IO.File]::WriteAllText($fixture, "convention:`tuse tabs here`n", [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-Bash $analyzer @($fixture) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "analyzer exit. output: $out"
+            # strict parse — pre-fix this throws on the raw 0x09 inside the evidence string
+            $doc = [System.Text.Json.JsonDocument]::Parse($out)
+            $arr = $doc.RootElement
+            $evidence = $null
+            for ($i = 0; $i -lt $arr.GetArrayLength(); $i++) {
+                $el = $arr[$i]
+                if ($el.GetProperty('item').GetString() -eq 'CONVENTIONS') {
+                    $evidence = $el.GetProperty('evidence').GetString()
+                }
+            }
+            Assert-True ($null -ne $evidence) 'CONVENTIONS entry must be present'
+            Assert-Equal "line 1: convention:`tuse tabs here" $evidence 'CONVENTIONS evidence must round-trip with the tab intact'
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'L-11: analyzer exits 0 with complete JSON when HEAD is a symref outside refs/heads' {
+        # Regression test for audit finding L-11 (pre-fix: under set -e the
+        # b=$(git symbolic-ref --short refs/heads/HEAD || git branch --show-current) assignment
+        # aborted the script when both git commands exit 128 — a repo whose .git/HEAD points
+        # outside refs/heads still passes rev-parse --is-inside-work-tree, so the analyzer died
+        # with exit 128 and truncated JSON on stdout); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: the assignment gets
+        # a "|| true" so the analyzer exits 0 with complete JSON and DEFAULT_BRANCH "missing".
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l11-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $analyzer = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/analyze-agents-md.sh'
+            $fixture = Join-Path $t 'AGENTS.md'
+            [System.IO.File]::WriteAllText($fixture, "# demo`n", [System.Text.UTF8Encoding]::new($false))
+            # broken repo: a valid work tree whose .git/HEAD is a symref outside refs/heads
+            $broken = Join-Path $t 'broken-repo'
+            New-Item -ItemType Directory -Path $broken | Out-Null
+            & git -C $broken init -q .
+            Assert-Equal 0 $LASTEXITCODE 'git init (broken repo)'
+            Set-Content -LiteralPath (Join-Path $broken '.git/HEAD') -Value 'ref: refs/foo/bar'
+            $out = Invoke-Bash $analyzer @($fixture, $broken) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "analyzer must exit 0 on a HEAD symref outside refs/heads. output: $out"
+            $doc = [System.Text.Json.JsonDocument]::Parse($out)
+            $arr = $doc.RootElement
+            $status = $null
+            $evidence = $null
+            for ($i = 0; $i -lt $arr.GetArrayLength(); $i++) {
+                $el = $arr[$i]
+                if ($el.GetProperty('item').GetString() -eq 'DEFAULT_BRANCH') {
+                    $status = $el.GetProperty('status').GetString()
+                    $evidence = $el.GetProperty('evidence').GetString()
+                }
+            }
+            Assert-Equal 'missing' $status 'DEFAULT_BRANCH must be "missing" when no branch can be derived'
+            # review-round fix: the repo IS a git work tree here, only no branch is derivable —
+            # the evidence text must not claim "not a git repo"
+            Assert-Equal 'no branch derivable from git; interview asks' $evidence 'evidence text must not claim "not a git repo" on the no-branch-derivable path'
+            # control: an intact repo still derives the branch automatically
+            $ok = Join-Path $t 'ok-repo'
+            New-Item -ItemType Directory -Path $ok | Out-Null
+            & git -C $ok init -q .
+            Assert-Equal 0 $LASTEXITCODE 'git init (control repo)'
+            $out2 = Invoke-Bash $analyzer @($fixture, $ok) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "analyzer exit on an intact repo. output: $out2"
+            $doc2 = [System.Text.Json.JsonDocument]::Parse($out2)
+            $arr2 = $doc2.RootElement
+            $status2 = $null
+            for ($i = 0; $i -lt $arr2.GetArrayLength(); $i++) {
+                $el = $arr2[$i]
+                if ($el.GetProperty('item').GetString() -eq 'DEFAULT_BRANCH') {
+                    $status2 = $el.GetProperty('status').GetString()
+                }
+            }
+            Assert-Equal 'auto' $status2 'control: an intact repo still gives DEFAULT_BRANCH "auto"'
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 
     Test-Case 'DENY_PUSH_SAMPLES default follows DEFAULT_BRANCH — rendered guard suite passes with master' {
@@ -1187,6 +1374,88 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             Assert-Equal 'found' $props['ANCHOR'] "harness anchor must fire (found); a missing anchor invalidates the mid-operation window. output: $out"
             Assert-Equal 143 ([int]$props['SCRIPT_EXIT']) "SIGTERM mid-analysis must exit 143 (128+SIGTERM). output: $out"
             Assert-Equal 0 ([int]$props['STDOUT_BYTES']) "no partial JSON may reach stdout. output: $out"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'L-13: hashjoin.awk unescapes GNU sha256sum escaped filenames when joining' {
+        # Regression test for audit finding L-13 (pre-fix: hashjoin parsed sha256sum output with
+        # fixed-width substr($0,1,64)/substr($0,67), which breaks on GNU sha256sum's
+        # escaped-filename form (line starts with \, backslashes in the name doubled) — the join
+        # missed silently and the files.jsonl line carried "sha256":"" with exit 0); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: strip a leading \,
+        # parse hash/name at the same offsets, unescape \\ -> \ and \n -> newline left-to-right.
+        # Real backslash filenames cannot exist on Windows, so the sha256sum output is simulated
+        # as text. awk is run through bash -c because Invoke-BashArgs invokes bash itself (bash
+        # has no awk -F/-f flags); the awk argv is exactly -F'\t' -f <awk> <hashes> <write.tsv>
+        # as the engine uses. Case (a) is a pin (passes pre- and post-fix), case (b) is red
+        # pre-fix; the join-miss abort behavior is covered by the next test.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            # extract the hashjoin.awk heredoc from the engine source
+            $src = [System.IO.File]::ReadAllText($engine)
+            $m = [regex]::Match($src, '(?ms)^cat > "\$work/hashjoin\.awk" <<''AWK_EOF''\r?\n(.*?)^AWK_EOF\r?$')
+            Assert-True $m.Success 'hashjoin.awk heredoc must be found in render-templates.sh'
+            $awkFile = Join-Path $t 'hashjoin.awk'
+            [System.IO.File]::WriteAllText($awkFile, ($m.Groups[1].Value -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            # sha256 of the single byte "y" (verified with sha256sum)
+            $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
+            # (a) control: normal filename — joins correctly pre- and post-fix (pin)
+            $absA = '/tmp/l13-control/a.txt'
+            $hashesA = Join-Path $t 'hashes-a.txt'
+            $writeA = Join-Path $t 'write-a.tsv'
+            [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
+            $outA = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeA) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "control exit. output: $outA"
+            $docA = [System.Text.Json.JsonDocument]::Parse($outA.Trim())
+            Assert-Equal $knownHash $docA.RootElement.GetProperty('sha256').GetString() 'control: a normal filename joins to the correct sha256'
+            # (b) GNU escaped form: leading \, doubled backslash in the name; write.tsv carries
+            # the true single-backslash path. Pre-fix the fixed-width parse misaligns, the join
+            # misses and the emitted sha256 is empty.
+            $hashesB = Join-Path $t 'hashes-b.txt'
+            $writeB = Join-Path $t 'write-b.tsv'
+            [System.IO.File]::WriteAllText($hashesB, ('\' + $knownHash + '  back\\slash.txt' + "`n"), [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($writeB, "copy`tback\slash.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
+            $outB = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesB, $writeB) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "escaped-form exit. output: $outB"
+            $docB = [System.Text.Json.JsonDocument]::Parse($outB.Trim())
+            Assert-Equal $knownHash $docB.RootElement.GetProperty('sha256').GetString() 'escaped filename must unescape and join to the correct sha256 (pre-fix: empty)'
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'L-13: hashjoin.awk aborts non-zero naming the path on a join miss' {
+        # Regression test for audit finding L-13, second behavior (pre-fix: a write.tsv source
+        # path with no hashes.txt entry passed silently — exit 0 and "sha256":"" in the emitted
+        # files.jsonl line); see docs/analyses/bash-project-surface-audit.md. The fix under
+        # test: abort non-zero with a stderr message naming the path when a source has no hash
+        # entry. Same simulated-input setup as the previous test (real backslash filenames
+        # cannot exist on Windows; awk runs through bash -c — see the previous test).
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13b-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            # extract the hashjoin.awk heredoc from the engine source
+            $src = [System.IO.File]::ReadAllText($engine)
+            $m = [regex]::Match($src, '(?ms)^cat > "\$work/hashjoin\.awk" <<''AWK_EOF''\r?\n(.*?)^AWK_EOF\r?$')
+            Assert-True $m.Success 'hashjoin.awk heredoc must be found in render-templates.sh'
+            $awkFile = Join-Path $t 'hashjoin.awk'
+            [System.IO.File]::WriteAllText($awkFile, ($m.Groups[1].Value -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            # sha256 of the single byte "y" (verified with sha256sum)
+            $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
+            $absA = '/tmp/l13-control/a.txt'
+            $hashesA = Join-Path $t 'hashes-a.txt'
+            [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
+            # join miss: a write.tsv source path with no hashes.txt entry must abort non-zero
+            # with a stderr message naming the path (pre-fix: exit 0, silent empty sha256)
+            $writeC = Join-Path $t 'write-c.tsv'
+            [System.IO.File]::WriteAllText($writeC, "copy`t/tmp/l13-control/missing.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
+            $outC = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeC) 2>&1 | Out-String
+            Assert-True ($LASTEXITCODE -ne 0) "a join miss must abort non-zero (pre-fix: exit 0). output: $outC"
+            Assert-True ($outC.Contains('/tmp/l13-control/missing.txt')) "the abort message must name the missing path. output: $outC"
         } finally {
             Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
         }

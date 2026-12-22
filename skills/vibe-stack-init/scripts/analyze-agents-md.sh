@@ -44,7 +44,27 @@ items=(
     'EPHEMERAL_DIRS' 'ephemeral|graphify-out'
 )
 
-json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# json_esc — JSON string-body escaping for the report: backslash, double quote, tab, CR,
+# LF, and every remaining C0 control as \u00XX (L-10: a raw tab/CR byte in the evidence
+# text made the output invalid JSON for strict parsers). DEL (0x7f) and multibyte UTF-8
+# pass through raw — both valid unescaped in JSON. Same class as lib.sh json_escape (M-6);
+# the loop covers exactly \x01-\x08 \x0b \x0c \x0e-\x1f (\t \r \n are substituted above,
+# NUL cannot occur in a bash variable) and its replacement text introduces no raw
+# control bytes, so the substitutions cannot interact.
+json_esc() {
+    local s=$1 i hex ch
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\t'/\\t}
+    s=${s//$'\r'/\\r}
+    s=${s//$'\n'/\\n}
+    for i in 1 2 3 4 5 6 7 8 11 12 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+        printf -v hex '%02x' "$i"
+        printf -v ch "\\x$hex"
+        s=${s//"$ch"/"\\u00$hex"}
+    done
+    printf '%s' "$s"
+}
 emit() { printf '{"item":"%s","status":"%s","evidence":"%s"}' "$(json_esc "$1")" "$2" "$(json_esc "$3")"; }
 
 tmp=$(mktemp "${TMPDIR:-/tmp}/agents-md-analyze.XXXXXXXX")
@@ -78,8 +98,15 @@ emit PROJECT_NAME auto 'derived from the project directory name'
 printf ','
 emit LAYOUT auto 'derived via git ls-files at init'
 if [[ -n $ProjectRoot ]] && command -v git >/dev/null 2>&1 && git -C "$ProjectRoot" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    b=$(git -C "$ProjectRoot" symbolic-ref --short refs/heads/HEAD 2>/dev/null || git -C "$ProjectRoot" branch --show-current 2>/dev/null)
-    if [[ -n $b ]]; then printf ','; emit DEFAULT_BRANCH auto "derived from git: $b"; else printf ','; emit DEFAULT_BRANCH missing 'not a git repo; interview asks'; fi
+    # L-11: || true — under set -e a double failure aborted the script with truncated
+    # JSON (measured: HEAD a symref outside refs/heads, where rev-parse
+    # --is-inside-work-tree still succeeds but both branch commands exit 128). b stays
+    # empty and DEFAULT_BRANCH is reported missing instead. The inner-else evidence
+    # text was corrected in the slice-6a review round: 'not a git repo' was false on
+    # this path — the repo IS a work tree, only no branch is derivable (detached HEAD,
+    # symref outside refs/heads).
+    b=$(git -C "$ProjectRoot" symbolic-ref --short refs/heads/HEAD 2>/dev/null || git -C "$ProjectRoot" branch --show-current 2>/dev/null || true)
+    if [[ -n $b ]]; then printf ','; emit DEFAULT_BRANCH auto "derived from git: $b"; else printf ','; emit DEFAULT_BRANCH missing 'no branch derivable from git; interview asks'; fi
 else
     printf ','
     emit DEFAULT_BRANCH missing 'no project root / not a git repo; interview asks'

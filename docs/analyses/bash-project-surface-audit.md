@@ -662,3 +662,134 @@ Residual risks / follow-ups from slice 1:
   macOS, no macOS CI exists). Suite re-run after the round: 62/0 exit 0; all repro
   harnesses still flip (130/129/143, 0 partial output, cleanup done); gates green
   (render 138 files, rendered guard 19/0, project-local 15/0).
+
+## Fix status — slice 6a (M-5, M-6, L-5, L-6, L-10, L-11, L-12, L-13, L-15, L-16), 2026-12-21, branch fix/bash-surface-audit-findings
+
+Scope (human direction): the docs + safe-code group of slice 6. L-1/L-2/L-3/L-7/L-8/L-9/
+L-14 and M-7 remain for later sub-slices; M-4 = slice 7, hook false positives = slice 8,
+M-9..M-11 = slice 10.
+
+- **M-5: fixed-in-slice-6a (doc, verified by diff).** `docs/runtime-environments.md` now
+  prescribes the plugin install (`git clone <repo-url> ~/.vibe/plugins/vibe-stack` +
+  `/reload-plugins`) and `/vibe-stack:vibe-stack-init`, matching `README.md`; the
+  environment-table Init cell updated too.
+- **M-6: fixed-in-slice-6a (measured).** `stack/hooks/lib.sh` `json_escape` now escapes
+  every remaining byte < 0x20 as `\u00XX` (28-iteration parameter-expansion loop covering
+  \x01-\x08 \x0b \x0c \x0e-\x1f, after the existing backslash/quote/\n/\r/\t
+  substitutions; NUL cannot occur in a bash variable). DEL (0x7f) and multibyte UTF-8
+  pass through raw — both valid unescaped in JSON. Repro flip (measured): `emit_deny`
+  with reason bytes 0x01 0x02 0x1b emitted them raw pre-fix (System.Text.Json: "'0x01'
+  is invalid within a JSON string") and now emits `\u0001\u0002\u001b`, strict parse OK,
+  round-trip byte-exact. Red-green: new Test-Case red pre-fix (strict parse threw),
+  green post-fix. Review round: the security-auditor swept all bytes 0x01-0x1f + DEL +
+  backslash + quote + é + literal `\u0001`/`\n` text under three locales — byte-exact
+  round-trip, zero raw C0, substitution order safe. Residual (pre-existing,
+  parser-dependent; measured in the comment-hunter round): invalid UTF-8 bytes ≥ 0x80
+  still pass through raw — System.Text.Json defers the failure (Parse(bytes) succeeds
+  but reading the string value throws 'Cannot transcode invalid UTF-8 JSON text to
+  UTF-16 string'), so a byte-level consumer still loses the answer; other parsers may
+  reject at parse time — same class as the tracked H-2 residuals.
+- **L-5: fixed-in-slice-6a (doc).** CHANGELOG `### 0.5.1` / `### 0.5.0` promoted to
+  `## 0.5.1` / `## 0.5.0` (matching the 0.4.0/0.3.0/0.2.0 style); `## Unreleased` kept
+  as an empty placeholder. Content unchanged. `git tag` is still empty — tagging
+  releases remains a human release action.
+- **L-6: fixed-in-slice-6a (doc).** runtime-environments.md hook-writing rules now
+  describe `${BASH_SOURCE[0]}` sourcing and `[[ =~ ]]` via the `re_match`/`re_match_i`
+  helpers (was `dirname "$0"` + `grep -Ei`).
+- **L-10: fixed-in-slice-6a (measured).** `analyze-agents-md.sh` `json_esc` rewritten
+  from sed to parameter expansions (backslash, quote, \t \r \n) plus the same C0
+  `\u00XX` loop as lib.sh. Repro flip: evidence with an interior raw TAB emitted raw
+  0x09 pre-fix (strict parse failed at byte 1253); now escaped `\t`, strict parse OK,
+  tab round-trips. Red-green Test-Case red pre-fix, green post-fix.
+- **L-11: fixed-in-slice-6a (measured).** A 7-state HEAD matrix found the abort
+  reachable exactly when HEAD is a symref outside refs/heads (`ref: refs/foo/bar`:
+  rev-parse guard exit 0, both branch commands exit 128 → analyzer exit 128 with 173
+  bytes of truncated JSON); garbage/deleted/empty HEAD make rev-parse itself fail, so
+  the outer else-branch runs (exit 0, no abort). Fix: `|| true` on the assignment →
+  exit 0, complete JSON, DEFAULT_BRANCH missing. Review round: the inner-else evidence
+  text corrected to 'no branch derivable from git; interview asks' (the old 'not a git
+  repo' was false on this path — the repo is a work tree); the L-11 test asserts the
+  new string (red against the old text). Red-green Test-Case red pre-fix (exit 128),
+  green post-fix. Out-of-scope observations for the human: (a) the analyzer's first
+  command `git symbolic-ref --short refs/heads/HEAD` always exits 128 (dead code; the
+  `branch --show-current` fallback does the work) — pre-existing, not touched;
+  (b) the analyzer's OUTER guard still checks rev-parse's exit code only, so a bare
+  repo or .git dir is treated as a work tree there (same class as the L-15 review
+  finding, pre-existing, not in the finding list).
+- **L-12: fixed-in-slice-6a (documented; mechanism corrected in review round).**
+  Semantics documented at three engine sites + `docs/how-vibe-stack-works.md`; no
+  behavior change (the finding's "document semantics" option). Measured: `stack/` has
+  0 symlinks and 0 empty dirs (no current effect). **Correction to the finding's
+  inferred mechanism** (finding text unchanged per the append-only rule): the finding
+  says `cp -r` "dereferences symlinks" — measured in the slice-6a review round, that
+  claim was an artifact of MSYS `ln -s` degrading to a content copy on Git Bash
+  (`test -L` false); on real GNU coreutils (measured on WSL by the reviewers) `cp -r`
+  copies encountered symlinks AS symlinks and `find -type f` skips them — so a symlink
+  under `stack/` would land in the project unlisted in the manifest (absolute-target
+  ones point outside the project and break on relocation). Empty dirs are likewise
+  copied but unlisted. If `stack/` ever gains either, the engine comment prescribes
+  expanding per-file or rejecting explicitly.
+- **L-13: fixed-in-slice-6a (measured via simulated GNU output — backslash/newline
+  filenames cannot exist on Windows).** `hashjoin.awk` (embedded in
+  `render-templates.sh`) now parses the GNU escaped-filename form: strip a leading
+  `\`, keep the same 64/67 offsets, unescape left-to-right (`\\`→`\`, `\n`→newline,
+  unknown sequences kept literal); a write.tsv source with no hash entry aborts
+  non-zero with a stderr message naming the path (was: silent empty sha256). The
+  JSON-escaping gsub lines are byte-identical to HEAD (diff-verified). Repro flip:
+  consistent escaped-form input now joins to the correct sha256 (was silent empty);
+  join miss exits 1 naming the path (was exit 0 silent). Two red-green Test-Cases
+  (join + abort), red pre-fix, green post-fix; the normal-filename control is a pin.
+  **Fix-direction deviation from the finding's suggestion** (recorded per reviewer):
+  the finding suggested `sha256sum --zero` + `RS='\0'` or rejection; parse-and-abort
+  was chosen because `--zero` is a GNU-only flag (the shasum/openssl fallbacks would
+  need dual-format parsing) and the awk-side decode is portable and testable on this
+  host. Residuals: the `\n`-unescape vector is untested (newline filenames break the
+  line-based write.tsv upstream anyway); the GNU format claim rests on coreutils
+  documentation + simulated fixtures, not a real Linux `sha256sum` run — when a Linux
+  host is available (slice 7), run one real escaped-filename render and extend the
+  mawk smoke test to `unescape_name` + the `/dev/stderr` abort path (`/dev/stderr` is
+  already used pre-existing in jsonlib.awk; the new code is POSIX awk otherwise).
+- **L-15: fixed-in-slice-6a (measured, strengthened in review round).**
+  `Session-Context.sh` now checks `git rev-parse --is-inside-work-tree` OUTPUT
+  (`!= true`), not the exit code — a bare repo or `.git` dir exits 0 printing `false`
+  (measured), which the first exit-code guard let through to the same dishonest
+  clean-tree claim (reviewer-measured end-to-end). Outside a work tree the hook emits
+  "Session context — not inside a git work tree; branch and status unavailable",
+  exit 0. Repro flip: outside a repo pre-fix emitted "branch: \n(clean working tree)";
+  post-fix the honest message; bare repo and .git dir also honest (review round).
+  Fail-open verified on 7 paths by the security-auditor (outside repo, bare repo,
+  .git dir, work tree, detached HEAD, git broken, git absent — all exit 0, valid
+  JSON). Red-green: Test-Case red pre-fix; the review-round bare-repo case was red
+  against the exit-code guard and green after the output-check fix.
+- **L-16: fixed-in-slice-6a (doc).** `docs/plans/test-suite-performance/plan.md` §4.1
+  item 1 carries an inline amendment blockquote recording that the pure-bash
+  `BASH_REMATCH` prescription was NOT executed (the batched-awk renderer shipped, per
+  the status header); the original prescription kept as the plan record.
+
+Gates at slice-6a green (after the review round): repo suite
+`pwsh -NoProfile -File test/run-tests.ps1` → exit 0, **68 passed / 0 failed**
+(62 baseline + 6 new); fresh temp render exit 0 (138 files, ok:true); rendered guard
+suite 19/0 exit 0; project-local guard suite 15/0 exit 0; manifest regenerated
+(110 files, hashes match). Red evidence: the test-engineer run pre-fix → 62 passed /
+6 failed exit 1 (all 6 new tests red); review-round additions red against the
+intermediate code (L-15 bare-repo case, L-11 evidence text) → 66/2, then green.
+
+Review rounds: security-auditor APPROVE (round 1: 1 Low + Info items; round 2:
+APPROVE, all resolved) and code-reviewer REQUEST CHANGES → fixes → APPROVE (round 2).
+Review-round fixes beyond the original finding list: the L-15 output-check guard
+(bare repo / .git dir), the analyzer evidence text, the L-12 mechanism correction,
+the M-6 test scan tightening, comment rewords. Test-harness quirk found and
+documented in-test: a bare hex literal (0x0a) in pwsh argument mode binds as int 10
+but its [string] cast returns the token text "0x0a", which Assert-Equal's string
+comparison fails spuriously — the M-6 test uses the decimal literal 10.
+
+Residual risks / follow-ups:
+- All measurements on Windows + Git Bash (bash 5.3.20, gawk 5.4.2, git 2.56.1, jq
+  absent); WSL was used by the reviewers only for the cp -r symlink semantics. mawk
+  still unexecuted (slice 7 / M-4) — extend its smoke test to hashjoin per L-13 above.
+- The L-13 GNU escaped-form fixtures are simulated (Windows cannot create such
+  filenames); one real Linux render remains outstanding.
+- Pre-existing, out of scope, flagged for the human: the analyzer dead first command
+  (`symbolic-ref --short refs/heads/HEAD`); the analyzer outer guard exit-code-only
+  (bare repo/.git dir treated as work tree); the repo's own `.vibe/` rendered hooks
+  are stale (known human follow-up — never refreshed unprompted).
