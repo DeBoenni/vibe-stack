@@ -44,9 +44,24 @@ Should not happen — the engine aborts otherwise and init self-checks with
 `grep -rP '\{\{[A-Z0-9_]+\}\}'`. If you see one, the file was edited after rendering; re-render or
 fix the value by hand and re-run the project's guard tests (`bash test/vibe-config.tests.sh`).
 
+## Repo-side: suite fails with `dirname: command not found` (Windows)
+
+Symptom: `pwsh -NoProfile -File test/run-tests.ps1` run from a plain Windows shell (Terminal pwsh
+tab, cmd, Start menu) fails ~100 tests, all with `dirname: command not found` (or `mktemp`,
+`awk`, `seq`, …) inside `render-templates.sh` / `analyze-agents-md.sh`. Cause: the suite executes
+the bash render engine via Git's `bash.exe` (located by `Find-Bash` in `test/templates.tests.ps1`),
+and the child bash inherits the **caller's** PATH. Git Bash sessions have the MSYS coreutils on
+PATH; a plain Windows pwsh typically has only `C:\Program Files\Git\cmd` (git.exe), not
+`Git\usr\bin`. Fix: run the suite from Git Bash — `pwsh -NoProfile -File test/run-tests.ps1` — or
+prepend Git's bin dirs first:
+`$env:PATH = 'C:\Program Files\Git\usr\bin;C:\Program Files\Git\ucrt64\bin;' + $env:PATH`.
+Vibe sessions are unaffected: Vibe's shell tool runs in Git Bash, so agent-run suites inherit the
+MSYS PATH.
+
 ## Repo-side: tests fail after editing `stack/`
 
 Run `pwsh -NoProfile -File test/regenerate-manifest.ps1` to refresh `stack/manifest.json` (idempotent —
-no diff when nothing changed), then `pwsh -NoProfile -File test/run-tests.ps1`. The suite covers
+no diff when nothing changed), then `pwsh -NoProfile -File test/run-tests.ps1` — on Windows, both
+from Git Bash (see the entry above). The suite covers
 skill frontmatter, cross-reference integrity, manifest sha256, template rendering (including
 "no project-specific content ships from `stack/`") and the no-Cursor-residue rule.

@@ -39,7 +39,10 @@ Consequences of the rule:
   bash hooks cannot run (they fail open with a UI warning). On Linux/macOS, bash is part of
   the OS. `vibe-stack-init` checks `command -v bash` before rendering.
 - **Maintainer of the vibe-stack repo:** + `pwsh` 7 (winget/apt/brew; preinstalled on
-  GitHub-hosted runners) to run `test/run-tests.ps1`.
+  GitHub-hosted runners) to run `test/run-tests.ps1`. On Windows, run it **from Git Bash**
+  (or with Git's `usr\bin` on PATH): the suite executes the bash engine, whose child processes
+  inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils and the engine
+  fails with `dirname: command not found` (see [troubleshooting.md](troubleshooting.md)).
 - Optional fast path for hook JSON parsing: `jq` (used when present; a bash/awk fallback
   is built in, so jq is not required).
 
