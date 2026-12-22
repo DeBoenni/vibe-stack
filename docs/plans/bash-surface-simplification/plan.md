@@ -292,22 +292,66 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 2: D1 jq required (confirmed, decision 1)
 
-- [ ] Task 2.1: init checks `command -v jq` and aborts with the per-OS install commands.
+- [x] Task 2.1: init checks `command -v jq` and aborts with the per-OS install commands.
+  - Implementation note (2026-12-22): the jq check lives in
+    `skills/vibe-stack-init/scripts/check-prerequisites.sh` (added in Task 2.1 to the
+    gate created in Task 1.1) and is wired into SKILL.md step 0. Failing-first test
+    pins the abort with jq's directory filtered out of PATH (portable stub/PATH
+    simulation) and asserts the message names all four install commands; suite red
+    before, green after.
   - Acceptance: a failing-first test proves init aborts when jq is absent from PATH; the
     error text names the install command per OS.
   - Dependencies: Task 0.1. Files: `skills/vibe-stack-init/SKILL.md`. Scope: S.
-- [ ] Task 2.2: single-pass jq extraction in `lib.sh`; delete the awk fallback, the
+- [x] Task 2.2: single-pass jq extraction in `lib.sh`; delete the awk fallback, the
   per-helper branching, and the `declare -F` JSON guards; implement the decided runtime
   behavior (decision 2: one warning, then fail open).
+  - Implementation note (2026-12-22): the awk fallback, `_JSON_TOPSCAN`,
+    `json_get_str`, `json_extract_obj`, `json_has_key` and `json_get_str_top` are
+    deleted; the single replacement is `json_load <scope> <key>...` — ONE jq call reads
+    stdin and sets `JSON_<key>` plus `JSON_<key>_PRESENT` (the L-1 present-vs-absent
+    distinction) per key, NUL-separated via `mapfile -d ''`. `lib.sh` went from 341 to
+    145 lines. Values are truncated at the first line and one trailing `\r` is stripped:
+    measured on this host that jq 1.8.2 writes stdout in text mode (\n -> \r\n) and the
+    old path's `$( )` capture stripped the `\r\n`, so without the `\r` strip a
+    multi-line command kept a stray `\r` that silently weakened the M-10 refspec-less
+    push rule (caught by the existing suite test, fixed, re-verified). The no-jq
+    runtime path (decision 2) is implemented inside `json_load`: one system_message
+    warning naming the install commands, return 1, hook fails open — pinned by a test
+    that filters jq's directory out of PATH. Structural pins: exactly one jq invocation
+    in lib.sh, one json_load call per parsing hook, zero deleted-helper references.
+    H-2 payload (`\u002d\u002dforce`) verified denied via the jq path on a fresh
+    render. Suite 129/0; fresh-render guard suite 24/0; dogfood suite 30/0.
   - Acceptance: every JSON helper issues at most one jq call per hook run; the H-2 attack
     payload (`\u002d\u002dforce`) is still denied; the no-jq runtime path emits one warning
     and fails open; suite green.
   - Dependencies: Task 2.1. Files: `stack/hooks/lib.sh`, `templates/hooks/*.sh.template`.
     Scope: L.
-- [ ] Task 2.3: delete the jq-conditional assertions and jq-absent test paths; refresh the
-  dogfood copies.
-  - Acceptance: no test branches on jq presence; `test/vibe-config.tests.sh` and the `.vibe/`
-    copies match the templates; suite green on Windows and Debian with jq present.
+- [x] Task 2.3: delete the jq-conditional assertions and jq-absent test paths; refresh the
+  dogfood copies. — test-side done; dogfood refresh explicitly OUT OF SCOPE per human
+  decision 2026-12-23 (see note).
+  - Implementation note (2026-12-22/23): the `HookJsonJqPresent` flag and all five
+    path-conditional branches are deleted — every assertion is now the jq-path behavior,
+    and the awk-path residual comments were rewritten (those residuals are moot: a
+    jq-less runtime fails open before parsing). The `json_has_key` probe test was
+    rewritten against `json_load`'s `JSON_<key>_PRESENT` flag.
+    DOGFOOD REFRESH — HUMAN DECISION 2026-12-23, OUT OF SCOPE: an initial hook-surface
+    refresh of `.vibe/hooks/*.sh`, `.vibe/hooks.toml` and `test/vibe-config.tests.sh`
+    was implemented and then REVERTED the same day. Rationale (human): the dogfood
+    `.vibe/` copies and `test/vibe-config.tests.sh` are project-owned rendered files;
+    refreshing them belongs to the human-initiated vibe-stack-update/init process, not
+    to agent implementation of this plan. The refresh is therefore deferred to that
+    process, and this task's dogfood item is explicitly blocked with this recorded
+    reason. The known stale-copy drift (`.vibe/` dates from the 2026-12-21 init render,
+    commit 559e75f, and predates several stack changes) remains tracked as the
+    follow-up it always was. DEBIAN GAP (standing gate, section 11): no Linux host was
+    available in this session — all verification ran on Windows + Git Bash (bash
+    5.3.20, gawk 5.4.2, jq 1.8.2); the Debian (mawk) run remains outstanding. The
+    engine awk is untouched (ADR-003), and hook-side awk is deleted, so the mawk
+    exposure is now engine-only.
+  - Acceptance: no test branches on jq presence (met); `test/vibe-config.tests.sh` and
+    the `.vibe/` copies match the templates (BLOCKED — human decision 2026-12-23:
+    dogfood refresh is human-initiated, out of agent scope); suite green on Windows
+    (met, 129/0) and Debian with jq present (blocked — no Linux host in session).
   - Dependencies: Task 2.2. Files: `test/templates.tests.ps1`,
     `templates/tests/vibe-config.tests.sh.template`, `test/vibe-config.tests.sh`, `.vibe/`.
     Scope: M.

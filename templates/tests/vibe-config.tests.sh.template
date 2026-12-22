@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Guard tests for the .vibe/ agent config of this project (rendered by vibe-stack-init).
 # Run:  bash test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
-# bash, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
+# bash, dependency-free (jq required since ADR-008, via lib.sh json_load; a jq-less
+# run fails open with one warning per hook). No Pester, no pwsh needed.
 #
 # Part 1 (generic, always active when .vibe/ exists): persona <-> TOML consistency,
 # hooks.toml <-> hook script references (+ lib.sh), paths named in the AGENTS.md knowledge
@@ -193,7 +194,7 @@ assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n
 # Raw JSON string-token samples: wire-level escapes (e.g. \u002d) that plain-command samples
 # cannot express — run_shell_samples json_escapes them into literal backslashes. The hook must
 # decode these ASCII escapes the same way Vibe does (non-ASCII stays literal — see lib.sh
-# header). Covers the json_get_str path shared by all hooks (H-2 regression).
+# header). Covers the json_load jq path shared by all hooks (H-2 regression).
 run_shell_raw_samples() { # <hook> <samples: raw JSON string tokens per line>
     local _hook=$1 _samples=$2
     while IFS= read -r sample; do

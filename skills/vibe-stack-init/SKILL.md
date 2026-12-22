@@ -28,9 +28,10 @@ message when it exits non-zero:
 bash <stack root>/skills/vibe-stack-init/scripts/check-prerequisites.sh
 ```
 
-It checks the bash version (aborts below 5.2) and that git is on PATH. On Windows that means
-Git for Windows (Git Bash) — Vibe runs hook commands in the same shell as its bash tool, so
-Git Bash is a documented prerequisite there; on Linux/macOS bash is built in.
+It checks the bash version (aborts below 5.2), that git is on PATH, and that jq is on PATH
+(aborts with the per-OS install commands — hook JSON parsing is jq-only). On Windows that
+means Git for Windows (Git Bash) — Vibe runs hook commands in the same shell as its bash
+tool, so Git Bash is a documented prerequisite there; on Linux/macOS bash is built in.
 
 ## 1. Safety check + adopt mode
 
