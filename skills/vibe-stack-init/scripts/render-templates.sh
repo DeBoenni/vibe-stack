@@ -47,7 +47,11 @@
 #     .vibe (re-init protection; -Force = explicit user-confirmed overwrite)
 #   - every rendered *.sh target must pass `bash -n`, so a template/value combination that
 #     produces broken shell (e.g. a multi-line value spilling out of a comment line) aborts
-#   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<") is a parse error
+#   - JSON inputs are parsed strictly: an invalid escape (e.g. "\<"), a raw control
+#     char inside a string (raw NUL is rejected bash-side before parsing), or a
+#     control char in a decoded object key is a parse error (L-9: enforced for every
+#     input — -Map/-Values/-Defaults and the stack manifest — so unreferenced
+#     entries are covered too)
 
 set -euo pipefail
 
@@ -179,6 +183,7 @@ AWK_EOF
 # String values keep their raw JSON token (quotes/escapes intact), so the TSV transport never
 # breaks on embedded newlines/tabs; consumers decode with unescape().
 cat > "$work/json.awk" <<'AWK_EOF'
+BEGIN { CTRL = sprintf("%c", 0); for (i = 1; i < 32; i++) CTRL = CTRL sprintf("%c", i) }
 { buf = buf $0 "\n" }
 END {
     pos = 1
@@ -199,13 +204,21 @@ function parse_value(path) {
     if (substr(buf, pos, 4) == "null")  { pos += 4; emit(path, "null");  return }
     parse_number(path)
 }
-function parse_object(path,   key, c) {
+function parse_object(path,   key, c, ki) {
     ws()
     if (substr(buf, pos, 1) == "}") { pos++; return }
     while (1) {
         ws()
         if (substr(buf, pos, 1) != "\"") { print "PARSE_ERROR: object key at " pos > "/dev/stderr"; exit 1 }
         key = unescape(parse_string_raw())
+        # L-9 review round: keys are DECODED before entering the TSV path column, so
+        # an escaped \t / \n in a key would forge field/line boundaries in the
+        # transport (phantom-entry injection, measured in the slice-6c review round:
+        # {"ZZ\nDEFAULT_BRANCH": "evil"} rendered a phantom DEFAULT_BRANCH entry).
+        # Reject decoded keys containing control chars at the parser boundary.
+        for (ki = 1; ki <= length(key); ki++) {
+            if (index(CTRL, substr(key, ki, 1)) > 0) { print "PARSE_ERROR: control char in object key at " pos > "/dev/stderr"; exit 1 }
+        }
         ws()
         if (substr(buf, pos, 1) != ":") { print "PARSE_ERROR: colon at " pos > "/dev/stderr"; exit 1 }
         pos++
@@ -228,11 +241,38 @@ function parse_array(path,   i, c) {
         if (c != ",") { print "PARSE_ERROR: array separator at " pos > "/dev/stderr"; exit 1 }
     }
 }
-function parse_string_raw(   s, c) {
+function parse_string_raw(   s, c, e, h) {
     s = "\""; pos++
     while (pos <= length(buf)) {
         c = substr(buf, pos, 1); s = s c; pos++
-        if (c == "\\") { if (pos <= length(buf)) { s = s substr(buf, pos, 1); pos++ }; continue }
+        if (c == "\\") {
+            # L-9: strict JSON escapes only — " \ / b f n r t u, and u must be followed
+            # by 4 hex digits. Rejected here in the parser (not only when a consumer
+            # decodes the value), so UNREFERENCED entries of every JSON input
+            # (-Map/-Values/-Defaults) are validated too.
+            if (pos > length(buf)) { print "PARSE_ERROR: unterminated escape at " pos > "/dev/stderr"; exit 1 }
+            e = substr(buf, pos, 1)
+            if (index("\"\\/bfnrtu", e) == 0) { print "PARSE_ERROR: invalid escape at " pos > "/dev/stderr"; exit 1 }
+            s = s e; pos++
+            if (e == "u") {
+                h = substr(buf, pos, 4)
+                if (length(h) < 4 || h ~ /[^0-9a-fA-F]/) { print "PARSE_ERROR: invalid \\u escape at " pos > "/dev/stderr"; exit 1 }
+                s = s h; pos += 4
+            }
+            continue
+        }
+        # L-9: raw control chars below 0x20 are invalid inside JSON strings and would
+        # silently truncate the value via the TSV transport (emit prints one
+        # path<TAB>raw line per scalar) — reject them at the parser boundary. Valid
+        # multi-line JSON never has a raw newline inside a string span (newlines only
+        # occur between tokens, where ws() eats them), so this cannot false-positive.
+        # NUL is in CTRL as well: sprintf("%c",0) yields a NUL byte on gawk 5.4.2 and
+        # index() matches it (measured, slice-6c review round — an earlier comment
+        # claiming NUL cannot occur in an awk string was false on gawk). A bash-side
+        # tr/cmp pre-check also rejects NUL in any JSON input before the parser runs,
+        # awk-agnostically (mawk unverified here — tracked as M-4/slice 7 in the fix
+        # plan).
+        if (index(CTRL, c) > 0) { print "PARSE_ERROR: raw control char in string at " pos > "/dev/stderr"; exit 1 }
         if (c == "\"") return s
     }
     print "PARSE_ERROR: unterminated string" > "/dev/stderr"; exit 1
@@ -454,10 +494,11 @@ function fail(name, reason) {
     exit 1
 }
 {
-    # Split on the FIRST tab only, mirroring the renderer's loadinto(): json.awk
-    # decodes keys and accepts raw control bytes in strings, so a values.tsv line
-    # can hold extra tabs — validation must inspect the same token the renderer
-    # substitutes.
+    # Split on the FIRST tab only, mirroring the renderer's loadinto(). Pre-L-9 json.awk
+    # accepted raw control bytes in strings, so a values.tsv line could hold extra
+    # tabs; the L-9 parser hardening (slice 6c) now rejects raw control chars in
+    # strings AND in decoded keys at parse time, so this first-tab split is defense in
+    # depth only — keep it mirroring loadinto so both sides always agree.
     i = index($0, "\t")
     if (i == 0) next
     name = substr($0, 1, i - 1)
@@ -566,11 +607,47 @@ FILENAME == ARGV[1] {
 AWK_EOF
 
 # ---- parse inputs ----------------------------------------------------------
-awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { echo "install map is not valid JSON: $Map" >&2; exit 1; }
-awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
-awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
+# json_err_escape <string> — JSON-escape a string for interpolation into the ok:false
+# error JSON. Backslash, quote, \n \r \t first, then every remaining C0 byte as \u00XX
+# (same substitution order and loop as lib.sh json_escape, M-6; NUL cannot occur in a
+# bash variable). Measured in the slice-6c review round: an unescaped quote, TAB or CR
+# in the interpolated path made the stdout line invalid RFC-8259 JSON off-Windows.
+json_err_escape() {
+    local s=$1 i hex ch
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\n'/\\n}
+    s=${s//$'\r'/\\r}
+    s=${s//$'\t'/\\t}
+    for i in 1 2 3 4 5 6 7 8 11 12 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+        printf -v hex '%02x' "$i"
+        printf -v ch "\\x$hex"
+        s=${s//"$ch"/"\\u00$hex"}
+    done
+    printf '%s' "$s"
+}
+# json_no_nul <file> — fail when the file contains a NUL byte. gawk 5.4.2 measurably
+# carries raw NUL through substr/index (slice-6c review round), and no POSIX-portable
+# awk check expresses a NUL needle on every awk (mawk unverified — tracked as M-4/
+# slice 7 in the fix plan), so the guarantee is enforced here in bash with POSIX
+# tr/cmp before the parser runs.
+json_no_nul() { tr -d '\000' < "$1" | cmp -s - "$1"; }
+
+# Parse failures on the JSON inputs answer with the engine's ok:false JSON contract on
+# stdout (the same shape the render-abort paths use) and keep the awk PARSE_ERROR
+# detail on stderr (L-9/slice 6c: the parser itself now rejects invalid escapes, raw
+# control chars and control chars in decoded keys, so these wrappers are reachable
+# from user-supplied -Values/-Defaults input, not only stack files).
+json_inputs=("$Map" "$Defaults" "$StackManifest")
+if [[ -n $Values ]]; then json_inputs+=("$Values"); fi
+for f in "${json_inputs[@]}"; do
+    json_no_nul "$f" || { printf '{"ok":false,"error":"JSON input contains a NUL byte: %s"}\n' "$(json_err_escape "$f")"; echo "JSON input contains a NUL byte: $f" >&2; exit 1; }
+done
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Map" > "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Defaults" > "$work/defaults.tsv" || { printf '{"ok":false,"error":"defaults file is not valid JSON: %s"}\n' "$(json_err_escape "$Defaults")"; echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
+awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { printf '{"ok":false,"error":"stack manifest is not valid JSON: %s"}\n' "$(json_err_escape "$StackManifest")"; echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
 if [[ -n $Values ]]; then
-    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { echo "values file is not valid JSON: $Values" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$Values" > "$work/values.tsv" || { printf '{"ok":false,"error":"values file is not valid JSON: %s"}\n' "$(json_err_escape "$Values")"; echo "values file is not valid JSON: $Values" >&2; exit 1; }
     awk -f "$work/jsonlib.awk" -f "$work/validate.awk" "$work/values.tsv" || exit 1
 else
     : > "$work/values.tsv"
@@ -766,7 +843,7 @@ if [[ -n $manifestOp ]]; then
         || { echo "render failed for $msrcRel" >&2; exit 1; }
     awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" >> "$work/seen.txt"
     awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" >> "$work/unresolved.txt"
-    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$staged" > /dev/null || { echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
+    awk -f "$work/jsonlib.awk" -f "$work/json.awk" < "$staged" > /dev/null || { printf '{"ok":false,"error":"rendered manifest is not valid JSON: %s"}\n' "$(json_err_escape "$mtgt")"; echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
 

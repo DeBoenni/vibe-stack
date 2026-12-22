@@ -886,3 +886,138 @@ Residual risks / follow-ups:
 - Residuals (a)(b)(c) live-wire reachability UNVERIFIED (Vibe runtime not runnable
   here); all measurements on Windows + Git Bash (bash 5.3.20, gawk 5.4.2, git 2.56.1,
   jq absent).
+
+## Fix status — slice 6c (M-7, L-9, L-14, L-8), 2026-12-22, branch fix/bash-surface-audit-findings
+
+Scope (human direction): the remaining slice-6 group. M-4 = slice 7, hook false
+positives = slice 8, M-9..M-11 = slice 10. Findings re-verified on HEAD e8fdd6e
+before fixing (M-7 measured: System32 bash.exe exists and Get-Command was tried
+first; L-9 measured via red tests; L-14 inferred-only per slice 0 — bash 5.3 here
+cannot demo bash <= 4.3; L-8 sub-claims confirmed except the two already-stale ones).
+
+- **M-7: fixed-in-slice-6c (measured red-green).** `Find-Bash` (test/templates.tests.ps1)
+  now tries the curated Git candidates FIRST and uses `Get-Command bash` only as a
+  fallback, rejecting `*\System32\*` results — WSL's C:\Windows\System32\bash.exe exists
+  on this machine (measured) and the old order resolved whatever PATH served first.
+  Red test (zzz-slice6c.tests.ps1): a stub bash.exe first in PATH and a System32-only
+  PATH both resolved wrong pre-fix (measured), curated Git bash post-fix; the
+  non-Windows branch pins a working bash (Linux/macOS fall through to Get-Command).
+  Residual (documented, not fixed): no `--version` sanity check on curated candidates —
+  requires a broken/malicious git earlier on PATH, outside the practical threat model.
+- **L-9: fixed-in-slice-6c (measured red-green, parser boundary + review rounds).**
+  `parse_string_raw` (json.awk in render-templates.sh) now validates escape letters
+  (quote/backslash/slash/b/f/n/r/t/u via index()), requires 4 hex digits after \u, and
+  rejects raw control chars < 0x20 inside strings (CTRL built in BEGIN, NUL included —
+  sprintf("%c",0) yields a matchable NUL on gawk 5.4.2, probe-verified after the
+  interrogator and auditor disputed the mechanism). Rejection happens in the PARSER,
+  so unreferenced entries of every JSON input (-Map/-Values/-Defaults) are validated —
+  previously only looked-up values were decoded (measured gap: -Defaults unreferenced
+  invalid escape rendered exit 0; -Values escape letters were already caught downstream
+  by slice-3 validate.awk). Non-ASCII \uXXXX (valid hex >= 0x80) still passes through
+  literally at unescape() — deliberate (awk cannot emit UTF-8 locale-independently);
+  only INVALID hex is rejected. **Review-round additions (security-auditor MEDIUMs):**
+  (a) raw NUL bytes — gawk carries them through substr/index, so a NUL inside a string
+  rendered exit 0 with the byte reaching written files incl. executable hook heredocs
+  (past bash -n); fixed at two layers: NUL in the awk CTRL set AND an awk-agnostic
+  bash-side `json_no_nul` (POSIX tr -d '\000' | cmp -s) pre-check over all four JSON
+  inputs before parsing (covers mawk today; slice 7 re-probes both layers on mawk);
+  (b) decoded-key control chars — object keys are DECODED before entering the TSV path
+  column, so an escaped \n/\t in a key forged transport boundaries (measured phantom
+  entry: {"ZZ\nDEFAULT_BRANCH": "evil"} rendered defaultBranch='evil' exit 0); fixed by
+  rejecting decoded keys containing CTRL chars in parse_object. **Contract
+  unification:** the five json.awk parse-failure wrappers (four inputs + rendered-
+  manifest self-check) now emit the ok:false JSON contract on stdout with
+  `json_err_escape`-escaped paths (full C0 as \u00XX, mirroring lib.sh json_escape) —
+  previously plain stderr text, a pre-existing inconsistency; two slice-3 H-1 tests
+  assert ok:false and went red against the parser-level rejection, so the wrappers
+  were unified rather than the tests weakened. The M-8 test's \u00zz literal-
+  passthrough vector was removed in the same wave (invalid hex is now a parse error);
+  non-ASCII passthrough vectors unchanged. New awk code is mawk-safe (no interval
+  quantifiers, no \x regex escapes) per the slice-7 decision. Red vectors
+  (zzz-slice6c.tests.ps1): bad \u hex, raw newline, -Defaults unreferenced escape,
+  raw NUL, key control char, control-char path (MSYS-built; catches a real \uXX
+  2-hex-digit bug found in review round 2 and fixed to \u00XX) — all red pre-fix
+  (exit 0 / invalid stdout JSON, measured), green post-fix. Pins: valid escapes,
+  multi-line JSON, CRLF input, DEL in keys, escaped controls in values.
+- **L-14: fixed-in-slice-6c (doc + idiom; old-bash benefit inferred, untestable here).**
+  ADR-002 declares bash <= 4.3 targets out of scope, so the fix is the documented
+  floor plus graceful degradation: lib.sh documents the floor near set -u, and the
+  four array-expansion sites where the array can render empty (protectedDirs in
+  Guard-Shell, fixtureDirs in Guard-Git-Commit, personaList x2 in
+  Validate-Subagent-Spawn) use the ${arr[@]+"${arr[@]}"} idiom — identical on
+  bash >= 4.4, no unbound-variable abort (hook exit 1 = silent allow = guard no-op)
+  on <= 4.3. Never-empty sites (parts, forbiddenPatterns, allowed) deliberately
+  untouched. Pins: empty PROTECTED_DIR_LIST/FIXTURE_DIR_LIST/PERSONA_NAME_LIST
+  renders still behave (measured on bash 5.3; the idiom measured identical to the
+  plain form on empty and non-empty arrays under set -u).
+- **L-8: fixed-in-slice-6c (coverage tests, green pre-fix by design).** New
+  test/zzz-slice6c.tests.ps1 (24 Test-Cases): smoke payloads for the four hooks that
+  had only bash -n (Review-Verdict-Notice REQUEST CHANGES/CRITICAL/silent,
+  Run-Fast-Checks stub/fail/pass, Run-Tests-After-Test-Engineer always-emits,
+  Session-Context in-repo/not-a-repo); a rendered-output LF assertion (no CR byte in
+  any rendered *.sh, ADR-004); a project-manifest substrate test for vibe-stack-update
+  (rendered .vibe/manifest.json sha256/class/version consistency — the update skill is
+  prose-only, so its mechanical substrate is what is tested; the copy/skip decisions
+  themselves are agent prose); regenerate-manifest.ps1 determinism (byte-identical
+  rebuild from a temp copy) and its NUL-binary guard. Sub-claim triage: the repo-side
+  CRLF assertion already existed (manifest.tests.ps1, slice 1) and the
+  default-branch-render sub-claim was stale (slice 0) — the genuinely missing pieces
+  were the rendered-output LF check and the project-side manifest.
+
+Gates at slice-6c green: repo suite **118 passed / 0 failed** exit 0 (94 baseline +
+24 new); fresh render exit 0 (138 files); rendered guard suite 24/0; project-local
+15/0; manifest regenerated (110 files). Red evidence chain: 110 passed / 4 failed on
+unfixed HEAD (L-9 x3 + M-7; log C:\tmp\s6c-fullrun.log) → review-round vectors red
+(114/3, then 117/1 catching a real \uXX 2-hex-digit bug in the new C0 loop) → green
+118/0. Quoted/control-char path vectors: full vectors run off-Windows in the tests
+(.NET APIs refuse such filenames); on Windows they were verified end-to-end via MSYS
+by the reviewers, and the tests pin the contract on the reachable vector.
+
+Review rounds: test-engineer wrote the first 19 tests + red run and flagged the M-8
+test conflict and the -Defaults gap. security-auditor: REQUEST CHANGES round 1
+(MEDIUM NUL bypass, MEDIUM decoded-key injection, LOW path escaping) → APPROVE
+round 2 (both MEDIUMs verified fixed; new LOW: C0 gap in json_err_escape) → APPROVE
+round 3 (C0 verified byte-exact through Python's strict RFC-8259 parser; \u00XX fix
+verified; suite 118/0 independently re-run). code-reviewer: REQUEST CHANGES round 1
+(tree had moved mid-review — an operator revert, since repaired and re-verified;
+required wrapper re-application, zzz line-selection fix, NUL pre-check, stale-comment
+refresh) → REQUEST CHANGES round 2 (real bug: \uXX 2-hex instead of \u00XX in the new
+C0 loop, measured end-to-end via an MSYS-built control-char path) → APPROVE round 3
+(fix verified at three levels; suite 118/0 independently re-run; no findings).
+interrogator: no bypass in the escape/control logic, no false-positives on valid
+JSON; its NUL mechanism claim (sprintf %c 0 yields empty) was disproven by probe —
+the auditor's reading was correct on gawk 5.4.2. comment-hunter: 10 findings, all
+addressed — comment/label corrections (decode-point claims per input, H-1 layering
+history, pin-vs-regression labels, ADR-002 attribution wording, fail-open wording,
+mawk deferral wording, stale process narration), the rawnul test vector switched to
+a referenced key so its pre-fix claim is exact, an ok:false-contract assertion added
+to the badescape test so it distinguishes pre/post, and one behavior gap surfaced:
+the WIRE-FORM \u0000 escape in a referenced value still renders (see residuals).
+
+Residual risks / follow-ups:
+- mawk still unexecuted (slice 7): re-probe both NUL layers (awk CTRL sprintf("%c",0)
+  and the bash tr/cmp pre-check), the C0 escape loop, and the new parse_string_raw /
+  parse_object code under mawk.
+- L-14 old-bash benefit inferred only (no bash <= 4.3 on this host).
+- Number laxness (parse_number accepts 01, 1.2.3, +1 — measured exit 0): pre-existing,
+  out of L-9 scope, documented here as a residual.
+- The \u0000 WIRE-FORM NUL remains the slice-6b H-2a residual on the lib.sh side; the
+  engine now rejects raw NUL bytes in input files (both layers). **Engine-side
+  wire-form instance (comment-hunter-measured, security-auditor-assessed):** a \u0000
+  escape in a referenced VALUE is valid JSON, decodes via sprintf("%c",0) to a real
+  NUL on gawk, and renders exit 0 with a literal NUL byte in the output file
+  (measured: AGENTS.md and, past bash -n, the Guard-Git-Commit.sh heredoc; keys are
+  covered by the decoded-key CTRL check, classified names by validate.awk). Severity
+  Low (init-time tool, integrity corruption not compromise; bash consumers drop NUL
+  anyway). The security-auditor's recommendation is reject-at-decode in unescape()
+  (fail closed — no placeholder semantics legitimately need NUL) — a strictness/
+  product decision (valid-JSON rejection) left to the human; documented here as a
+  residual pending that decision. Verdict: APPROVE-with-residual-documented.
+- Engine parse-failure output shape changed (plain stderr → ok:false JSON on stdout):
+  callers scraping stderr text would notice; the init skill reads the JSON summary,
+  which is strictly improved.
+- Operational note (reviewer-observed, environment not tree): suite runs launched
+  inside the agent runtime can stall transiently on MSYS tool spawns (cygpath /
+  nested bash); plain-terminal runs are unaffected; every component passes standalone.
+- Uncommitted 2-line status note in docs/plans/bash-surface-audit-fix/…prompt.md (not
+  from this session) left out of the slice-6c commit — flagged to the human.

@@ -57,7 +57,12 @@ $rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
 IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'
-for dir in "${protectedDirs[@]}"; do
+# L-14: ${arr[@]+"${arr[@]}"} — identical on bash >= 4.4, but no unbound-variable error
+# on bash <= 4.3 when the list renders empty (set -u from lib.sh would abort the hook
+# with exit 1 = fail-open allow, inferred — runtime not runnable here; ADR-002's target
+# platforms ship bash >= 4.4 in practice, macOS stock 3.2 out of scope per ADR-002;
+# this is graceful degradation for older bash).
+for dir in "${protectedDirs[@]+"${protectedDirs[@]}"}"; do
     [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done
     esc=$(regex_escape "$dir")
