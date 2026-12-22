@@ -177,8 +177,12 @@ run_shell_samples() { # <hook> <samples> <expect-deny: D|A> -> prints D/A per sa
     done < <(printf '%s\n' "$_samples")
 }
 
+# L-7: guard against vacuous passes — an empty rendered sample list must fail loudly
+# (0==0 count comparisons would otherwise pass silently).
+assert_eq 'deny_shell_samples renders at least one sample' "1" "$([ -n "$deny_shell" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Shell-Command.sh "$deny_shell" D)
 assert_eq 'guard-shell denies every DENY_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
+assert_eq 'allow_shell_samples renders at least one sample' "1" "$([ -n "$allow_shell" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Shell-Command.sh "$allow_shell" A)
 assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
 
@@ -208,11 +212,14 @@ run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
         if is_deny "$out"; then echo D; else echo A; fi
     done < <(printf '%s\n' "$_samples")
 }
+assert_eq 'deny_spawn_samples renders at least one sample' "1" "$([ -n "$deny_spawn" ] && echo 1 || echo 0)"
 res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$deny_spawn")
 assert_eq 'validate-subagent-spawn denies unknown config_name and short messages' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
+assert_eq 'allow_spawn_samples renders at least one sample' "1" "$([ -n "$allow_spawn" ] && echo 1 || echo 0)"
 res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$allow_spawn")
 assert_eq 'validate-subagent-spawn allows a well-formed persona spawn' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
 
+assert_eq 'deny_push_samples renders at least one sample' "1" "$([ -n "$deny_push" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Git-Commit.sh "$deny_push" D)
 assert_eq 'guard-git-commit-push denies pushes to the default branch' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
 

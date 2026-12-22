@@ -5,8 +5,16 @@
 #   - a spawn with config_name must name a defined subagent (explore or one of the
 #     persona profiles in .vibe/agents/*.toml) — a typo must not silently spawn an
 #     unconfigured agent;
+#   - a config_name that is present but empty or not a string is parsed-but-invalid
+#     (deny), not a generic spawn — the allowlist must not be skipped silently (L-1);
 #   - every spawn (persona or generic) must state the task and the expected report in
-#     its message, so delegation is deliberate, not a reflex for small edits.
+#     its message, so delegation is deliberate, not a reflex for small edits;
+#   - a payload with no brace-matched tool_input object fails open silent, never a
+#     policy deny (L-1). On the awk fallback the scanner does not validate overall
+#     well-formedness — garbage-wrapped text with a brace-matched tool_input is still
+#     judged by policy; on the jq path any unparseable payload fails open silent
+#     (strict parser). Needs lib.sh with json_extract_obj — an older lib.sh keeps the
+#     legacy fail-closed-on-malformed behavior.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # Persona config names (comma-separated list).
@@ -20,9 +28,21 @@
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
-configName=$(json_get_str "$payload" config_name)
-message=$(json_get_str "$payload" message)
-[[ -n $message ]] || message=$(json_get_str "$payload" prompt)
+# L-1/L-2: scope extraction to the tool_input object, read depth-1 keys only, and
+# fail open on payloads with no brace-matched tool_input object. Needs lib.sh with
+# json_extract_obj / json_get_str_top; an older lib.sh keeps the legacy
+# anywhere-extraction and the legacy fail-closed-on-malformed behavior.
+if declare -F json_extract_obj >/dev/null; then
+    payload=$(json_extract_obj "$payload" tool_input)
+    [[ -n $payload ]] || exit 0
+fi
+# readstr uses json_get_str_top only together with json_extract_obj (same coupling
+# as the guard hooks: the depth-1 reader without the scoping extractor would read
+# depth-1 keys of the full payload and re-open the top-level-decoy shadow, L-2).
+readstr() { if declare -F json_get_str_top >/dev/null && declare -F json_extract_obj >/dev/null; then json_get_str_top "$payload" "$1"; else json_get_str "$payload" "$1"; fi; }
+configName=$(readstr config_name)
+message=$(readstr message)
+[[ -n $message ]] || message=$(readstr prompt)
 # trim leading/trailing whitespace using bash parameter expansion
 message="${message#"${message%%[![:space:]]*}"}"
 message="${message%"${message##*[![:space:]]}"}"
@@ -31,7 +51,15 @@ IFS=', ' read -ra personaList <<< '{{PERSONA_NAME_LIST}}'
 allowed=(explore "${personaList[@]}")
 
 deny=''
-if [[ -n $configName ]]; then
+# L-1: a present-but-empty (or non-string) config_name is parsed-but-invalid, not a
+# generic spawn — deny instead of silently skipping the allowlist. Needs lib.sh with
+# json_has_key used together with json_extract_obj (the key check runs on the scoped
+# tool_input object; without the extractor a top-level decoy key would over-deny);
+# an older lib.sh keeps the legacy skip.
+if [[ -z $configName ]] && declare -F json_has_key >/dev/null && declare -F json_extract_obj >/dev/null && json_has_key "$payload" config_name; then
+    deny="config_name must name a defined subagent or be omitted entirely for a generic spawn; an empty or non-string name is not valid"
+fi
+if [[ -z $deny && -n $configName ]]; then
     ok=0
     for a in "${allowed[@]}"; do
         if [[ $a == "$configName" ]]; then ok=1; break; fi

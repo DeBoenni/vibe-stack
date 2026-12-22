@@ -68,6 +68,13 @@ function ConvertTo-BashPath([string]$p) {
     return $p
 }
 $script:Bash = Find-Bash
+# jq presence changes hook JSON-parsing behavior (lib.sh jq fast paths are strict
+# parsers; the awk fallback is the approximate scanner). Test assertions that depend
+# on the parsing path branch on this flag: measured on jq-absent machines (this
+# host); jq-path expectations are inferred from the strict-parser semantics and the
+# lib.sh divergence comments.
+& $script:Bash -c 'command -v jq >/dev/null 2>&1' 2>$null
+$script:HookJsonJqPresent = ($LASTEXITCODE -eq 0)
 function Invoke-BashArgs([string[]]$bashArgs) {
     $argv = @()
     foreach ($a in $bashArgs) { $argv += ,(ConvertTo-BashPath $a) }
@@ -412,6 +419,93 @@ try {
             $o = ('{"tool_input":{"command":"' + $cmd + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
         }
+    }
+
+    Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line without a TAB aborts the render (exit 1, ok:false, names the value, nothing written)' {
+        # Regression test for audit finding L-3 (pre-fix: render-time validation never
+        # checked the rule-line shape, so a custom rule line without a TAB rendered fine
+        # (exit 0) and then silently no-opped at runtime — a matching TAB-less line even
+        # breaks the rule loop with an empty deny, masking every later rule); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: validate.awk
+        # rejects any non-empty FORBIDDEN_COMMAND_RULES line without a TAB (or with an
+        # empty pattern/reason side) before anything is written. The miniMap render is
+        # enough: validation runs on the values entries before the ops.
+        $proj = Join-Path $tmp2 'l3-notab'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l3-notab-values.json'
+        @{ FORBIDDEN_COMMAND_RULES = 'git status' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB-less rule line. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line with an empty reason side aborts the render' {
+        # L-3, second malformed shape: "<pattern><TAB>" with nothing after the TAB renders
+        # pre-fix (exit 0) and no-ops at runtime (the deny reason would be empty).
+        $proj = Join-Path $tmp2 'l3-emptyreason'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l3-emptyreason-values.json'
+        @{ FORBIDDEN_COMMAND_RULES = "git status`t" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on an empty reason side. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line with an empty pattern side aborts the render' {
+        # L-3, third malformed shape: "<TAB><reason>" with nothing before the TAB renders
+        # pre-fix (exit 0); the empty pattern can never match, so the rule is dead weight.
+        $proj = Join-Path $tmp2 'l3-emptypattern'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l3-emptypattern-values.json'
+        @{ FORBIDDEN_COMMAND_RULES = "`treason one" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on an empty pattern side. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-3 pin: well-formed multi-line FORBIDDEN_COMMAND_RULES still renders (exit 0)' {
+        # Pin (passes pre- and post-fix): every non-empty line carries
+        # <ERE pattern><TAB><reason>, so the new render-time validation must accept it.
+        $proj = Join-Path $tmp2 'l3-wellformed'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l3-wellformed-values.json'
+        @{ FORBIDDEN_COMMAND_RULES = "git status`treason one`ngit diff`treason two" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "well-formed rules must render. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $out"
+    }
+
+    Test-Case 'L-3: the guard-shell rules loop skips a TAB-less rule line instead of breaking (later rules still fire)' {
+        # L-3, runtime half (pre-fix: the rules loop breaks on the first matching line even
+        # when its reason is empty, so a TAB-less line that matches masks every later rule
+        # — including the protected-dirs rules — behind an empty deny that emits nothing);
+        # see docs/analyses/bash-project-surface-audit.md. The fix under test: a line
+        # without a TAB is skipped, not treated as a match with an empty reason. The test
+        # hand-edits the RENDERED hook in the temp project (never the template): a TAB-less
+        # .* line plus a later well-formed 'git status<TAB>later rule fires' line are
+        # inserted immediately before the heredoc delimiter line that is exactly EOF.
+        $proj = Join-Path $tmp2 'l3-loop'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $raw = [System.IO.File]::ReadAllText($hook)
+        $eofLines = [regex]::Matches($raw, '(?m)^EOF\r?$')
+        Assert-Equal 1 $eofLines.Count 'exactly one heredoc delimiter line (exactly EOF) must exist in the rendered hook'
+        $insert = '.*' + "`n" + ('git status' + "`t" + 'later rule fires') + "`n" + 'EOF'
+        $edited = [regex]::Replace($raw, '(?m)^EOF\r?$', $insert)
+        Assert-True ($edited.Contains('later rule fires')) 'the hand-edit must have inserted the two rule lines before the EOF delimiter'
+        [System.IO.File]::WriteAllText($hook, $edited, [System.Text.UTF8Encoding]::new($false))
+        $o = '{"tool_input":{"command":"git status"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "the TAB-less .* line must be skipped instead of breaking the loop — the later rule must fire, got: $o"
+        Assert-True ($o -match 'later rule fires') "the deny reason must come from the later well-formed rule, got: $o"
     }
 
     Test-Case 'engine rejects invalid JSON escapes in -Values (strict unescape, nothing written)' {
@@ -773,6 +867,56 @@ A demo tool.
         } finally { Pop-Location }
     }
 
+    Test-Case 'L-7: an empty DENY_SHELL_SAMPLES render fails the rendered guard suite (non-zero exit, output names the empty-list guard)' {
+        # Regression test for audit finding L-7 (pre-fix: the sample assertions compare
+        # count-vs-count, so an empty rendered sample list passed vacuously 0==0 —
+        # measured: render with DENY_SHELL_SAMPLES="" and the rendered suite exits 0 with
+        # 'PASS guard-shell denies every DENY_SHELL_SAMPLES command'); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: a
+        # '<list> renders at least one sample' guard (mirroring the existing
+        # deny_shell_raw_samples guard) is asserted before every count-vs-count sample
+        # assertion. Full render with the list emptied, then run the rendered suite.
+        $proj = Join-Path $tmp2 'l7-empty-deny-shell'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l7-empty-deny-shell-values.json'
+        @{ DENY_SHELL_SAMPLES = '' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $suitePath = Join-Path $proj 'test/vibe-config.tests.sh'
+        Assert-FileExists $suitePath
+        & git -C $proj init -q .
+        Push-Location $proj
+        try {
+            $run = Invoke-BashArgs @($suitePath) 2>&1 | Out-String
+            $code = $LASTEXITCODE
+        } finally { Pop-Location }
+        Assert-True ($code -ne 0) "the rendered suite must fail on an empty DENY_SHELL_SAMPLES (pre-fix: vacuous pass, exit 0). output: $run"
+        Assert-True ($run -match 'deny_shell') "suite output must name the empty deny_shell list guard. output: $run"
+        Assert-True ($run -match 'renders at least one sample') "suite output must name the empty-list guard. output: $run"
+    }
+
+    Test-Case 'L-7 pin: a default render (no -Values) passes the rendered guard suite (exit 0)' {
+        # Pin (passes pre- and post-fix): the default sample lists are non-empty, so the
+        # new empty-list guards must not fire and the rendered suite stays green. Also
+        # adds a pure-defaults (no -Values) rendered-suite run. (The audit doc marks the
+        # L-8 sub-claim 'default-branch render's guard suite never executed' as stale —
+        # covered since 50603bb by the DEFAULT_BRANCH=master suite test; the gap closed
+        # here is the no-Values default render.)
+        $proj = Join-Path $tmp2 'l7-default'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $suitePath = Join-Path $proj 'test/vibe-config.tests.sh'
+        Assert-FileExists $suitePath
+        & git -C $proj init -q .
+        Push-Location $proj
+        try {
+            $run = Invoke-BashArgs @($suitePath) 2>&1 | Out-String
+            $code = $LASTEXITCODE
+        } finally { Pop-Location }
+        Assert-Equal 0 $code "the default rendered suite must pass. output: $run"
+    }
+
     Test-Case 'FORBIDDEN_PATTERN_LIST accepts comma-separated patterns and denies a staged match' {
         $rproj = Join-Path $tmp2 'patterns'
         New-Item -ItemType Directory -Path $rproj -Force | Out-Null
@@ -895,6 +1039,354 @@ A demo tool.
             $o = ('{"tool_input":{"command":"git commit -m test"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
             Assert-False ($o -match '"decision"\s*:\s*"deny"') "non-forbidden staged file must stay allowed (over-denial guard), got: $o"
         } finally { Pop-Location }
+    }
+
+    Test-Case 'L-2: guard-shell denies a force push hidden behind a decoy top-level command key' {
+        # Regression test for audit finding L-2 (pre-fix: lib.sh json_get_str reads the
+        # FIRST key occurrence anywhere in the payload, so a decoy top-level "command"
+        # shadowed tool_input.command and the guard matched the benign decoy — measured
+        # allow-bypass); see docs/analyses/bash-project-surface-audit.md. The fix under
+        # test: the hooks scope extraction to the tool_input object (json_get_str itself
+        # stays unchanged). Tested at hook-behavior level via the rendered hook.
+        $proj = Join-Path $tmp2 'l2-shell-shadow'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $o = '{"command":"git status","tool_input":{"command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a decoy top-level command key must not shadow tool_input.command — the force push must deny, got: $o"
+    }
+
+    Test-Case 'L-2 pins: guard-shell denies a direct force push and allows git status' {
+        # Pins (pass pre- and post-fix): without a decoy key the extraction is unambiguous,
+        # so the direct force push denies and the benign command stays allowed.
+        $proj = Join-Path $tmp2 'l2-shell-pins'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "direct force push must deny (pin), got: $o"
+        $o = '{"tool_input":{"command":"git status"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "git status must stay allowed (pin), got: $o"
+    }
+
+    Test-Case 'L-2: guard-git-commit denies a push to the default branch hidden behind a decoy top-level command key' {
+        # L-2 on the git hook (pre-fix: the decoy top-level "command" shadowed
+        # tool_input.command, so 'git push origin main' — default branch main — was seen as
+        # the benign 'git status' and allowed); see
+        # docs/analyses/bash-project-surface-audit.md.
+        $proj = Join-Path $tmp2 'l2-git-shadow'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        $o = '{"command":"git status","tool_input":{"command":"git push origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a decoy top-level command key must not shadow tool_input.command — the push to main must deny, got: $o"
+    }
+
+    Test-Case 'L-2 pins: guard-git-commit denies a push to main and allows a push to a feature branch' {
+        # Pins (pass pre- and post-fix): the push-to-default-branch rule fires on the real
+        # tool_input.command and stays silent for a feature-branch push.
+        $proj = Join-Path $tmp2 'l2-git-pins'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"command":"git push origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "push to the default branch must deny (pin), got: $o"
+        $o = '{"tool_input":{"command":"git push origin feature-x"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "push to a feature branch must stay allowed (pin), got: $o"
+    }
+
+    Test-Case 'L-2 review round: guard-shell denies a force push hidden behind a NESTED decoy key inside tool_input' {
+        # Review-round regression (security-auditor MEDIUM): after the round-1 scoping,
+        # the legacy json_get_str awk fallback still took the first TEXTUAL occurrence
+        # inside the scoped text, so a decoy key NESTED in tool_input that appears
+        # before the real depth-1 key was inspected instead of it (under-deny,
+        # measured). The fix under test: depth-1 reads (json_get_str_top) after
+        # scoping, so only the direct tool_input.command is inspected.
+        $proj = Join-Path $tmp2 'l2r-shell-nested'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"aaa":{"command":"git status"},"command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "an object-nested decoy command must not shadow the depth-1 tool_input.command — the force push must deny, got: $o"
+        $o = '{"tool_input":{"list":[{"command":"git status"}],"command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "an array-nested decoy command must not shadow the depth-1 tool_input.command — the force push must deny, got: $o"
+    }
+
+    Test-Case 'L-2 review round: guard-git-commit denies a push to main hidden behind a nested decoy inside tool_input' {
+        # Same review-round class on the git hook (nested decoy inspected instead of
+        # the depth-1 tool_input.command pre-fix, measured allow-bypass).
+        $proj = Join-Path $tmp2 'l2r-git-nested'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"aaa":{"command":"git status"},"command":"git push origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a nested decoy command must not shadow the depth-1 tool_input.command — the push to main must deny, got: $o"
+    }
+
+    Test-Case 'L-2 review round: spawn hook reads depth-1 keys, not nested decoys inside tool_input' {
+        # Review-round class on Validate-Subagent-Spawn: a nested decoy config_name or
+        # message textually preceding the depth-1 key was inspected instead of it
+        # (measured allow-bypass for an unknown name and a short message).
+        $proj = Join-Path $tmp2 'l2r-spawn-nested'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"aaa":{"config_name":"code-reviewer"},"config_name":"nosuchpersonax","message":"Review the diff of the last commit and return the expected report."}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a nested decoy config_name must not shadow the depth-1 key — the unknown name must deny, got: $o"
+        $o = '{"tool_input":{"aaa":{"message":"Review the diff of the last commit and return the expected report."},"message":"hi"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a nested decoy message must not shadow the depth-1 key — the short message must deny, got: $o"
+    }
+
+    Test-Case 'L-2 review round: no tool_input object means silent allow for the guard hooks (fail-open relaxation vs HEAD)' {
+        # Behavior change vs HEAD, verified at HEAD (comment-hunter round): at HEAD the
+        # hook inspected a top-level command key and could DENY; post-fix the scoped
+        # extraction is empty when no tool_input object exists and the guards stay
+        # silent — a top-level command key alone must NOT be inspected. Must stay green.
+        foreach ($mapName in @('reducedMapShell', 'reducedMapGit')) {
+            $proj = Join-Path $tmp2 "l2r-noti-$mapName"
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', (Get-Variable -Name $mapName -ValueOnly)) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "render exit ($mapName). output: $out"
+            $hookName = if ($mapName -eq 'reducedMapShell') { 'Guard-Shell-Command.sh' } else { 'Guard-Git-Commit.sh' }
+            $hook = Join-Path $proj ".vibe/hooks/$hookName"
+            Assert-FileExists $hook
+            $o = '{"command":"git push --force origin main"}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "no tool_input object must mean silent allow, not a top-level-key inspection ($hookName), got: $o"
+        }
+    }
+
+    Test-Case 'L-1 review round: garbage-wrapped payload with a brace-matched tool_input (path-conditional)' {
+        # Pins the scanner-defined silent class (reviewer reword), scoped per parsing
+        # path (comment-hunter F1): on the awk fallback the scanner does not validate
+        # overall JSON well-formedness — a brace-matched tool_input object inside
+        # garbage wrapper text is still found, so the parsed-but-invalid rules apply
+        # (empty config_name -> deny; measured on this jq-absent host). On the jq path
+        # the strict parser rejects the garbage-wrapped payload, extraction yields
+        # nothing and the hook fails open silent (inferred; jq absent here). The
+        # silent class is only 'no brace-matched tool_input object found' (awk path).
+        $proj = Join-Path $tmp2 'l1r-garbage-wrap'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = 'xxx{"tool_input":{"config_name":"","message":"Review the diff of the last commit and return the expected report."}}yyy' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        if ($script:HookJsonJqPresent) {
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the jq path a garbage-wrapped payload is unparseable and must fail open silent (inferred), got: $o"
+        } else {
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the awk path a brace-matched tool_input inside garbage wrapper text is still parsed-but-invalid — the empty config_name must deny, got: $o"
+        }
+    }
+
+    Test-Case 'L-1 review round: json_has_key requires key position (no false present on malformed input)' {
+        # Review-round unit test (security-auditor LOW): the scanner matched a VALUE
+        # string followed by a colon as a key on malformed input (fail-closed
+        # false-positive). The fix under test: a depth-1 key must be preceded by '{'
+        # or ',' (key position). Direct lib.sh function test via a probe script.
+        $probe = Join-Path $tmp2 'l1r-haskey-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+. "$1"
+json_has_key '{"a":"config_name" : "x"}' config_name; echo "malformed-value-colon=$?"
+json_has_key '{"config_name":""}' config_name; echo "present-empty=$?"
+json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
+'@ | Set-Content -LiteralPath $probe
+        $o = Invoke-Bash $probe @((Join-Path $stackRoot 'stack/hooks/lib.sh')) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "probe exit. output: $o"
+        Assert-True ($o -match 'malformed-value-colon=1') "a value string followed by a colon must not count as a present key, got: $o"
+        Assert-True ($o -match 'present-empty=0') "a present empty-string key must still count as present (pin), got: $o"
+        Assert-True ($o -match 'nested-only=1') "a nested-only key must not count as top-level present (pin), got: $o"
+    }
+
+    Test-Case 'L-2 residual pins: escaped keys, duplicate keys, non-string values on guard-shell (path-conditional)' {
+        # Pins the DOCUMENTED residual contract (interrogator blind-spot suggestions;
+        # security-auditor LOWs) so a scanner change that alters these behaviors goes
+        # red deliberately instead of silently. The first two assertions are
+        # path-conditional (comment-hunter F1 class): the awk fallback is approximate,
+        # the jq fast paths are strict parsers (decoded keys, last-wins duplicates) —
+        # measured on this jq-absent host; jq-path expectations inferred.
+        #  - residual (b): an escaped key name (comm\u0061nd) is invisible to the awk
+        #    scanner needle search -> silent allow (under-deny vs a strict parser;
+        #    reachability inferred-none, UNVERIFIED); on the jq path the key decodes
+        #    and the force push denies.
+        #  - residual (c): duplicate keys are first-wins on the awk path, so a benign
+        #    first occurrence masks a malignant second (under-deny vs strict JSON
+        #    last-wins; human decision point — flip this pin only by explicit
+        #    decision); on the jq path the last (malignant) occurrence wins -> deny.
+        #  - value shapes: a non-string command value is not a command on both paths
+        #    (consistent with the jq `strings` filter) — unconditional pin.
+        $proj = Join-Path $tmp2 'l2-residual-pins'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{"comm\u0061nd":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        if ($script:HookJsonJqPresent) {
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path the escaped key decodes to command — the force push must deny (inferred), got: $o"
+        } else {
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path an escaped key name must stay invisible to the scanner (documented residual b), got: $o"
+        }
+        $o = '{"tool_input":{"command":"git status","command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        if ($script:HookJsonJqPresent) {
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path duplicate keys are last-wins — the malignant second occurrence must deny (inferred), got: $o"
+        } else {
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path duplicate keys must stay first-wins (documented residual c contract, pending human decision), got: $o"
+        }
+        $o = '{"tool_input":{"command":42}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a non-string command value must not be treated as a command on either path (pin), got: $o"
+    }
+
+    Test-Case 'L-1: malformed spawn payload fails open silently (exit 0, empty stdout)' {
+        # Regression test for audit finding L-1 (pre-fix: an unparseable payload extracted
+        # an empty message and the min-message-length rule fired — a DENY, fail-closed,
+        # contradicting the hook's fail-open contract); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: payloads that
+        # cannot be parsed as a tool_input object exit 0 with EMPTY stdout (silent pass),
+        # while parsed-but-invalid payloads still deny (pinned by the tests below).
+        $proj = Join-Path $tmp2 'l1-malformed'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = 'this is not json {{{' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "the hook must exit 0 on an unparseable payload. output: $o"
+        Assert-Equal '' $o.Trim() "an unparseable payload must fail open silently (empty stdout), got: $o"
+    }
+
+    Test-Case 'L-1: empty stdin fails open silently (exit 0, empty stdout)' {
+        # L-1: no payload at all must not produce a deny (pre-fix: the empty extraction
+        # tripped the min-message-length rule).
+        $proj = Join-Path $tmp2 'l1-emptystdin'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = '' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "the hook must exit 0 on empty stdin. output: $o"
+        Assert-Equal '' $o.Trim() "empty stdin must fail open silently (empty stdout), got: $o"
+    }
+
+    Test-Case 'L-1: valid JSON without a tool_input key fails open silently (exit 0, empty stdout)' {
+        # L-1: a payload that parses but carries no tool_input object has nothing to
+        # validate — silent pass (pre-fix: deny via the empty-message extraction).
+        $proj = Join-Path $tmp2 'l1-notoolinput'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = '{"command":"git status"}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "the hook must exit 0 when tool_input is absent. output: $o"
+        Assert-Equal '' $o.Trim() "a payload without tool_input must fail open silently (empty stdout), got: $o"
+    }
+
+    Test-Case 'L-1: a non-object tool_input fails open silently (exit 0, empty stdout)' {
+        # L-1: tool_input present but not an object (a string here) — nothing to validate,
+        # silent pass (pre-fix: deny via the empty-message extraction).
+        $proj = Join-Path $tmp2 'l1-nonobject'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":"x"}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "the hook must exit 0 when tool_input is not an object. output: $o"
+        Assert-Equal '' $o.Trim() "a non-object tool_input must fail open silently (empty stdout), got: $o"
+    }
+
+    Test-Case 'L-1 pin: an empty tool_input object still denies (parsed-but-invalid: message too short)' {
+        # Pin (passes pre- and post-fix): {"tool_input":{}} parses fine but carries no
+        # message, so the min-message-length gate must still DENY — the fail-open silence
+        # is only for payloads that cannot be parsed as a tool_input object at all. Pins
+        # the gate distinction against the silent cases above.
+        $proj = Join-Path $tmp2 'l1-emptyobject'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $o = '{"tool_input":{}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "an empty tool_input object must deny (message too short), got: $o"
+        Assert-True ($o -match 'message') "the deny reason must name the message rule, got: $o"
+    }
+
+    Test-Case 'L-1: a present-but-empty config_name denies with a reason naming config_name' {
+        # L-1, second half (pre-fix: an empty config_name skipped the allowlist entirely —
+        # [[ -n $configName ]] was false — so a long message silently ALLOWED); see
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: a present but
+        # empty (or non-string) config_name is parsed-but-invalid and denies.
+        $proj = Join-Path $tmp2 'l1-emptyconfigname'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $longMsg = 'Review the diff of the last commit and return the expected report.'
+        $o = ('{"tool_input":{"config_name":"","message":"' + $longMsg + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a present-but-empty config_name must deny (the allowlist must not be skipped), got: $o"
+        Assert-True ($o -match 'config_name') "the deny reason must name config_name, got: $o"
+    }
+
+    Test-Case 'L-1: a non-string config_name denies with a reason naming config_name' {
+        # L-1, same class: config_name present but not a string (a number here) — pre-fix
+        # the extraction returned "" and the allowlist was skipped (silent ALLOW).
+        $proj = Join-Path $tmp2 'l1-nonstringconfigname'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $longMsg = 'Review the diff of the last commit and return the expected report.'
+        $o = ('{"tool_input":{"config_name":5,"message":"' + $longMsg + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a non-string config_name must deny, got: $o"
+        Assert-True ($o -match 'config_name') "the deny reason must name config_name, got: $o"
+    }
+
+    Test-Case 'L-1 pins: unknown config_name denies; valid persona and generic spawns allow silently; short message denies' {
+        # Pins (pass pre- and post-fix): the well-formed gate behavior must not change —
+        # unknown persona denies, a valid persona spawn and a generic spawn (no
+        # config_name) with a long message allow silently, a short message denies.
+        $proj = Join-Path $tmp2 'l1-pins'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
+        Assert-FileExists $hook
+        $longMsg = 'Review the diff of the last commit and return the expected report.'
+        $o = ('{"tool_input":{"config_name":"typo-persona","message":"' + $longMsg + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "unknown config_name must deny (pin), got: $o"
+        $o = ('{"tool_input":{"config_name":"code-reviewer","message":"' + $longMsg + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "a valid persona spawn must exit 0 (pin). output: $o"
+        Assert-Equal '' $o.Trim() "a valid persona spawn must allow silently — empty stdout (pin), got: $o"
+        $o = ('{"tool_input":{"message":"' + $longMsg + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+        Assert-Equal 0 $code "a generic spawn must exit 0 (pin). output: $o"
+        Assert-Equal '' $o.Trim() "a generic spawn without config_name plus a long message must allow silently (pin), got: $o"
+        $o = '{"tool_input":{"config_name":"code-reviewer","message":"hi"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "a short message must deny (pin), got: $o"
     }
 
     Test-Case 'CRLF template renders without \r\r corruption on a binary-reading awk (audit H-4)' {
