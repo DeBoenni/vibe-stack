@@ -1081,3 +1081,43 @@ render engine and all hooks work correctly on Linux.
   make sense to have symlinks in the stack directory. Document this trap, but don't
   change anything." No code change. Already documented at the engine header, copy-tree
   staging comment, copy-tree expansion comment, docs/how-vibe-stack-works.md, and here.
+
+## Fix status — slice 7 (M-4, mawk), 2026-12-22, branch fix/bash-surface-audit-findings
+
+**Human decision (2026-12-22, this session): slice 7 CLOSED AS NO-FINDING.** The
+Debian verification session above measured mawk 1.3.4 (Debian 12 default) and gawk
+5.2.1 both passing the full suite 117/0, jq present and absent — the M-4 concern was
+not reproduced. The human confirmed closure as no-finding and declined the plan's
+sidestep (runtime `cat` concatenation + single `awk -f`; explicit `delete` loops
+instead of `split("")`): no code restructuring. Note `split("")` no longer appears
+anywhere in the engine (grep: 0 matches), so part of the sidestep was already moot.
+
+**Work done (comment-only, no behavior change):** three stale mawk comments in
+`skills/vibe-stack-init/scripts/render-templates.sh` corrected to cite only measured
+facts (audit doc "Debian verification session", 2026-12-22, mawk 1.3.4 + gawk 5.2.1,
+suite 117/0 on both awks x jq present/absent):
+
+- jsonlib.awk header (lines 138-143): removed the overstated "mawk smoke test:
+  Ubuntu/WSL run" claim (that run never happened); now cites the real Debian
+  measurement and keeps the real gawk 5.4.2 Windows verification.
+- parse_string_raw NUL comment (lines 271-278): replaced "mawk unverified here —
+  tracked as M-4/slice 7" with the Debian measurement; genuinely unverified claims
+  kept marked as such (older mawk e.g. 1.3.3 untested; parser-side `sprintf("%c",0)`
+  NUL needle not isolated on mawk — the bash-side tr/cmp pre-check backstops NUL
+  regardless of awk).
+- json_no_nul comment (lines 633-640): same correction; the unproven universal
+  "no POSIX-portable awk check expresses a NUL needle on every awk" reworded to the
+  measured status ("no awk-side NUL needle is verified on every awk — gawk 5.4.2
+  only; not isolated on mawk").
+
+**Review gate:** comment-hunter pass on the scoped diff before commit — 3 findings
+(redundant tail clause in the parse_string_raw comment; detached caveat on the
+json_no_nul universal; off-by-one line citation here), all fixed; 0 MUST KILL
+targets; verdict otherwise clean. security-auditor + code-reviewer not spawned
+(comment-only slice; human directed no further persona passes).
+
+**Remaining residuals (unchanged, not slice-7 scope):** older mawk versions (e.g.
+1.3.3, which lacks interval expressions) untested; awk-side NUL needle on mawk not
+isolated (bash-side tr/cmp backstops); L-14 (bash <= 4.3) still unmeasured (no
+docker/podman on the Debian machine); the duplicate-key first-wins contract
+(HUMAN DECISION POINT, ~line 871) remains undecided.
