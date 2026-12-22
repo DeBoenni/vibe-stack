@@ -1021,3 +1021,10 @@ Residual risks / follow-ups:
   nested bash); plain-terminal runs are unaffected; every component passes standalone.
 - Uncommitted 2-line status note in docs/plans/bash-surface-audit-fix/…prompt.md (not
   from this session) left out of the slice-6c commit — flagged to the human.
+
+Post-6c chore (test-file merge): the slice-6c tests were merged from
+test/zzz-slice6c.tests.ps1 into test/templates.tests.ps1 (section "Slice 6c tests" at
+the end of that file). The zzz- load-order workaround is gone; the "helpers are
+visible" setup test was removed as redundant (suite 118 -> 117, all green). The
+references to test/zzz-slice6c.tests.ps1 above describe that file's content at slice
+time; its current home is test/templates.tests.ps1.
