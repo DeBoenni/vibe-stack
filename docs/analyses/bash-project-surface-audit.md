@@ -1196,3 +1196,28 @@ only to project-added non-ASCII deny rules, not to schema keys like "command".
   2026-12-22 (see "Human decisions — residual scope").
 - test/templates.tests.ps1: residual (b) pin comment and one assert message updated to
   record the decision (assertions unchanged).
+
+## Fix status — wording consistency sweep, 2026-12-22, branch fix/bash-surface-audit-findings
+
+**Human direction (2026-12-22): "everything should be updated to stay consistent"** —
+all remaining stale "inferred / runtime not runnable here" wording in canonical
+sources upgraded to the documented basis (comment/wording-only, no behavior change):
+
+- templates/hooks/Guard-Shell-Command.sh.template L-14 comment: "fail-open allow,
+  inferred — runtime not runnable here" replaced with the documented basis (Vibe wire
+  protocol fail-open + docs/runtime-environments.md UI warning) and the L-14
+  accepted-out-of-scope annotation, matching stack/hooks/lib.sh. The other two hook
+  templates' L-14 comments (Guard-Git-Commit, Validate-Subagent-Spawn) carry no stale
+  claim and were left unchanged.
+- test/templates.tests.ps1: all jq-path "(inferred)" markers converted to MEASURED —
+  the Debian verification session (2026-12-22) ran the full suite 117/0 with jq
+  present (jq 1.6), which exercises every path-conditional jq-branch assertion. This
+  closes the slice-6b residual "run the suite once on a jq-present machine to convert
+  the inferred jq-path expectations to measured". Spots updated: the HookJsonJqPresent
+  flag comment, the garbage-wrap comment + assert message, the residual-pins header
+  comment, the escaped-key and duplicate-key jq-path assert messages.
+- test/templates.tests.ps1 L-14 pin comment: "(inferred, untestable on this host)"
+  annotated with the accepted-out-of-scope decision + documented fail-open basis.
+- Verified post-edit: zero remaining "inferred"/"UNVERIFIED"/"runtime not runnable"
+  markers in stack/hooks/, templates/hooks/, test/ (grep). Historical mentions in
+  docs/analyses/ and docs/plans/ are append-only records and intentionally untouched.

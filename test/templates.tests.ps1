@@ -78,9 +78,9 @@ function ConvertTo-BashPath([string]$p) {
 $script:Bash = Find-Bash
 # jq presence changes hook JSON-parsing behavior (lib.sh jq fast paths are strict
 # parsers; the awk fallback is the approximate scanner). Test assertions that depend
-# on the parsing path branch on this flag: measured on jq-absent machines (this
-# host); jq-path expectations are inferred from the strict-parser semantics and the
-# lib.sh divergence comments.
+# on the parsing path branch on this flag: awk path measured on jq-absent machines
+# (this host); jq path measured on Debian 12 (jq 1.6, suite 117/0 with jq present,
+# 2026-12-22 — audit doc "Debian verification session"); jq absent on this host.
 & $script:Bash -c 'command -v jq >/dev/null 2>&1' 2>$null
 $script:HookJsonJqPresent = ($LASTEXITCODE -eq 0)
 function Invoke-BashArgs([string[]]$bashArgs) {
@@ -1190,7 +1190,8 @@ A demo tool.
         # garbage wrapper text is still found, so the parsed-but-invalid rules apply
         # (empty config_name -> deny; measured on this jq-absent host). On the jq path
         # the strict parser rejects the garbage-wrapped payload, extraction yields
-        # nothing and the hook fails open silent (inferred; jq absent here). The
+        # nothing and the hook fails open silent (jq path measured on Debian 12, jq
+        # 1.6, 2026-12-22; jq absent on this host). The
         # silent class is only 'no brace-matched tool_input object found' (awk path).
         $proj = Join-Path $tmp2 'l1r-garbage-wrap'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -1200,7 +1201,7 @@ A demo tool.
         Assert-FileExists $hook
         $o = 'xxx{"tool_input":{"config_name":"","message":"Review the diff of the last commit and return the expected report."}}yyy' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
         if ($script:HookJsonJqPresent) {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the jq path a garbage-wrapped payload is unparseable and must fail open silent (inferred), got: $o"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the jq path a garbage-wrapped payload is unparseable and must fail open silent (jq path measured on Debian 12, 2026-12-22), got: $o"
         } else {
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the awk path a brace-matched tool_input inside garbage wrapper text is still parsed-but-invalid — the empty config_name must deny, got: $o"
         }
@@ -1240,7 +1241,8 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         # red deliberately instead of silently. The first two assertions are
         # path-conditional (comment-hunter F1 class): the awk fallback is approximate,
         # the jq fast paths are strict parsers (decoded keys, last-wins duplicates) —
-        # measured on this jq-absent host; jq-path expectations inferred.
+        # awk path measured on this jq-absent host; jq path measured on Debian 12
+        # (jq 1.6, suite 117/0 with jq present, 2026-12-22).
         #  - residual (b): an escaped key name (comm\u0061nd) is invisible to the awk
         #    scanner needle search -> silent allow (under-deny vs a strict parser;
         #    accepted as a documented residual by human decision 2026-12-22 — on the
@@ -1265,13 +1267,13 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         Assert-FileExists $hook
         $o = '{"tool_input":{"comm\u0061nd":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
         if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path the escaped key decodes to command — the force push must deny (inferred), got: $o"
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path the escaped key decodes to command — the force push must deny (jq path measured on Debian 12, 2026-12-22), got: $o"
         } else {
             Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path an escaped key name must stay invisible to the scanner (documented residual b, confirmed by human decision 2026-12-22), got: $o"
         }
         $o = '{"tool_input":{"command":"git status","command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
         if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path duplicate keys are last-wins — the malignant second occurrence must deny (inferred), got: $o"
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path duplicate keys are last-wins — the malignant second occurrence must deny (jq path measured on Debian 12, 2026-12-22), got: $o"
         } else {
             Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path duplicate keys must stay first-wins (residual c contract confirmed as documented, human decision 2026-12-22), got: $o"
         }
@@ -2467,10 +2469,12 @@ try {
     }
 
     # ---- L-14 pins: empty-array `set -u` behavior on this bash (5.3) -------------------
-    # Finding L-14 (inferred, untestable on this host): `set -u` + "${arr[@]}" on an EMPTY
-    # array errors on bash <= 4.3, which would exit the hook 1 and fail open. bash 5.3
-    # here cannot demo that, so these are PINS: an empty list value must render and the
-    # rendered hooks must keep their deny/allow behavior on the bash that exists here.
+    # Finding L-14 (accepted out of scope per human decision 2026-12-22; bash <= 4.3
+    # untestable on this host): `set -u` + "${arr[@]}" on an EMPTY array errors on
+    # bash <= 4.3, which would exit the hook 1 and fail open (documented wire
+    # protocol). bash 5.3 here cannot demo that, so these are PINS: an empty list
+    # value must render and the rendered hooks must keep their deny/allow behavior on
+    # the bash that exists here.
 
     Test-Case 'L-14 pin: empty PROTECTED_DIR_LIST/FIXTURE_DIR_LIST/PERSONA_NAME_LIST values still render (exit 0)' {
         $r = Render-S6cFull 'l14-render' @{ PROTECTED_DIR_LIST = ''; FIXTURE_DIR_LIST = ''; PERSONA_NAME_LIST = '' }
