@@ -124,6 +124,19 @@ obfuscation classes:
   --name-only -z`), so non-ASCII names reach the forbidden patterns unquoted instead of
   the quotePath-mangled `"d\303\241ta.log"` form whose trailing quote defeated `$` anchors.
 
+Since fix slice 8 (ADR-007) the protected read-only dir rules match the write **target**
+per verb class instead of any path in the command string: `cp`/`copy` deny a
+last-operand target (trailing flags, redirections and comments after the target word
+are ignored) and GNU target-directory flag forms (`-t`, bundled short flags ending in
+`t`, `--target-directory` and its unambiguous prefixes, plus literal `-destination`
+for the PowerShell `cp` alias), the PowerShell copy family (`copy` alias and
+`Copy-Item`) denies `-Destination` and its prefixes, `mv`/delete verbs and
+`tee`/`set-content`/`out-file`/`add-content` deny any operand, `echo` denies only a
+redirection target. Reads from a protected dir therefore ALLOW (read-only, not
+no-read) while writes into it still DENY — the slice-1 false positives (denied reads
+from `skills/vibe-stack-init/references/`, denied commands merely mentioning the
+path) are gone.
+
 What the matrix **cannot** see (deliberate-evasion class, accepted residual risk):
 
 - Variable indirection: `f=--force; git push $f`, `rm -rf $HOME`.
@@ -140,6 +153,18 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   executes the decoded char (H-2 residual; the shipped deny patterns are ASCII-based).
 - Git global options added by future git versions (the fragment tracks the measured
   version's usage line).
+- Protected-dir rules (ADR-007 D3): an attached `-tDIR` form (`cp -treferences/ …`),
+  multi-line command strings (jq-absent machines only), and bare dir targets without
+  a trailing slash (`cp x references`, incl. the flag form) slip past the cp target
+  matching; cp with a target-directory flag family form (`-t`/`-T`/
+  `--target-directory`/`--no-target-directory`, incl. prefixes) still denies a
+  protected path in source position (fail-closed); the PowerShell `cp`-alias prefix
+  forms not ending in `t` (`cp -D…`) ALLOW — accepted residual (human decision
+  2026-12-22), reachable only via embedded PowerShell (t-ending prefixes like
+  `cp -Dest` accidentally deny, fail-closed); the `cpi` alias forms ALLOW
+  (pre-existing gap); same-named deeper directories in target position still deny
+  (over-denial); quoted `>` text and input redirects from the protected dir still
+  deny.
 
 The matrix catches accidents and policy violations by a cooperating agent; it is not a bound
 against a malicious one — any code execution can bypass text matching. The human reviews
