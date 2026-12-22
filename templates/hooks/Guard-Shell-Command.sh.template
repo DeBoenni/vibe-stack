@@ -13,7 +13,8 @@
 # The matrix text-matches the JSON-decoded command string after empty quote
 # concatenations ('' and "") are stripped; the force-push rule additionally sees
 # through git global options (-C/-c/--git-dir/...) between `git` and `push`
-# (M-1 class). The protected-dir rules match the write TARGET per verb class
+# (M-1 class) and bounds the push-to-flag gap to one command segment (M-9,
+# slice 10). The protected-dir rules match the write TARGET per verb class
 # (ADR-007): cp/copy deny a last-operand target (trailing flags, redirections and
 # comments after the target word are ignored) and target-directory flag forms; the
 # PowerShell copy family denies -Destination and its prefixes; mv/delete verbs and
@@ -47,9 +48,23 @@ if declare -F json_get_str_top >/dev/null && declare -F json_extract_obj >/dev/n
 # kept and the patterns run in their pre-M-1 shape (fail-open contract)
 if declare -F normalize_cmd >/dev/null; then cmd=$(normalize_cmd "$cmd"); fi
 
+# M-11 (slice 10; scope and root-glob widening confirmed by human decision
+# 2026-12-22): the rm root-delete target alternation below
+# consumes whole target words — bare . and .., all ./- and ../-prefixed targets,
+# dot-globs (.* ..*), root-contents globs (/* and slash-run variants like //*),
+# ~ plus ~/ and ~/*, and multi-slash roots (//+). Approved consequence: `rm -rf
+# ./build` denies (workaround: drop the ./ prefix; `rm -rf build/` stays allowed;
+# `rm -rf /tmp/*` stays allowed — only a bare slash-run + star is denied). Still
+# ALLOW, recorded as proposed findings in the audit doc: long-option flag clusters
+# (`rm --recursive --force .` — the flag group matches short-option clusters only,
+# L-20), trailing tokens after a matched target (`rm -rf . # comment` — the
+# [[:space:]]*$ tail anchor, L-21; `rm -rf / *` — `/` matches, the trailing ` *`
+# defeats the anchor, same L-21 mechanism), the `--` end-of-options marker
+# (`rm -rf -- .`, L-22), `~user` homes (L-23) and dot-globs beyond
+# .* /..* (`.??*`, L-24).
 rules=$(cat <<'EOF'
 \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+	input data is never evaluated as code (security checklist)
-\<rm[[:space:]]+(-[a-z]*[rf][a-z]*[[:space:]]+)+(\.|\*|/|~|--no-preserve-root)[[:space:]]*$	refusing recursive/force delete of the working tree root or everything
+\<rm[[:space:]]+(-[a-z]*[rf][a-z]*[[:space:]]+)+(\.\.?([/][^[:space:]]*|[*])?|\*|/+|~([/][*]?)?|--no-preserve-root|/+\*)[[:space:]]*$	refusing recursive/force delete of the working tree root or everything
 \<rm\>[^|;&]*--no-preserve-root	refusing rm --no-preserve-root
 {{FORBIDDEN_COMMAND_RULES}}
 EOF
@@ -58,8 +73,16 @@ EOF
 # GIT_GLOBAL_OPTS from lib.sh: git global options (-C/-c/--git-dir/...) between
 # `git` and `push` must not hide a force push from the pattern (M-1 class).
 # ${GIT_GLOBAL_OPTS:-} degrades to the pre-M-1 pattern shape on an older lib.sh
-# (fail-open contract).
-rules="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>.*(--force|(^|[[:space:]])-f\>)${VIBE_TAB}force push is not allowed in this project
+# (fail-open contract). M-9 (slice 10): the gap between `push` and the force flag
+# is bounded ([^|;&]*, like Guard-Git-Commit's push rule) so a later command
+# segment that merely mentions --force is not denied. Newline does NOT bound the
+# gap: patterns are stored one per line in $rules, so a literal newline cannot
+# appear in a pattern, and excluding [[:cntrl:]] would open a tab-separated
+# bypass — on jq-absent machines (whose awk path keeps embedded newlines, lib.sh
+# json_get_str_top) a multi-line compound whose later line mentions --force after
+# a push still denies; documented jq-absent-only over-deny residual, fail-closed
+# direction (jq-present machines truncate the command at the first line).
+rules="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*(--force|(^|[[:space:]])-f\>)${VIBE_TAB}force push is not allowed in this project
 $rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
