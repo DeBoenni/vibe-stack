@@ -43,10 +43,29 @@ json_escape() {
 # The awk fallback decodes the standard escapes and \uXXXX for ASCII code points (< 0x80);
 # non-ASCII \uXXXX stays literal (awk cannot emit UTF-8 bytes locale-independently) and
 # invalid escapes stay undecoded, backslash dropped (fail open). This closes the
-# value-decoding bypass for printable ASCII (H-2); pre-existing residuals (\u0000 NUL
-# dropped by bash $(...), \uXXXX in key names, duplicate keys) are tracked in the audit
-# doc. The non-ASCII bound holds for the shipped ASCII-only deny patterns; project-added
-# non-ASCII rules re-open it.
+# value-decoding bypass for printable ASCII (H-2). The non-ASCII bound holds for the
+# shipped ASCII-only deny patterns; project-added non-ASCII rules re-open it.
+# Pre-existing residuals, triaged in slice 6b (documented, not fixed — see the audit
+# doc; reachability on the live wire is UNVERIFIED for all of them — the Vibe runtime
+# is not runnable here): (a) \u0000 — bash variables cannot hold NUL and $(...) drops
+# it, unfixable here; (b) \uXXXX in KEY names — the needle searches do not decode
+# keys: on the guard hooks an escaped tool_input key fails OPEN (no object found ->
+# silent pass), but on the spawn hook an escaped config_name key skips the empty-name
+# deny and reads as a generic spawn (under-deny vs the parsed policy), and combined
+# with an unescaped duplicate decoy key the scanner can inspect the wrong object
+# (residual (c) class) — Vibe's serializer emitting plain ASCII keys is inferred, not
+# verified; (c) duplicate keys — the fallback and the scanner take the FIRST
+# occurrence while strict JSON is last-wins (kept as the documented contract;
+# measured at hook level in the slice-6b review round), but Vibe parses and
+# re-serializes tool calls, so duplicates cannot reach a hook on the live wire
+# (inferred). Hooks that read tool_input.<key> scope first via json_extract_obj and
+# read depth-1 keys via json_get_str_top (L-2), which closes shadow keys outside
+# tool_input and nested inside it on the scoped path; the legacy anywhere-semantics
+# remains for post_agent hooks (Review-Verdict-Notice) and old-lib.sh degradation.
+# jq/awk divergence: the jq fast paths are real parsers (root-first, last-wins
+# duplicates, decoded keys); the awk fallback is approximate — residuals (b) and (c)
+# above apply on jq-absent machines only; (a) NUL applies on both paths (bash $(...)
+# drops it regardless of the parser).
 json_get_str() {
     local _payload=$1 _key=$2
     if command -v jq >/dev/null 2>&1; then
@@ -98,6 +117,155 @@ json_get_str() {
         }
         printf "%s", out
     }'
+}
+
+# _JSON_TOPSCAN — shared awk scanner for json_extract_obj / json_has_key /
+# json_get_str_top. Tracks object/array depth, string/escape state and the previous
+# significant character, and finds a TOP-LEVEL key (depth 1, in key position —
+# preceded by '{' or ',') named JSON_KEY followed by a colon. MODE=has: exit 0 when
+# found, 1 when not. MODE=value: print the raw value text of that key (string token
+# with its quotes, balanced composite, or literal) and exit 0; exit 1 with no output
+# when absent. Approximate by design (a scanner, not a parser — fail open; overall
+# JSON well-formedness is NOT validated): the first top-level occurrence wins
+# (duplicate keys are a documented residual, see json_get_str).
+_JSON_TOPSCAN='
+BEGIN {
+    s = ENVIRON["JSON_IN"]; key = ENVIRON["JSON_KEY"]; mode = ENVIRON["JSON_MODE"]
+    needle = "\"" key "\""
+    n = length(s); depth = 0; instr = 0; esc = 0; prev = ""; i = 1
+    while (i <= n) {
+        c = substr(s, i, 1)
+        if (instr) {
+            if (esc) esc = 0
+            else if (c == "\\") esc = 1
+            else if (c == "\"") { instr = 0; prev = "\"" }
+            i++; continue
+        }
+        if (c ~ /[ \t\n\r]/) { i++; continue }
+        if (c == "\"") {
+            # key position only: a top-level key follows { or , — a value string
+            # followed by a colon (malformed input) must not count (review round)
+            if (depth == 1 && (prev == "{" || prev == ",") && substr(s, i, length(needle)) == needle) {
+                j = i + length(needle)
+                while (j <= n && substr(s, j, 1) ~ /[ \t\n\r]/) j++
+                if (substr(s, j, 1) == ":") {
+                    if (mode == "has") exit 0
+                    j++
+                    while (j <= n && substr(s, j, 1) ~ /[ \t\n\r]/) j++
+                    if (j > n) exit 1
+                    c = substr(s, j, 1)
+                    if (c == "\"") {
+                        # string value: capture the token incl. quotes, escape-aware
+                        start = j; k = j + 1; esc2 = 0
+                        while (k <= n) {
+                            c2 = substr(s, k, 1)
+                            if (esc2) esc2 = 0
+                            else if (c2 == "\\") esc2 = 1
+                            else if (c2 == "\"") { printf "%s", substr(s, start, k - start + 1); exit 0 }
+                            k++
+                        }
+                        exit 1
+                    }
+                    if (c == "{" || c == "[") {
+                        # composite value: balanced capture, string/escape aware
+                        start = j; d = 0; instr2 = 0; esc2 = 0
+                        for (k = j; k <= n; k++) {
+                            c2 = substr(s, k, 1)
+                            if (instr2) {
+                                if (esc2) esc2 = 0
+                                else if (c2 == "\\") esc2 = 1
+                                else if (c2 == "\"") instr2 = 0
+                            } else {
+                                if (c2 == "\"") instr2 = 1
+                                else if (c2 == "{" || c2 == "[") d++
+                                else if (c2 == "}" || c2 == "]") {
+                                    d--
+                                    if (d == 0) { printf "%s", substr(s, start, k - start + 1); exit 0 }
+                                }
+                            }
+                        }
+                        exit 1
+                    }
+                    # literal value (number/true/false/null): capture to the delimiter
+                    start = j
+                    while (j <= n && substr(s, j, 1) !~ /[],}]/) j++
+                    if (j == start) exit 1
+                    printf "%s", substr(s, start, j - start)
+                    exit 0
+                }
+            }
+            instr = 1; i++; continue
+        }
+        prev = c
+        if (c == "{" || c == "[") depth++
+        else if (c == "}" || c == "]") depth--
+        i++
+    }
+    exit 1
+}'
+
+# json_extract_obj <payload> <key> — print the raw JSON text of the TOP-LEVEL object
+# value of <key>, "" when the scanner finds no brace-matched top-level object for it
+# (absent key, non-object value, unbalanced input — fail open). NOTE (awk path only):
+# the scanner does not validate overall JSON well-formedness — a brace-matched object
+# inside garbage wrapper text is still returned; the empty class is 'no brace-matched
+# object found'. The jq path is a strict parser: unparseable input (e.g. garbage
+# wrapper text) yields nothing and fails open silent there.
+# Lets a hook scope key extraction to one object: pre_tool hooks extract tool_input
+# first and then read depth-1 keys from that text (json_get_str_top), so a shadow key
+# elsewhere in the payload — or nested inside tool_input — cannot be inspected instead
+# of tool_input.<key> (L-2). The jq path re-serializes compactly, the awk path returns
+# the original substring; both are only ever needle-searched. Returns non-zero when
+# nothing was printed.
+json_extract_obj() {
+    local _payload=$1 _key=$2 _raw
+    if command -v jq >/dev/null 2>&1; then
+        _raw=$(printf '%s' "$_payload" | jq -c --arg k "$_key" '.[$k] | objects' 2>/dev/null)
+    else
+        _raw=$(JSON_IN=$_payload JSON_KEY=$_key JSON_MODE=value awk "$_JSON_TOPSCAN" 2>/dev/null)
+    fi
+    [[ $_raw == \{* ]] && printf '%s' "$_raw"
+    return $?
+}
+
+# json_has_key <payload> <key> — exit 0 when the TOP-LEVEL key is present in key
+# position (any value, including null or an empty string), non-zero when absent or no
+# brace-matched structure is found (fail open; the scanner does not validate overall
+# well-formedness). Distinguishes a present-but-empty key from an absent one (L-1).
+json_has_key() {
+    local _payload=$1 _key=$2
+    if command -v jq >/dev/null 2>&1; then
+        printf '%s' "$_payload" | jq -e --arg k "$_key" 'has($k)' >/dev/null 2>&1
+        return $?
+    fi
+    JSON_IN=$_payload JSON_KEY=$_key JSON_MODE=has awk "$_JSON_TOPSCAN" 2>/dev/null
+    return $?
+}
+
+# json_get_str_top <text> <key> — print the DECODED string value of the TOP-LEVEL
+# key (depth 1) of the given JSON text; "" when the key is absent, its value is not a
+# string, or no brace-matched structure is found (fail open). Multi-line string values
+# are truncated at the first line on the jq path (head -n 1) and preserved with
+# embedded newlines on the awk path. Use on text already
+# scoped to the object of interest (e.g. json_extract_obj ... tool_input): the legacy
+# json_get_str awk fallback takes the first TEXTUAL occurrence, which a key nested
+# inside the object and appearing earlier can win — inspecting a decoy instead of the
+# direct key (L-2 review-round fix, measured under-deny). Decoding reuses
+# json_get_str's escape handling by re-wrapping the raw value token. jq/awk
+# divergence: the jq fast paths are real parsers (root-first, last-wins duplicates,
+# decoded keys); the awk fallback is approximate — residuals (b) and (c) apply on
+# jq-absent machines only; (a) NUL applies on both paths (bash $(...) drops it
+# regardless of the parser).
+json_get_str_top() {
+    local _payload=$1 _key=$2 _raw
+    if command -v jq >/dev/null 2>&1; then
+        printf '%s' "$_payload" | jq -r --arg k "$_key" '.[$k]? // empty | strings' 2>/dev/null | head -n 1
+        return 0
+    fi
+    _raw=$(JSON_IN=$_payload JSON_KEY=$_key JSON_MODE=value awk "$_JSON_TOPSCAN" 2>/dev/null)
+    [[ $_raw == \"* ]] || return 0
+    json_get_str "{\"k\":$_raw}" k
+    return 0
 }
 
 # re_match <ERE-pattern> <string> / re_match_i — case-insensitive; exit 0 on match.

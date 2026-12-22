@@ -26,7 +26,15 @@
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
 payload=$(cat)
-cmd=$(json_get_str "$payload" command)
+# L-2: inspect the depth-1 tool_input.command, not a shadow key elsewhere in the
+# payload or nested inside tool_input. Needs lib.sh with json_extract_obj +
+# json_get_str_top; an older lib.sh keeps the legacy anywhere-extraction (fail-open
+# degradation, same pattern as normalize_cmd below).
+if declare -F json_extract_obj >/dev/null; then payload=$(json_extract_obj "$payload" tool_input); fi
+# json_get_str_top is used only together with json_extract_obj: a lib that has the
+# depth-1 reader but not the scoping extractor would read depth-1 keys of the FULL
+# payload and re-open the top-level-decoy shadow (L-2).
+if declare -F json_get_str_top >/dev/null && declare -F json_extract_obj >/dev/null; then cmd=$(json_get_str_top "$payload" command); else cmd=$(json_get_str "$payload" command); fi
 # strip empty quote concatenations ('' and "") so the patterns see the word bash
 # executes (M-1 class); on an older lib.sh without normalize_cmd the raw string is
 # kept and the patterns run in their pre-M-1 shape (fail-open contract)
@@ -61,7 +69,15 @@ done
 deny=''
 while IFS="$VIBE_TAB" read -r pat reason; do
     [[ -n $pat ]] || continue
-    if re_match_i "$pat" "$cmd"; then deny=$reason; break; fi
+    if re_match_i "$pat" "$cmd"; then
+        # L-3: a rule line with an empty reason (no TAB, or nothing after the TAB) —
+        # skip it instead of breaking with an empty deny (which also masked every
+        # later rule, protected dirs included). Render-time validation (validate.awk)
+        # rejects both shapes at init; this is defense in depth for hand-edited
+        # rendered hooks.
+        [[ -n $reason ]] || continue
+        deny=$reason; break
+    fi
 done <<< "$rules"
 [[ -n $deny ]] && emit_deny "$deny"
 exit 0

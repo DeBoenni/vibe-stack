@@ -793,3 +793,96 @@ Residual risks / follow-ups:
   (`symbolic-ref --short refs/heads/HEAD`); the analyzer outer guard exit-code-only
   (bare repo/.git dir treated as work tree); the repo's own `.vibe/` rendered hooks
   are stale (known human follow-up — never refreshed unprompted).
+
+## Fix status — slice 6b (L-1, L-2, L-3, L-7), 2026-12-22, branch fix/bash-surface-audit-findings
+
+Scope (human direction): the hook-JSON + validation group of slice 6. M-7, L-8, L-9,
+L-14 remain for slice 6c; M-4 = slice 7, hook false positives = slice 8, M-9..M-11 =
+slice 10. All four findings re-verified measured on HEAD 06a85ae before fixing.
+
+- **L-1: fixed-in-slice-6b (measured).** `Validate-Subagent-Spawn.sh.template` now
+  distinguishes an unparseable payload (no brace-matched tool_input object → exit 0
+  silent, fail-open contract restored) from parsed-but-invalid (present-but-empty or
+  non-string `config_name` → deny; absent `config_name` → generic spawn allowed,
+  design preserved). The silent class is precisely defined ("no brace-matched
+  tool_input object found") and pinned by tests; on the awk path garbage-wrapped text
+  with a brace-matched tool_input is still judged by policy (deny), on the jq path
+  unparseable input fails open silent (strict parser) — divergence documented and
+  pinned path-conditionally.
+- **L-2: fixed-in-slice-6b (measured, two review rounds).** `json_get_str` kept
+  byte-stable (the post_agent Review-Verdict-Notice hook reads `response_text` with
+  anywhere-semantics); scoping done via new `stack/hooks/lib.sh` helpers —
+  `json_extract_obj` (brace-matched top-level object extraction), `json_get_str_top`
+  (depth-1 decoded string read), `json_has_key` (key-position presence check) — all
+  used behind `declare -F` guards in the three pre_tool hooks with the legacy
+  `json_get_str` fallback (slice-4 degradation pattern; old-lib/new-hook and
+  new-lib/old-hook mixes measured to behave identically to HEAD). Round 1 closed
+  top-level decoy keys; the security-auditor round-1 MEDIUM (nested shadow keys
+  INSIDE tool_input still under-deny on the awk path) was closed in round 2 by the
+  depth-1 read. Interrogator adversarial pass (bypass class): 105+ measured payloads
+  across 8 attack classes (nested/top-level/escaped/duplicate decoys, malformed and
+  garbage-wrapped shapes, key positions, value shapes, over-deny probes) — no bypass
+  found on the shipped configuration. H-2-class residuals triaged together, documented
+  in the lib.sh header, NOT fixed: (a) `\u0000` NUL (unfixable in bash; applies on
+  both parsing paths — bash `$(...)` drops it regardless of parser), (b) escaped key
+  names (awk-path invisible; spawn-hook allowlist-skip under-deny consequence
+  documented), (c) duplicate keys first-wins on the awk path vs strict-JSON
+  last-wins. Reachability of (a)(b)(c) on the live wire is inferred-none, UNVERIFIED
+  (Vibe parses and re-serializes tool calls; runtime not runnable here).
+- **L-3: fixed-in-slice-6b (measured, two layers).** Render-time: `validate.awk`
+  (embedded in `render-templates.sh`) rejects every non-empty `FORBIDDEN_COMMAND_RULES`
+  line from values.json that is not `<ERE pattern><TAB><reason>` — TAB-less or
+  empty-side lines abort the render (exit 1, ok:false, names the value, 0 files
+  written); `\r` rejected; `\u0009` TAB decoded and accepted; multi-TAB lines are
+  harmless (interior TAB lands in the reason text). values.json is the untrusted
+  boundary; stack-authored defaults are trusted. Runtime defense-in-depth: the
+  Guard-Shell rules loop skips empty-reason lines (no TAB or nothing after the TAB)
+  instead of breaking with an empty deny that masked every later rule.
+- **L-7: fixed-in-slice-6b (measured).** Five "renders at least one sample" guards
+  added to `templates/tests/vibe-config.tests.sh.template`, mirroring the existing
+  raw-samples guard pattern: an empty rendered sample list now fails the rendered
+  suite naming the guard (was a vacuous 0==0 pass, reproduced at HEAD by the
+  comment-hunter). Red-green Test-Cases in `test/templates.tests.ps1`.
+
+Gates at slice-6b green (after all review rounds): repo suite
+`pwsh -NoProfile -File test/run-tests.ps1` → exit 0, **94 passed / 0 failed**
+(68 slice-6a baseline + 26 new: 19 round-1 test-engineer + 6 round-2 + 1 residual
+pin); fresh temp render exit 0 (138 files); rendered guard suite **24/0** exit 0
+(19 + 5 L-7 guards); project-local guard suite 15/0 exit 0; manifest regenerated
+(110 files, hashes match). Red evidence: round-1 tests pre-fix → 74 passed / 13
+failed exit 1; round-2 tests red against the round-1 code → 89/4; green 93/0, then
+94/0 after the residual pin. Hook-level repro probe (fresh render): all
+nested/top-level decoy payloads DENY with the correct reason on all three hooks;
+controls and silent-class pins unchanged.
+
+Review rounds: security-auditor REQUEST CHANGES (round 1: MEDIUM nested shadows +
+LOWs) → in-round fixes → APPROVE (round 2, independently re-ran suite + gates +
+42 lib probes); code-reviewer APPROVE both rounds (round-1 optionals all closed;
+round-2 nits — header parenthesis, multi-TAB doc claim — fixed in-round);
+interrogator (bypass-class pass on L-2): no bypass found, verdict "the L-2 closure
+holds"; comment-hunter: 6 findings (F1–F6) all fixed in-round — materially F1: three
+comments stated awk-scanner behavior unconditionally and the garbage-wrapped test
+would go red on jq-present machines (GitHub-hosted ubuntu runners have jq); fixed by
+scoping the comments to the awk path and making the garbage-wrapped and residual-pin
+assertions path-conditional via a `$script:HookJsonJqPresent` flag (jq-path
+expectations inferred and labeled; jq absent on this host).
+
+Residual risks / follow-ups:
+- **HUMAN DECISION POINT (carried from the security-auditor):** the duplicate-key
+  first-wins contract (residual c). Confirm the "Vibe re-serializes, duplicates
+  unreachable" assumption, or switch the scanner to last-wins — if duplicates are
+  ever judged reachable this escalates to Medium (same class as the closed round-1
+  MEDIUM). The residual pin test flips red deliberately if the contract changes.
+- jq fast paths untested (jq absent on this host); the path-conditional test
+  assertions carry inferred jq-path expectations — run the suite once on a
+  jq-present machine to convert them to measured.
+- Degradation-mix behavior (old lib.sh + new hooks, new lib.sh + old hooks) measured
+  by the auditor and interrogator but not pinned by a repo test (would need old-lib
+  fixtures) — coverage gap suggested by the interrogator.
+- Rollout note for the PR (interrogator-measured): lib.sh is stack-generic (refreshed
+  by vibe-stack-update) while rendered hooks are project-owned and never overwritten
+  — already-rendered projects keep the legacy bypassing read path until their hooks
+  are re-rendered or hand-edited. "Merged" ≠ "deployed everywhere".
+- Residuals (a)(b)(c) live-wire reachability UNVERIFIED (Vibe runtime not runnable
+  here); all measurements on Windows + Git Bash (bash 5.3.20, gawk 5.4.2, git 2.56.1,
+  jq absent).

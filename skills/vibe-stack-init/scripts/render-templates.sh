@@ -486,6 +486,22 @@ function fail(name, reason) {
         if (index(val, "\r") > 0) fail(name, "carriage return not allowed in this value (.sh render strips it)")
         if (val ~ /(^|\n)EOF(\n|$)/) fail(name, "must not contain a line equal to the heredoc delimiter EOF")
     }
+    # L-3: every non-empty FORBIDDEN_COMMAND_RULES line must be <ERE pattern><TAB><reason>
+    # — a TAB-less line silently no-ops when it does not match, and when it matches it
+    # breaks the hook's rules loop with an empty deny, masking every later rule
+    # (protected dirs included). values.json is the untrusted boundary here;
+    # stack-authored comment defaults / defaults.json refs are trusted.
+    # Multi-TAB lines are harmless: the first TAB splits pattern from reason and any
+    # interior TAB lands in the reason text (json_escape'd into the rendered hook).
+    if (name == "FORBIDDEN_COMMAND_RULES") {
+        nlines = split(val, rlines, "\n")
+        for (li = 1; li <= nlines; li++) {
+            rline = rlines[li]
+            if (rline == "") continue
+            t = index(rline, "\t")
+            if (t <= 1 || t == length(rline)) fail(name, "every rule line must be <ERE pattern><TAB><reason> (line " li " has no TAB or an empty side)")
+        }
+    }
 }
 AWK_EOF
 
