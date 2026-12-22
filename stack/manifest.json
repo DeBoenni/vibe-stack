@@ -23,12 +23,12 @@
   "files": [
     {
       "path": "stack/hooks/lib.sh",
-      "sha256": "33434504bd0d058a28c56eb68aba94dc230dd7e7bf79baf0d81c3df419e0bcc9",
+      "sha256": "c525a0a83b14e374490813c507259c70476a5a5ea16836a6161545afcb1ba5f7",
       "class": "generic"
     },
     {
       "path": "stack/hooks/Session-Context.sh",
-      "sha256": "7dab53cff5509ba6cec166d8e46a32e8e137c21081f5eead3ad577c45e9b47e5",
+      "sha256": "3e5ef88577dc827050db2ac52ab64a981f67cbbc97edde7230a251d861049960",
       "class": "generic"
     },
     {
