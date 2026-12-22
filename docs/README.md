@@ -40,6 +40,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [adr/ADR-005-render-time-value-validation.md](adr/ADR-005-render-time-value-validation.md) | Render-time validation of values.json (per-placeholder classes, chaining ban, heredoc-delimiter rules) + `:sq`/`:toml` substitution markers — remediates H-1, fix slice 3 (Accepted) |
 | [adr/ADR-006-deny-matrix-semantics.md](adr/ADR-006-deny-matrix-semantics.md) | Deny matrices see through empty quote concatenations and git global options; staged files listed NUL-separated; evasion classes documented as the residual boundary — remediates M-1/M-2, fix slice 4 (Accepted) |
 | [adr/ADR-007-protected-dir-write-targets.md](adr/ADR-007-protected-dir-write-targets.md) | Protected-dir rules match the write target per verb class (cp/copy last operand, mv/delete verbs any operand, echo redirection target) — reads from a protected dir ALLOW; remediates the slice-1 false-positive residual, fix slice 8 (Accepted) |
+| [adr/ADR-008-jq-required-bash-floor.md](adr/ADR-008-jq-required-bash-floor.md) | jq required + bash >= 5.2 floor for the project surface; awk JSON fallback deleted, one hook-side JSON implementation; runtime without jq warns once and fails open; supersedes ADR-002 D5's jq-optional invariant (Accepted) |
 
 ## Historical records
 

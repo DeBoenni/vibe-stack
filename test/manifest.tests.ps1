@@ -24,7 +24,7 @@ Test-Case 'stack/manifest.json: name+version present, all stack files listed wit
     if ($null -ne $m.migrations) {
         foreach ($note in @($m.migrations)) {
             Assert-True ([string]$note.version -match '^\d+\.\d+\.\d+$') "migration entry without semver version: $($note | ConvertTo-Json -Compress)"
-            Assert-True ([string]$note.note -and [string]$note.note.Trim().Length -gt 20) "migration entry $($note.version) has no meaningful note"
+            Assert-True ([string]$note.note -and $note.note.Trim().Length -gt 20) "migration entry $($note.version) has no meaningful note"
         }
     }
 

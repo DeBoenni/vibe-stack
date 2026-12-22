@@ -1,7 +1,11 @@
 {
   "name": "vibe-stack",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "migrations": [
+    {
+      "note": "Bash surface simplification (docs/adr/ADR-008-jq-required-bash-floor.md, docs/plans/bash-surface-simplification/plan.md): jq is now a REQUIRED prerequisite — vibe-stack-init aborts without it, naming the per-OS install command (winget install jqlang.jq / apt install jq / dnf install jq / brew install jq); at runtime a missing jq emits one system_message warning and the hooks fail open per the contract. bash >= 5.2 is enforced at init. Hook-side JSON parsing is jq-only (the awk fallback in lib.sh is removed). Hooks drop from 7 to 5: Validate-Subagent-Spawn and Review-Verdict-Notice are no longer rendered; Session-Context stays (native project context has no working-tree status). No migration needed — no deployed projects exist (ADR-002 D4). Generic files (lib.sh, Session-Context.sh) refresh via vibe-stack-update; template-rendered hooks and hooks.toml are project-owned and never overwritten, so projects initialized before 0.6.0 keep their old hooks (awk fallback included) until they re-render or hand-edit.",
+      "version": "0.6.0"
+    },
     {
       "note": "Project surface is now bash, not POSIX sh (docs/adr/ADR-002-bash-project-surface.md): every project-surface script uses #!/usr/bin/env bash, hooks.toml commands are bash .vibe/hooks/<Name>.sh, and lib.sh/hook templates/the guard tests use bash idioms (arrays, [[ ]], printf -v). No migration needed — no deployed projects exist, so no installed base can strand on sh .vibe/... invocations. Repo-side test tooling (test/*.ps1) stays pwsh. Requires bash where Vibe runs sessions: Git Bash on Windows (Git for Windows), bash on Linux/macOS.",
       "version": "0.5.0"

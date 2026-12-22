@@ -6,6 +6,25 @@ recorded `stack.version`.
 
 ## Unreleased
 
+- Bash surface simplification (`docs/plans/bash-surface-simplification/plan.md`, decision
+  record: `docs/adr/ADR-008-jq-required-bash-floor.md`, supersedes ADR-002 D5's jq-optional
+  invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it,
+  naming the per-OS install command; at runtime a missing jq emits one system_message warning
+  and the hooks fail open per the contract. **bash >= 5.2 is enforced at init** and the
+  bash <= 4.3 compatibility idioms (the L-14 empty-array form) are deleted. Hook-side JSON
+  parsing becomes jq-only: the awk fallback in `stack/hooks/lib.sh` is removed (one JSON
+  implementation, single-pass extraction, roughly halved `lib.sh`). Hooks drop from 7 to 5:
+  Validate-Subagent-Spawn is deleted (native Vibe rejects undefined config names and narrows
+  spawn availability via `enabled_agents`/`disabled_agents` — verified at runtime, plan Task
+  4.1; the spawn message-length rule moves to AGENTS.md prose) and Review-Verdict-Notice is
+  dropped (human decision; verdicts stay visible in the transcript). Session-Context stays:
+  the Task 4.1 verification measured that native project context injects branch + recent
+  commits but no working-tree status. Deferred follow-ups, not in this change: test-speed
+  work (D4/D5) and the render-engine rewrite (plan section 6; ADR-003 stays in force). Minor
+  version 0.5.1 → 0.6.0 with a migrations note, no migration (no deployed projects); rendered
+  hooks and `hooks.toml` are project-owned, so already-initialized projects keep their old
+  hooks until they re-render or hand-edit.
+
 ## 0.5.1 — bash modernization follow-up
 
 - Follow-up to the 0.5.0 bash switch (`docs/plans/bash-modernization-followup/plan.md`):
