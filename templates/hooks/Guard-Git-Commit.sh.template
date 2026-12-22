@@ -138,10 +138,9 @@ EOF
     # matches a forbidden pattern; return 1 when under a fixture dir or matching nothing.
     is_forbidden_staged_path() {
         local path=$1 d esc pat
-        # L-14: ${arr[@]+"${arr[@]}"} — no set -u abort on bash <= 4.3 when the list
-        # renders empty (graceful degradation; ADR-002's target platforms ship
-        # bash >= 4.4 in practice, where this is identical to "${fixtureDirs[@]}").
-        for d in "${fixtureDirs[@]+"${fixtureDirs[@]}"}"; do
+        # bash >= 5.2 floor (ADR-008 D3): a plain array expansion is safe under set -u on
+        # an empty array; the old bash <= 4.3 workaround (L-14) was removed with the floor.
+        for d in "${fixtureDirs[@]}"; do
             [[ -n $d ]] || continue
             esc=$(regex_escape "${d%/}")   # a trailing slash would require a double separator
             re_match_i "^${esc}[/\\\\]" "$path" && return 1   # fixture: allowed

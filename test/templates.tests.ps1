@@ -1047,6 +1047,42 @@ A demo tool.
         }
     }
 
+    Test-Case 'ADR-008 D3: check-prerequisites.sh aborts below bash 5.2 (simulated) and passes on the host bash' {
+        # Failing-first test for the bash floor (simplification plan Task 1.1): the optional
+        # major/minor arguments simulate an older bash so the abort path is proven without
+        # an old bash install; with no arguments the running bash's BASH_VERSINFO is checked.
+        $check = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/check-prerequisites.sh'
+        Assert-FileExists $check
+        $skill = Get-Content -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/SKILL.md') -Raw
+        Assert-True ($skill -match 'check-prerequisites\.sh') 'vibe-stack-init SKILL.md must run the prerequisite gate'
+        $out = Invoke-Bash $check @('4', '4') 2>&1 | Out-String
+        Assert-True ($LASTEXITCODE -ne 0) "simulated bash 4.4 must abort. output: $out"
+        Assert-True ($out -match 'bash >= 5\.2') "abort message must name the floor. output: $out"
+        $out = Invoke-Bash $check @('5', '1') 2>&1 | Out-String
+        Assert-True ($LASTEXITCODE -ne 0) "simulated bash 5.1 must abort. output: $out"
+        $out = Invoke-Bash $check @('5', '2') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "simulated bash 5.2 must pass. output: $out"
+        $out = Invoke-Bash $check @('6', '0') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "simulated bash 6.0 must pass. output: $out"
+        $out = Invoke-Bash $check @() 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "host bash must pass the gate. output: $out"
+    }
+
+    Test-Case 'ADR-008 D3 pin: no bash <= 4.3 empty-array idiom ([@]+ form) remains in hooks, lib.sh or init scripts' {
+        # Grep audit pinned as a test (simplification plan Task 1.1 acceptance): the L-14
+        # compatibility idiom is dead weight under the bash >= 5.2 floor. The pattern
+        # matches the idiom's "[@]+" marker in code and prose alike, so comments must not
+        # quote it either.
+        $hits = @()
+        foreach ($dir in 'templates', 'stack', 'skills') {
+            $hits += Get-ChildItem -LiteralPath (Join-Path $stackRoot $dir) -Recurse -File |
+                Where-Object { $_.Extension -in '.sh', '.template', '.md' } |
+                Select-String -Pattern '\[@\]\+' |
+                ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
+        }
+        Assert-Equal 0 $hits.Count "empty-array idiom sites remain: $($hits -join '; ')"
+    }
+
     Test-Case 'DENY_PUSH_SAMPLES default follows DEFAULT_BRANCH — rendered guard suite passes with master' {
         $mproj = Join-Path $tmp2 'master-branch'
         New-Item -ItemType Directory -Path $mproj -Force | Out-Null
