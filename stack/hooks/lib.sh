@@ -12,15 +12,10 @@
 # set -u for every sourcing hook: catches unset-variable bugs at the source. set -e is
 # deliberately NOT set — the fail-open contract (exit 0 on any error) means an aborting
 # command must not take the hook down with a non-zero exit.
-# L-14: set -u + "${arr[@]}" on an EMPTY array errors on bash <= 4.3 (hook exit 1 =
-# fail-open allow — documented: Vibe's wire protocol has failures pass through (fail
-# open), docs/runtime-environments.md documents the UI warning; L-14 itself accepted
-# out of scope per human decision 2026-12-22, audit doc "Human decisions — residual
-# scope"). ADR-002's target platforms ship bash >= 4.4 in practice (Git Bash on
-# Windows, current Linux
-# distros); macOS stock bash 3.2 is explicitly out of scope per ADR-002. Arrays that
-# can render empty use the "${arr[@]+"${arr[@]}"}" idiom instead (see the hook
-# templates), which is identical on bash >= 4.4 and degrades gracefully on older bash.
+# bash >= 5.2 is required (ADR-008 D3; vibe-stack-init's check-prerequisites.sh aborts
+# below 5.2): on bash >= 4.4 a plain array expansion over an EMPTY array is safe under
+# set -u, so the old bash <= 4.3 empty-array workaround (L-14) is not used anywhere.
+# macOS stock bash 3.2 remains out of scope per ADR-002.
 set -u
 
 VIBE_TAB=$'\t'

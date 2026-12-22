@@ -27,7 +27,7 @@
   "files": [
     {
       "path": "stack/hooks/lib.sh",
-      "sha256": "0926ad363adffc0bda7bf05981a7c0dc7a648199fb7f58e50ad688d4b855b61e",
+      "sha256": "fb3f686028c0851eb1cfdcf885168cacb979ddcb04cc50d67cd9c97ddba8a65d",
       "class": "generic"
     },
     {
