@@ -11,9 +11,7 @@ far were all made on Windows + Git Bash, and several residuals are explicitly
 - Project: **vibe-stack** — a reusable AI assistant stack for Mistral Vibe. The
   render engine and all hooks are bash; the repo test suite is PowerShell 7
   (pwsh), dependency-free (no Pester).
-- Branch to verify: `fix/bash-surface-audit-findings`, tip commit `c9217cb`
-  (slice 6c + test-file merge). The branch exists only on the Windows machine —
-  see "Getting the repo" below.
+- Branch to verify: `fix/bash-surface-audit-findings`
 - Canonical definitions: `docs/plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md`
   and `docs/analyses/bash-project-surface-audit.md` (findings H-1…L-16, M-1…M-11,
   plus per-slice fix-status sections). `AGENTS.md` is auto-loaded and binding.
@@ -42,32 +40,13 @@ far were all made on Windows + Git Bash, and several residuals are explicitly
 
 ## Step 0 — Get the repo
 
-The branch was never pushed. Either ask the human to push it, or transfer it:
-
-```bash
-# on the Windows machine (Git Bash):
-git bundle create /c/tmp/vibe-stack-verify.bundle fix/bash-surface-audit-findings
-# copy the bundle to the Debian machine, then:
-git clone /path/to/vibe-stack-verify.bundle vibe-stack
-cd vibe-stack && git checkout fix/bash-surface-audit-findings
-git log --oneline -3   # expect c9217cb at the tip
-```
+If the branch is not accessible, ask the human.
 
 ## Step 1 — Environment prep and recording
 
+Check the environment, if powershell 7 is installed and if awk or mawk is used.
+
 ```bash
-# Debian 12: pwsh is NOT preinstalled. Either the Microsoft repo:
-wget https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb
-sudo dpkg -i packages-microsoft-prod.deb && sudo apt update
-sudo apt install -y powershell
-# or the tarball from https://github.com/PowerShell/PowerShell/releases
-# (extract to /opt/microsoft/powershell/7, symlink /usr/local/bin/pwsh;
-#  install libicu first: sudo apt install -y libicu72)
-
-sudo apt install -y git gawk mawk python3 coreutils
-# NOTE: jq is deliberately NOT installed yet — step 2 runs the suite with jq
-# absent (the hooks' awk fallback path), step 3 installs it and re-runs (jq path).
-
 # Record the environment (paste all output into your report):
 bash --version | head -1
 readlink -f "$(command -v awk)"; awk --version 2>&1 | head -1   # Debian default = mawk
