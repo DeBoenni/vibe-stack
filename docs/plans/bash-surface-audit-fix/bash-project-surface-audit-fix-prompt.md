@@ -1,5 +1,7 @@
 # Fix prompt — bash-project-surface audit findings
 
+**Status:** Implementation ongoing, Slice 7 is the next task.
+
 > Use this prompt verbatim in a fresh session on `feat/bash-project-surface` in this project.
 > Findings reference: [bash-project-surface-audit.md](../../analyses/bash-project-surface-audit.md) (stable IDs H-1…L-16).
 > This prompt references vibe-stack **as implemented in this project** (`.vibe/`, `AGENTS.md`,
