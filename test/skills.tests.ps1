@@ -24,6 +24,7 @@ Test-Case 'meta-skills vibe-stack-init and vibe-stack-update exist with engine a
     Assert-FileExists (Join-Path $init 'SKILL.md')
     Assert-FileExists (Join-Path $init 'scripts/render-templates.sh')
     Assert-FileExists (Join-Path $init 'scripts/analyze-agents-md.sh')
+    Assert-FileExists (Join-Path $init 'scripts/check-prerequisites.sh')
     Assert-FileExists (Join-Path $init 'references/install-map.json')
     Assert-FileExists (Join-Path $init 'references/defaults.json')
     Assert-FileExists (Join-Path $script:repoRoot 'skills/vibe-stack-update/SKILL.md')

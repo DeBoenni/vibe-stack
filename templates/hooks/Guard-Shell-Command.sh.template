@@ -87,14 +87,10 @@ $rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
 IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'
-# L-14: ${arr[@]+"${arr[@]}"} — identical on bash >= 4.4, but no unbound-variable error
-# on bash <= 4.3 when the list renders empty (set -u from lib.sh would abort the hook
-# with exit 1 = fail-open allow — documented: Vibe's wire protocol has failures pass
-# through (fail open), docs/runtime-environments.md documents the UI warning; L-14
-# itself accepted out of scope per human decision 2026-12-22; ADR-002's target
-# platforms ship bash >= 4.4 in practice, macOS stock 3.2 out of scope per ADR-002;
-# this is graceful degradation for older bash).
-for dir in "${protectedDirs[@]+"${protectedDirs[@]}"}"; do
+# bash >= 5.2 floor (ADR-008 D3): a plain array expansion is safe under set -u on an
+# empty array; the old bash <= 4.3 graceful-degradation workaround (L-14) was removed
+# with the floor.
+for dir in "${protectedDirs[@]}"; do
     [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done
     esc=$(regex_escape "$dir")

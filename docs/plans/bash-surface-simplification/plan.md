@@ -272,8 +272,18 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 1: D2 bash floor (independent, cheap)
 
-- [ ] Task 1.1: init checks `BASH_VERSINFO` >= 5.2 and aborts loud; delete the L-14 idiom
+- [x] Task 1.1: init checks `BASH_VERSINFO` >= 5.2 and aborts loud; delete the L-14 idiom
   sites (line numbers in section 4, D2) and the old-bash comments.
+  - Implementation note (2026-12-22): the gate is an executable script,
+    `skills/vibe-stack-init/scripts/check-prerequisites.sh` (bash version + git; the jq
+    check joins it in Task 2.1), wired into SKILL.md step 0 — prose-only checks are not
+    testable and the acceptance demands a failing-first abort test. Its optional
+    major/minor arguments simulate an older bash for the test. The L-14 idiom was removed
+    at ALL sites including Validate-Subagent-Spawn (deleted later in Task 4.2) so the
+    zero-site grep audit passes at this task; the audit is pinned as a repo test
+    (test/templates.tests.ps1). Red-green evidence: suite red on exactly the two new
+    tests before the implementation, 126/0 after; rendered guard suite 24/0 on a fresh
+    render.
   - Acceptance: a failing-first test proves init aborts on a simulated bash < 5.2; grep audit
     shows zero `${arr[@]+` sites; suite green.
   - Verification: suite plus rendered guard suite on Windows and Debian.

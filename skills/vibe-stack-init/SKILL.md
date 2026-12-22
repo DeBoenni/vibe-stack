@@ -20,11 +20,17 @@ not, stop and tell the user the stack is broken (the vibe-stack test suite regen
 manifest). Do not copy this skill alone into `~/.vibe/skills/`: without its sibling `stack/`
 + `templates/` it cannot render.
 
-Prerequisites (the project surface is bash — see `docs/runtime-environments.md` and
-`docs/adr/ADR-002-bash-project-surface.md`):
-`command -v bash` and `command -v git` must both succeed. On Windows that means Git for Windows
-(Git Bash) — Vibe runs hook commands in the same shell as its bash tool, so Git Bash is a
-documented prerequisite there; on Linux/macOS bash is built in.
+Prerequisites (the project surface is bash >= 5.2 — see `docs/runtime-environments.md` and
+`docs/adr/ADR-008-jq-required-bash-floor.md`): run the prerequisite gate and stop with its
+message when it exits non-zero:
+
+```bash
+bash <stack root>/skills/vibe-stack-init/scripts/check-prerequisites.sh
+```
+
+It checks the bash version (aborts below 5.2) and that git is on PATH. On Windows that means
+Git for Windows (Git Bash) — Vibe runs hook commands in the same shell as its bash tool, so
+Git Bash is a documented prerequisite there; on Linux/macOS bash is built in.
 
 ## 1. Safety check + adopt mode
 
