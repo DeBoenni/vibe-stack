@@ -640,6 +640,66 @@ try {
         Assert-True ($o -match 'later rule fires') "the deny reason must come from the later well-formed rule, got: $o"
     }
 
+    Test-Case 'L-17: a TAB in PROTECTED_DIR_LIST aborts the render (exit 1, ok:false, names the value, nothing written)' {
+        # Regression test for audit finding L-17 (docs/analyses/bash-project-surface-audit.md).
+        # Pre-fix (measured on HEAD 174f0bb): validate.awk's sqsafe class rejected ',\n,\r
+        # but not TAB, so a values.json entry whose DECODED value contains a TAB — the JSON
+        # escape form "a\t" (raw TAB bytes in the JSON source are already rejected at parse
+        # time by the L-9 hardening, so the escape form is the gap) — rendered fine
+        # (exit 0, ok:true) and the literal TAB landed in the rendered hook's TAB-separated
+        # rule lines: the runtime rules loop (IFS=$VIBE_TAB read -r pat reason) split
+        # pattern/reason early, truncating the pattern (probe: cp /tmp/x apple/y → false
+        # DENY whose reason is the post-TAB pattern remainder; sanity controls allow).
+        # The fix under test: validate.awk rejects TAB in the sqsafe class (render-templates.sh
+        # classof) before anything is written.
+        $proj = Join-Path $tmp2 'l17-tab'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l17-tab-values.json'
+        # ConvertTo-Json writes the TAB as the JSON escape \t — the exact gap form.
+        @{ PROTECTED_DIR_LIST = "a`tb/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB in PROTECTED_DIR_LIST. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-True ($out -match 'PROTECTED_DIR_LIST') "error must name PROTECTED_DIR_LIST. output: $out"
+        Assert-True ($out -match 'tab') "error must name TAB as the rejected character. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-17 pin: a TAB in any other sqsafe-class value also aborts the render (FIXTURE_DIR_LIST)' {
+        # The fix rejects TAB in the whole sqsafe class (FIXTURE_DIR_LIST, PROTECTED_DIR_LIST,
+        # PERSONA_NAME_LIST, EPHEMERAL_DIRS, FORBIDDEN_STAGED_FILE, FORBIDDEN_STAGED_FILE_NONASCII
+        # — render-templates.sh classof), not just PROTECTED_DIR_LIST; this pin guards the
+        # class-wide behavior against a future narrowing to one name.
+        $proj = Join-Path $tmp2 'l17-tab-fixture'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l17-tab-fixture-values.json'
+        @{ FIXTURE_DIR_LIST = "a`tb/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB in FIXTURE_DIR_LIST. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
+        Assert-True ($out -match 'FIXTURE_DIR_LIST') "error must name FIXTURE_DIR_LIST. output: $out"
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-17 pin: well-formed sqsafe values still render (no over-rejection)' {
+        # Pin (passes pre- and post-fix): every sqsafe-class name with a normal, TAB-free
+        # value must still render — the TAB rejection must not over-reject legitimate lists.
+        $proj = Join-Path $tmp2 'l17-wellformed'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'l17-wellformed-values.json'
+        @{
+            FIXTURE_DIR_LIST = 'test/'
+            PROTECTED_DIR_LIST = 'references/'
+            PERSONA_NAME_LIST = 'code-reviewer, security-auditor'
+            EPHEMERAL_DIRS = 'graphify-out/'
+            FORBIDDEN_STAGED_FILE = 'out/result.log'
+            FORBIDDEN_STAGED_FILE_NONASCII = 'data.log'
+        } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "well-formed sqsafe values must render. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $out"
+    }
+
     Test-Case 'engine rejects invalid JSON escapes in -Values (strict unescape, nothing written)' {
         $bproj = Join-Path $tmp2 'badjson'
         New-Item -ItemType Directory -Path $bproj -Force | Out-Null

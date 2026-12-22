@@ -519,7 +519,12 @@ function fail(name, reason) {
     if (cls == "integer" && val !~ /^[0-9]+$/) fail(name, "integer required")
     if (cls == "number" && val !~ /^[0-9]+(\.[0-9]+)?$/) fail(name, "number required")
     if (cls == "enum" && val !~ /^(pr-human-approval|agent-commits-per-slice|human-commits-only)$/) fail(name, "unknown commit policy")
-    if (cls == "sqsafe" && (index(val, "'") > 0 || index(val, "\n") > 0 || index(val, "\r") > 0)) fail(name, "single quote or newline not allowed in this value")
+    # L-17: TAB is rejected too — a decoded TAB in PROTECTED_DIR_LIST lands in the
+    # rendered hook's TAB-separated rule lines and the rules loop splits pattern/reason
+    # early, truncating patterns (measured false deny, audit doc L-17). Rejected
+    # class-wide (classof) as defense-in-depth: the other sqsafe names render into
+    # contexts where a TAB is inert (no TAB-separated transport).
+    if (cls == "sqsafe" && (index(val, "'") > 0 || index(val, "\n") > 0 || index(val, "\r") > 0 || index(val, "\t") > 0)) fail(name, "single quote, tab or newline not allowed in this value")
     if (cls == "dqsafe" && val ~ /["\\$`\n\r]/) fail(name, "double quote, backslash, $ backtick or newline not allowed in this value")
     # Raw values rendered inside quoted heredocs (delimiter EOF) must not contain a
     # line equal to the delimiter — it breaks out into live shell (ADR-005 D4).
