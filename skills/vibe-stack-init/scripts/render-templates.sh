@@ -140,7 +140,7 @@ tab=$(printf '\t')
 # -f; verified on GNU awk 5.4.2 (Windows host) and, via the full suite 117/0 with jq
 # present and absent, on mawk 1.3.4 (Debian 12 default) and gawk 5.2.1 (Linux),
 # 2026-12-22 — see docs/analyses/bash-project-surface-audit.md, "Debian verification
-# session". Older mawk (e.g. 1.3.3) untested.)
+# session". Older mawk (e.g. 1.3.3) untested — accepted out of scope (human decision 2026-12-22).)
 cat > "$work/jsonlib.awk" <<'AWK_EOF'
 function hexval(h,   i, c, v) {
     # 4 hex digits -> code point, -1 on invalid; index-based digit values (awk string
@@ -275,7 +275,7 @@ function parse_string_raw(   s, c, e, h) {
         # awk-agnostically. mawk: full suite 117/0 on mawk 1.3.4 (Debian 12 default,
         # 2026-12-22 — audit doc "Debian verification session"); the parser-side
         # sprintf("%c",0) NUL needle was not isolated on mawk and older mawk (e.g.
-        # 1.3.3) is untested.
+        # 1.3.3) is untested — accepted out of scope (human decision 2026-12-22).
         if (index(CTRL, c) > 0) { print "PARSE_ERROR: raw control char in string at " pos > "/dev/stderr"; exit 1 }
         if (c == "\"") return s
     }
@@ -633,10 +633,11 @@ json_err_escape() {
 # json_no_nul <file> — fail when the file contains a NUL byte. gawk 5.4.2 measurably
 # carries raw NUL through substr/index (slice-6c review round), and no awk-side NUL
 # needle is verified on every awk (gawk 5.4.2 only; not isolated on mawk — older
-# mawk e.g. 1.3.3 untested), so the guarantee is enforced here in bash with POSIX
-# tr/cmp before the parser runs — this backstops NUL regardless of awk. Measured:
-# suite 117/0 on mawk 1.3.4 (Debian 12 default) and gawk 5.2.1, jq present and
-# absent, 2026-12-22 (audit doc "Debian verification session").
+# mawk e.g. 1.3.3 untested) — accepted out of scope (human decision 2026-12-22), so
+# the guarantee is enforced here in bash with POSIX tr/cmp before the parser runs —
+# this backstops NUL regardless of awk. Measured: suite 117/0 on mawk 1.3.4 (Debian
+# 12 default) and gawk 5.2.1, jq present and absent, 2026-12-22 (audit doc "Debian
+# verification session").
 json_no_nul() { tr -d '\000' < "$1" | cmp -s - "$1"; }
 
 # Parse failures on the JSON inputs answer with the engine's ok:false JSON contract on

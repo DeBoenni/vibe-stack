@@ -1247,8 +1247,11 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         #    and the force push denies.
         #  - residual (c): duplicate keys are first-wins on the awk path, so a benign
         #    first occurrence masks a malignant second (under-deny vs strict JSON
-        #    last-wins; human decision point — flip this pin only by explicit
-        #    decision); on the jq path the last (malignant) occurrence wins -> deny.
+        #    last-wins; CONFIRMED as the documented contract by human decision
+        #    2026-12-22 — audit doc "Fix status — duplicate-key contract"; reachability
+        #    documented in Vibe's wire protocol: tool_input is a parsed object, so
+        #    duplicates cannot reach a hook on the live wire); on the jq path the last
+        #    (malignant) occurrence wins -> deny.
         #  - value shapes: a non-string command value is not a command on both paths
         #    (consistent with the jq `strings` filter) — unconditional pin.
         $proj = Join-Path $tmp2 'l2-residual-pins'
@@ -1267,7 +1270,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         if ($script:HookJsonJqPresent) {
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path duplicate keys are last-wins — the malignant second occurrence must deny (inferred), got: $o"
         } else {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path duplicate keys must stay first-wins (documented residual c contract, pending human decision), got: $o"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path duplicate keys must stay first-wins (residual c contract confirmed as documented, human decision 2026-12-22), got: $o"
         }
         $o = '{"tool_input":{"command":42}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "a non-string command value must not be treated as a command on either path (pin), got: $o"
