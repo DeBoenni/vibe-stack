@@ -13,9 +13,11 @@
 # deliberately NOT set — the fail-open contract (exit 0 on any error) means an aborting
 # command must not take the hook down with a non-zero exit.
 # L-14: set -u + "${arr[@]}" on an EMPTY array errors on bash <= 4.3 (hook exit 1 =
-# fail-open allow — inferred, the Vibe runtime is not runnable here; per
-# docs/runtime-environments.md failures pass through with a UI warning). ADR-002's
-# target platforms ship bash >= 4.4 in practice (Git Bash on Windows, current Linux
+# fail-open allow — documented: Vibe's wire protocol has failures pass through (fail
+# open), docs/runtime-environments.md documents the UI warning; L-14 itself accepted
+# out of scope per human decision 2026-12-22, audit doc "Human decisions — residual
+# scope"). ADR-002's target platforms ship bash >= 4.4 in practice (Git Bash on
+# Windows, current Linux
 # distros); macOS stock bash 3.2 is explicitly out of scope per ADR-002. Arrays that
 # can render empty use the "${arr[@]+"${arr[@]}"}" idiom instead (see the hook
 # templates), which is identical on bash >= 4.4 and degrades gracefully on older bash.
@@ -53,26 +55,37 @@ json_escape() {
 # value-decoding bypass for printable ASCII (H-2). The non-ASCII bound holds for the
 # shipped ASCII-only deny patterns; project-added non-ASCII rules re-open it.
 # Pre-existing residuals, triaged in slice 6b (documented, not fixed — see the audit
-# doc; reachability on the live wire is UNVERIFIED for all of them — the Vibe runtime
-# is not runnable here): (a) \u0000 — bash variables cannot hold NUL and $(...) drops
+# doc; live-wire reachability of (b) and (c) is documented unreachable — Vibe's wire
+# protocol sends tool_input as a parsed JSON object, so neither duplicate keys nor
+# ASCII-escaped keys reach a hook in escaped form (human decisions 2026-12-22; both
+# residuals bite only on
+# hand-crafted payloads piped directly to the hooks): (a) \u0000 — bash variables
+# cannot hold NUL and $(...) drops
 # it, unfixable here; (b) \uXXXX in KEY names — the needle searches do not decode
 # keys: on the guard hooks an escaped tool_input key fails OPEN (no object found ->
 # silent pass), but on the spawn hook an escaped config_name key skips the empty-name
 # deny and reads as a generic spawn (under-deny vs the parsed policy), and combined
 # with an unescaped duplicate decoy key the scanner can inspect the wrong object
-# (residual (c) class) — Vibe's serializer emitting plain ASCII keys is inferred, not
-# verified; (c) duplicate keys — the fallback and the scanner take the FIRST
+# (residual (c) class) — on the live wire Vibe parses tool_input before the hook sees
+# it (wire protocol), so an ASCII-escaped key arrives decoded and the needle matches;
+# accepted as a documented residual (human decision 2026-12-22), biting only on
+# hand-crafted payloads on jq-absent machines; (c) duplicate keys — the fallback and
+# the scanner take the FIRST
 # occurrence while strict JSON is last-wins (kept as the documented contract;
 # measured at hook level in the slice-6b review round), but Vibe parses and
 # re-serializes tool calls, so duplicates cannot reach a hook on the live wire
-# (inferred). Hooks that read tool_input.<key> scope first via json_extract_obj and
+# (documented wire protocol: tool_input is a parsed object; confirmed as the contract
+# by human decision 2026-12-22, audit doc "Fix status — duplicate-key contract
+# (residual c) DECIDED"). Hooks that read tool_input.<key> scope first via
+# json_extract_obj and
 # read depth-1 keys via json_get_str_top (L-2), which closes shadow keys outside
 # tool_input and nested inside it on the scoped path; the legacy anywhere-semantics
 # remains for post_agent hooks (Review-Verdict-Notice) and old-lib.sh degradation.
 # jq/awk divergence: the jq fast paths are real parsers (root-first, last-wins
 # duplicates, decoded keys); the awk fallback is approximate — residuals (b) and (c)
-# above apply on jq-absent machines only; (a) NUL applies on both paths (bash $(...)
-# drops it regardless of the parser).
+# above bite only on hand-crafted payloads on jq-absent machines (on the live wire
+# Vibe's parsed tool_input carries neither duplicates nor ASCII-escaped keys); (a) NUL
+# applies on both paths (bash $(...) drops it regardless of the parser).
 json_get_str() {
     local _payload=$1 _key=$2
     if command -v jq >/dev/null 2>&1; then
@@ -260,9 +273,10 @@ json_has_key() {
 # direct key (L-2 review-round fix, measured under-deny). Decoding reuses
 # json_get_str's escape handling by re-wrapping the raw value token. jq/awk
 # divergence: the jq fast paths are real parsers (root-first, last-wins duplicates,
-# decoded keys); the awk fallback is approximate — residuals (b) and (c) apply on
-# jq-absent machines only; (a) NUL applies on both paths (bash $(...) drops it
-# regardless of the parser).
+# decoded keys); the awk fallback is approximate — residuals (b) and (c) bite only on
+# hand-crafted payloads on jq-absent machines (on the live wire Vibe's parsed
+# tool_input carries neither duplicates nor ASCII-escaped keys); (a) NUL applies on
+# both paths (bash $(...) drops it regardless of the parser).
 json_get_str_top() {
     local _payload=$1 _key=$2 _raw
     if command -v jq >/dev/null 2>&1; then

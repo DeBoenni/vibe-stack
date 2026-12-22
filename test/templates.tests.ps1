@@ -1243,8 +1243,11 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         # measured on this jq-absent host; jq-path expectations inferred.
         #  - residual (b): an escaped key name (comm\u0061nd) is invisible to the awk
         #    scanner needle search -> silent allow (under-deny vs a strict parser;
-        #    reachability inferred-none, UNVERIFIED); on the jq path the key decodes
-        #    and the force push denies.
+        #    accepted as a documented residual by human decision 2026-12-22 — on the
+        #    live wire Vibe's parsed tool_input decodes ASCII key escapes before the
+        #    hook sees them (wire protocol), so it bites only on hand-crafted payloads
+        #    on jq-absent machines); on the jq path the key decodes and the force
+        #    push denies.
         #  - residual (c): duplicate keys are first-wins on the awk path, so a benign
         #    first occurrence masks a malignant second (under-deny vs strict JSON
         #    last-wins; CONFIRMED as the documented contract by human decision
@@ -1264,7 +1267,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         if ($script:HookJsonJqPresent) {
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path the escaped key decodes to command — the force push must deny (inferred), got: $o"
         } else {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path an escaped key name must stay invisible to the scanner (documented residual b), got: $o"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path an escaped key name must stay invisible to the scanner (documented residual b, confirmed by human decision 2026-12-22), got: $o"
         }
         $o = '{"tool_input":{"command":"git status","command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
         if ($script:HookJsonJqPresent) {
