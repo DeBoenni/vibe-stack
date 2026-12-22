@@ -13,7 +13,14 @@
 # The matrix text-matches the JSON-decoded command string after empty quote
 # concatenations ('' and "") are stripped; the force-push rule additionally sees
 # through git global options (-C/-c/--git-dir/...) between `git` and `push`
-# (M-1 class). Still
+# (M-1 class). The protected-dir rules match the write TARGET per verb class
+# (ADR-007): cp/copy deny a last-operand target (trailing flags, redirections and
+# comments after the target word are ignored) and target-directory flag forms; the
+# PowerShell copy family denies -Destination and its prefixes; mv/delete verbs and
+# tee/set-content/out-file/add-content deny any operand; echo denies only a
+# redirection target — reads from a protected dir ALLOW, writes into it DENY.
+# Flag-form details and residuals: docs/adr/ADR-007-protected-dir-write-targets.md.
+# Still
 # invisible to it: non-empty quote fragmentation ('git', "ma"in), backslash
 # word-splitting (\-\-force), variable indirection (f=--force; git push $f),
 # aliases, functions and encoded payloads.
@@ -68,8 +75,30 @@ for dir in "${protectedDirs[@]+"${protectedDirs[@]}"}"; do
     [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done
     esc=$(regex_escape "$dir")
+    # Slice 8 (ADR-007): match the WRITE TARGET, not any path in the command string
+    # — the old single rule denied reads from the protected dir and any command
+    # merely mentioning it (measured false positives, audit doc slice-1 residual).
+    # Target position differs per verb class: cp/copy write to their LAST operand
+    # (a source mention is a read and must ALLOW; the tail anchor ignores trailing
+    # flags, redirections and comments after the target word) and target-directory
+    # flag forms, where the target is the flag argument, not the last operand — GNU
+    # cp (-t, bundled short flags ending in t, --target-directory and its prefixes,
+    # literal -destination for the PowerShell cp alias) under the cp|copy verb, and
+    # the PowerShell copy family (-Destination and its prefixes, anchored \<copy\>
+    # so the copy alias and Copy-Item both match) — split per verb family so cp's
+    # own -d (no-dereference) flag is not false-matched. mv/move also remove the
+    # source and the delete verbs touch every operand, as do
+    # tee/set-content/out-file/add-content (path operand); echo writes only through
+    # a redirection, so an echoed mention is not a write. Residuals (fail-closed
+    # unless noted; the cp -D… residual was accepted by human decision 2026-12-22):
+    # docs/adr/ADR-007-protected-dir-write-targets.md D3 and
+    # docs/runtime-environments.md.
     rules="$rules
-\<(cp|copy|move|mv|rm|del|rd|rmdir|erase|echo|set-content|out-file|tee|add-content)\>[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place"
+\<(cp|copy)\>[^|;&]*\<${esc}[/\\\\][^[:space:]|;&]*([[:space:]]+(-[^[:space:]|;&]*|&?[0-9]*>{1,2}&?[0-9]*[[:space:]]*[^[:space:]|;&]*|#.*))*[[:space:]]*([|;&]|$)${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place
+\<(cp|copy)\>[^|;&]*[[:space:]]+(-[a-z]*t\>|--t[a-z-]*|-destination)[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place
+\<copy\>[^|;&]*[[:space:]]+(-d[a-z]*)[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place
+\<(mv|move|rm|del|rd|rmdir|erase|set-content|out-file|tee|add-content)\>[^|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place
+\<echo\>[^|;&]*>>?[[:space:]]*[^[:space:]|;&]*\<${esc}[/\\\\]${VIBE_TAB}'$dir' is protected: never write into it; replace whole artifacts instead of patching in place"
 done
 
 [[ -n $cmd ]] || exit 0

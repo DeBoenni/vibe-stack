@@ -39,6 +39,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [adr/ADR-004-lf-eol-pin-and-manifest-hashing.md](adr/ADR-004-lf-eol-pin-and-manifest-hashing.md) | Canonical sources pinned to LF (`.gitattributes` eol=lf); manifest hashes LF-normalized bytes; render output built from CR-stripped lines — remediates H-3/H-4/L-4, fix slice 1 (Accepted) |
 | [adr/ADR-005-render-time-value-validation.md](adr/ADR-005-render-time-value-validation.md) | Render-time validation of values.json (per-placeholder classes, chaining ban, heredoc-delimiter rules) + `:sq`/`:toml` substitution markers — remediates H-1, fix slice 3 (Accepted) |
 | [adr/ADR-006-deny-matrix-semantics.md](adr/ADR-006-deny-matrix-semantics.md) | Deny matrices see through empty quote concatenations and git global options; staged files listed NUL-separated; evasion classes documented as the residual boundary — remediates M-1/M-2, fix slice 4 (Accepted) |
+| [adr/ADR-007-protected-dir-write-targets.md](adr/ADR-007-protected-dir-write-targets.md) | Protected-dir rules match the write target per verb class (cp/copy last operand, mv/delete verbs any operand, echo redirection target) — reads from a protected dir ALLOW; remediates the slice-1 false-positive residual, fix slice 8 (Accepted) |
 
 ## Historical records
 
