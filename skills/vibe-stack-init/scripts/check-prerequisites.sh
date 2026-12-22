@@ -11,6 +11,7 @@
 #   - bash >= 5.2 (ADR-008 D3; Git Bash 5.3.20, Debian 12 5.2.15, Ubuntu 24.04 5.2.21
 #     all pass; macOS stock bash 3.2 is out of scope per ADR-002)
 #   - git on PATH
+#   - jq on PATH (ADR-008 D1; hook JSON parsing is jq-only)
 # Exit 0 when every check passes, 2 on usage errors. Runs wherever Vibe runs
 # sessions: Git Bash on Windows, bash on Linux/macOS.
 
@@ -28,6 +29,10 @@ main() {
     fi
     if ! command -v git >/dev/null 2>&1; then
         printf 'vibe-stack requires git on PATH (Git for Windows on Windows, your distro package on Linux, Xcode CLT or Homebrew on macOS). See docs/runtime-environments.md.\n' >&2
+        return 1
+    fi
+    if ! command -v jq >/dev/null 2>&1; then
+        printf 'vibe-stack requires jq on PATH (hook JSON parsing is jq-only, ADR-008 D1). Install jq: winget install jqlang.jq (Windows), apt install jq (Debian/Ubuntu), dnf install jq (Fedora), brew install jq (macOS). See docs/runtime-environments.md and docs/adr/ADR-008-jq-required-bash-floor.md.\n' >&2
         return 1
     fi
     return 0

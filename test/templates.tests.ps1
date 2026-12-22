@@ -76,15 +76,11 @@ function ConvertTo-BashPath([string]$p) {
     return $p
 }
 $script:Bash = Find-Bash
-# jq presence changes hook JSON-parsing behavior (lib.sh jq fast paths are strict
-# parsers; the awk fallback is the approximate scanner). Test assertions that depend
-# on the parsing path branch on this flag: awk path measured on jq-absent machines
-# (this host before 2026-12-22 19:14 local, and re-verified with jq hidden from PATH
-# during slice 10); jq path measured on Debian 12 (jq 1.6, suite 117/0 with jq present,
-# 2026-12-22 — audit doc "Debian verification session") and on this host since the
-# WinGet jq 1.8.2 install of 2026-12-22 19:14 local (human-confirmed intentional).
-& $script:Bash -c 'command -v jq >/dev/null 2>&1' 2>$null
-$script:HookJsonJqPresent = ($LASTEXITCODE -eq 0)
+# jq is a REQUIRED prerequisite since ADR-008 (2026-12-22): hook JSON parsing is
+# jq-only (lib.sh json_load, one jq call per hook run) and a jq-less runtime fails
+# open with one system_message warning, so no test branches on jq presence anymore.
+# The suite assumes jq on PATH (check-prerequisites.sh enforces it at init); the
+# no-jq runtime path is pinned by its own test with jq hidden from PATH.
 function Invoke-BashArgs([string[]]$bashArgs) {
     $argv = @()
     foreach ($a in $bashArgs) { $argv += ,(ConvertTo-BashPath $a) }
@@ -538,19 +534,15 @@ try {
             Assert-False ($o -match '"decision"\s*:\s*"deny"') "documented residual must stay ALLOW: '$cmd', got: $o"
         }
         # Multi-line residual (ADR-007 D3): patterns are stored one per line and cannot
-        # contain a literal newline. On the jq path lib.sh truncates the decoded command
-        # at the first line, so the line-1 write still DENies; on the awk path the full
-        # string is matched and the newline defeats the tail anchor — documented
-        # residual, jq-absent machines only (the conditional below pins both paths).
+        # contain a literal newline. json_load truncates the decoded command at the
+        # first line (the pre-ADR-008 jq-path behavior, kept for deny-matrix parity),
+        # so the line-1 write still DENies; a jq-less runtime fails open before any
+        # rule runs (ADR-008 D2), so the old awk-path multi-line residual is moot.
         # The payload carries a literal \n so JSON decodes it to a real newline.
         $mlCmd = 'cp /tmp/probe.json references/probe.json\necho done'
         $payload = '{"tool_input":{"command":"' + ($mlCmd -replace '"', '\"') + '"}}'
         $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "jq path truncates at line 1 — the line-1 write must DENY, got: $o"
-        } else {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "awk path documented multi-line residual must stay ALLOW, got: $o"
-        }
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "json_load truncates at line 1 — the line-1 write must DENY, got: $o"
     }
 
     Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line without a TAB aborts the render (exit 1, ok:false, names the value, nothing written)' {
@@ -1068,6 +1060,115 @@ A demo tool.
         Assert-Equal 0 $LASTEXITCODE "host bash must pass the gate. output: $out"
     }
 
+    Test-Case 'ADR-008 D1: check-prerequisites.sh aborts when jq is absent from PATH, naming the per-OS install commands' {
+        # Failing-first test for the jq gate (simplification plan Task 2.1). jq absence is
+        # simulated with a restricted PATH holding only a git stub (the version check reads
+        # BASH_VERSINFO internally and the script uses builtins only, so bash itself needs
+        # no PATH entry). Portable: the stub is git.exe on Windows, an executable `git`
+        # file elsewhere.
+        $check = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/check-prerequisites.sh'
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-jqgate-$([guid]::NewGuid())"
+        $bin = Join-Path $t 'bin'
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        try {
+            $gitStub = Join-Path $bin $(if ($IsWindows) { 'git.exe' } else { 'git' })
+            [System.IO.File]::WriteAllText($gitStub, '')
+            if (-not $IsWindows) { & chmod +x $gitStub; Assert-Equal 0 $LASTEXITCODE 'chmod git stub' }
+            $oldPath = $env:PATH
+            try {
+                $env:PATH = $bin
+                $out = & $script:Bash $check 2>&1 | Out-String
+                Assert-True ($LASTEXITCODE -ne 0) "jq-absent PATH must abort. output: $out"
+                foreach ($cmd in 'winget install jqlang.jq', 'apt install jq', 'dnf install jq', 'brew install jq') {
+                    Assert-True ($out.Contains($cmd)) "abort message must name '$cmd'. output: $out"
+                }
+                # control: a jq stub on the restricted PATH passes the gate
+                $jqStub = Join-Path $bin $(if ($IsWindows) { 'jq.exe' } else { 'jq' })
+                [System.IO.File]::WriteAllText($jqStub, '')
+                if (-not $IsWindows) { & chmod +x $jqStub; Assert-Equal 0 $LASTEXITCODE 'chmod jq stub' }
+                $out = & $script:Bash $check 2>&1 | Out-String
+                Assert-Equal 0 $LASTEXITCODE "git+jq stubs must pass the gate. output: $out"
+            } finally {
+                $env:PATH = $oldPath
+            }
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'ADR-008 D2: a jq-less runtime emits ONE system_message warning and fails open (no deny)' {
+        # Pins the decided runtime behavior (plan section 12 decision 2): with jq
+        # hidden from PATH, a guard hook emits exactly one system_message warning and
+        # exits 0 WITHOUT denying — fail open per the hook contract. jq absence is
+        # simulated by filtering jq's own directory out of PATH (on Windows that is
+        # the WinGet Links dir, so the MSYS runtime dirs stay usable; on Linux/macOS
+        # jq usually shares /usr/bin with dirname, so a dirname stub is prepended —
+        # dynamic linking resolves libc without PATH).
+        $proj = Join-Path $tmp2 'nojq-runtime'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $payloadFile = Join-Path $tmp2 'nojq-payload.json'
+        [System.IO.File]::WriteAllText($payloadFile, '{"tool_input":{"command":"git push --force origin main"}}', [System.Text.UTF8Encoding]::new($false))
+        $probe = Join-Path $tmp2 'nojq-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+bin=$1; hook=$2; payloadFile=$3
+mkdir -p "$bin"
+jqdir=$(dirname "$(command -v jq)")
+newpath=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$jqdir" | paste -sd: -)
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # Windows: MSYS runtime dirs stay on PATH (dirname + cygwin DLLs); jq lives in
+    # the WinGet Links dir, which was filtered out.
+    ;;
+  *)
+    # Linux/macOS: jq usually shares /usr/bin with dirname, so provide a dirname
+    # stub (dynamic linking resolves libc without PATH).
+    cp "$(command -v dirname)" "$bin/dirname"
+    newpath="$bin:$newpath"
+    ;;
+esac
+out=$(PATH="$newpath" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
+rc=$?
+printf 'rc=%s\n%s\n' "$rc" "$out"
+'@ | Set-Content -LiteralPath $probe
+        $bin = Join-Path $proj 'bin'
+        $o = Invoke-Bash $probe @($bin, (ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
+        Assert-True ($o -match 'rc=0') "hook must exit 0 (fail open). output: $o"
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less runtime must NOT deny (fail open), got: $o"
+        Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
+        Assert-True ($o -match 'jq is required') "the warning must name jq and the install commands, got: $o"
+    }
+
+    Test-Case 'ADR-008 D1 pin: one jq call site in lib.sh, one json_load call per parsing hook, no deleted-helper leftovers' {
+        # Structural pin for the single-pass extraction (plan D1/D3): lib.sh must
+        # contain exactly one jq invocation (inside json_load) plus the one
+        # command -v jq presence gate, each parsing hook template must call
+        # json_load exactly once, and no reference to the deleted awk-era helpers
+        # may remain in the hook sources.
+        $lib = Get-Content -LiteralPath (Join-Path $stackRoot 'stack/hooks/lib.sh')
+        $code = @($lib | Where-Object { $_ -notmatch '^\s*#' })
+        Assert-Equal 1 @($code | Where-Object { $_ -match 'jq -j' }).Count "exactly one jq invocation expected in lib.sh"
+        Assert-Equal 1 @($code | Where-Object { $_ -match 'command -v jq' }).Count "exactly one jq presence gate expected in lib.sh"
+        Assert-Equal 0 @($code | Where-Object { $_ -match 'jq -(r|c|e)\b' }).Count "no old-style jq invocation forms may remain in lib.sh"
+        foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit', 'Validate-Subagent-Spawn', 'Review-Verdict-Notice') {
+            $lines = Get-Content -LiteralPath (Join-Path $stackRoot "templates/hooks/$t.sh.template")
+            $calls = @($lines | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '\bjson_load\b' })
+            Assert-Equal 1 $calls.Count "$t must call json_load exactly once, got: $($calls -join ' | ')"
+        }
+        $leftover = @()
+        foreach ($dir in 'stack/hooks', 'templates/hooks') {
+            $leftover += Get-ChildItem -LiteralPath (Join-Path $stackRoot $dir) -File |
+                Select-String -Pattern 'json_get_str|json_extract_obj|json_has_key|json_get_str_top|_JSON_TOPSCAN' |
+                ForEach-Object { "$($_.Path):$($_.LineNumber)" }
+        }
+        Assert-Equal 0 $leftover.Count "deleted JSON helpers still referenced: $($leftover -join '; ')"
+    }
+
     Test-Case 'ADR-008 D3 pin: no bash <= 4.3 empty-array idiom ([@]+ form) remains in hooks, lib.sh or init scripts' {
         # Grep audit pinned as a test (simplification plan Task 1.1 acceptance): the L-14
         # compatibility idiom is dead weight under the bash >= 5.2 floor. The pattern
@@ -1245,8 +1346,10 @@ A demo tool.
         # is bounded like Guard-Git-Commit's push rule ([^|;&]*). Newline does NOT bound
         # the gap — patterns are stored one per line in the hook's $rules string, so a
         # literal newline cannot appear in a pattern, and excluding [[:cntrl:]] would
-        # open a tab-separated bypass — documented jq-absent-only over-deny residual
-        # (fail-closed direction; jq-present machines truncate the command at line 1).
+        # open a tab-separated bypass — json_load truncates the command at the first
+        # line on every machine now (jq-only parsing, ADR-008 D1); a jq-less runtime
+        # fails open before any rule runs (ADR-008 D2), so the old jq-absent-only
+        # over-deny residual is moot.
         $proj = Join-Path $tmp2 'm9-shell-separators'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
@@ -1357,9 +1460,9 @@ A demo tool.
             Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
             Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
         }
-        # multi-line probes: the JSON wire form carries the newline as \n; jq-absent
-        # machines decode it back to a real newline (awk path), jq machines truncate
-        # the value at the first line — both paths must give the same verdict here.
+        # multi-line probes: the JSON wire form carries the newline as \n; json_load
+        # truncates the value at the first line on every machine (jq-only parsing,
+        # ADR-008 D1), so the line-1 segment is what every rule sees.
         foreach ($cmd in @("git push`necho hi", "git push origin`necho hi")) {
             $jsonCmd = $cmd -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n'
             $payload = '{"tool_input":{"command":"' + $jsonCmd + '"}}'
@@ -1534,12 +1637,13 @@ A demo tool.
     }
 
     Test-Case 'L-2 review round: guard-shell denies a force push hidden behind a NESTED decoy key inside tool_input' {
-        # Review-round regression (security-auditor MEDIUM): after the round-1 scoping,
-        # the legacy json_get_str awk fallback still took the first TEXTUAL occurrence
-        # inside the scoped text, so a decoy key NESTED in tool_input that appears
-        # before the real depth-1 key was inspected instead of it (under-deny,
-        # measured). The fix under test: depth-1 reads (json_get_str_top) after
-        # scoping, so only the direct tool_input.command is inspected.
+        # Review-round regression (security-auditor MEDIUM): the legacy anywhere-
+        # extraction still took the first TEXTUAL occurrence inside the scoped text,
+        # so a decoy key NESTED in tool_input that appears before the real depth-1
+        # key was inspected instead of it (under-deny, measured). The fix under
+        # test: depth-1 reads after scoping — since ADR-008 D1 json_load reads
+        # .tool_input.command directly with one strict-parser jq call, so only the
+        # direct key is inspected (structural, not scanner-based).
         $proj = Join-Path $tmp2 'l2r-shell-nested'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
@@ -1599,17 +1703,14 @@ A demo tool.
         }
     }
 
-    Test-Case 'L-1 review round: garbage-wrapped payload with a brace-matched tool_input (path-conditional)' {
-        # Pins the scanner-defined silent class (reviewer reword), scoped per parsing
-        # path (comment-hunter F1): on the awk fallback the scanner does not validate
-        # overall JSON well-formedness — a brace-matched tool_input object inside
-        # garbage wrapper text is still found, so the parsed-but-invalid rules apply
-        # (empty config_name -> deny; measured on this host with jq hidden from PATH).
-        # On the jq path the strict parser rejects the garbage-wrapped payload,
-        # extraction yields nothing and the hook fails open silent (jq path measured
-        # on Debian 12, jq 1.6, 2026-12-22, and on this host since the WinGet jq
-        # install of 2026-12-22 19:14 local). The
-        # silent class is only 'no brace-matched tool_input object found' (awk path).
+    Test-Case 'L-1 review round: garbage-wrapped payload with a brace-matched tool_input fails open silent' {
+        # Pins the strict-parser silent class: jq (the only parser since ADR-008 D1)
+        # rejects the garbage-wrapped payload, json_load returns 1 and the hook fails
+        # open silent — the parsed-but-invalid rules (empty config_name -> deny) do
+        # NOT apply to unparseable input. Measured on the jq path on Debian 12
+        # (jq 1.6, 2026-12-22) and on this host (jq 1.8.2). The old awk-scanner
+        # behavior (a brace-matched tool_input inside garbage wrapper text still
+        # judged by policy) is deleted with the fallback.
         $proj = Join-Path $tmp2 'l1r-garbage-wrap'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn) 2>&1 | Out-String
@@ -1617,66 +1718,50 @@ A demo tool.
         $hook = Join-Path $proj '.vibe/hooks/Validate-Subagent-Spawn.sh'
         Assert-FileExists $hook
         $o = 'xxx{"tool_input":{"config_name":"","message":"Review the diff of the last commit and return the expected report."}}yyy' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        if ($script:HookJsonJqPresent) {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the jq path a garbage-wrapped payload is unparseable and must fail open silent (jq path measured on Debian 12, 2026-12-22), got: $o"
-        } else {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the awk path a brace-matched tool_input inside garbage wrapper text is still parsed-but-invalid — the empty config_name must deny, got: $o"
-        }
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a garbage-wrapped payload is unparseable and must fail open silent, got: $o"
     }
 
-    Test-Case 'L-1 review round: json_has_key requires key position (no false present on malformed input)' {
-        # Review-round unit test (security-auditor LOW): the scanner matched a VALUE
-        # string followed by a colon as a key on malformed input (fail-closed
-        # false-positive). The fix under test: a depth-1 key must be preceded by '{'
-        # or ',' (key position). Direct lib.sh function test via a probe script.
+    Test-Case 'L-1 review round: json_load PRESENT flag requires real key position (no false present on malformed input)' {
+        # Review-round unit test (security-auditor LOW), rewritten for the jq-only
+        # lib.sh (ADR-008 D1): the old awk scanner matched a VALUE string followed by
+        # a colon as a key on malformed input (fail-closed false-positive); jq is a
+        # strict parser, so malformed input makes json_load return 1 (fail open), and
+        # a present-but-empty key is distinguished from an absent one via
+        # JSON_<key>_PRESENT (the L-1 contract the spawn hook relies on). Direct
+        # lib.sh function test via a probe script.
         $probe = Join-Path $tmp2 'l1r-haskey-probe.sh'
         @'
 #!/usr/bin/env bash
 set -u
 . "$1"
-json_has_key '{"a":"config_name" : "x"}' config_name; echo "malformed-value-colon=$?"
-json_has_key '{"config_name":""}' config_name; echo "present-empty=$?"
-json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
+printf '%s' '{"a":"config_name" : "x"}' | { json_load . config_name; echo "malformed-value-colon=$?"; }
+printf '%s' '{"config_name":""}' | { json_load . config_name; echo "present-empty=$? value=[$JSON_config_name] present=$JSON_config_name_PRESENT"; }
+printf '%s' '{"a":{"config_name":1}}' | { json_load . config_name; echo "nested-only=$? present=$JSON_config_name_PRESENT"; }
 '@ | Set-Content -LiteralPath $probe
         $o = Invoke-Bash $probe @((Join-Path $stackRoot 'stack/hooks/lib.sh')) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "probe exit. output: $o"
-        # Path-conditional: the awk scanner returns 1 (not found) on malformed input;
-        # the jq strict parser returns 4 (parse error). Both mean "key not present" —
-        # the semantic contract is non-zero, the specific code is implementation detail.
-        if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match 'malformed-value-colon=[1-9]') "a value string followed by a colon must not count as a present key (jq path: any non-zero), got: $o"
-        } else {
-            Assert-True ($o -match 'malformed-value-colon=1') "a value string followed by a colon must not count as a present key, got: $o"
-        }
-        Assert-True ($o -match 'present-empty=0') "a present empty-string key must still count as present (pin), got: $o"
-        Assert-True ($o -match 'nested-only=1') "a nested-only key must not count as top-level present (pin), got: $o"
+        Assert-True ($o -match 'malformed-value-colon=[1-9]') "malformed input must make json_load return non-zero (fail open), got: $o"
+        Assert-True ($o -match 'present-empty=0 value=\[\] present=1') "a present empty-string key must count as present with an empty value (L-1 pin), got: $o"
+        Assert-True ($o -match 'nested-only=0 present=0') "a nested-only key must not count as present at the requested scope (pin), got: $o"
     }
 
-    Test-Case 'L-2 residual pins: escaped keys, duplicate keys, non-string values on guard-shell (path-conditional)' {
-        # Pins the DOCUMENTED residual contract (interrogator blind-spot suggestions;
-        # security-auditor LOWs) so a scanner change that alters these behaviors goes
-        # red deliberately instead of silently. The first two assertions are
-        # path-conditional (comment-hunter F1 class): the awk fallback is approximate,
-        # the jq fast paths are strict parsers (decoded keys, last-wins duplicates) —
-        # awk path measured on this host with jq hidden from PATH; jq path measured
-        # on Debian 12 (jq 1.6, suite 117/0 with jq present, 2026-12-22) and on this
-        # host since the WinGet jq 1.8.2 install of 2026-12-22 19:14 local.
-        #  - residual (b): an escaped key name (comm\u0061nd) is invisible to the awk
-        #    scanner needle search -> silent allow (under-deny vs a strict parser;
-        #    accepted as a documented residual by human decision 2026-12-22 — on the
-        #    live wire Vibe's parsed tool_input decodes ASCII key escapes before the
-        #    hook sees them (wire protocol), so it bites only on hand-crafted payloads
-        #    on jq-absent machines); on the jq path the key decodes and the force
-        #    push denies.
-        #  - residual (c): duplicate keys are first-wins on the awk path, so a benign
-        #    first occurrence masks a malignant second (under-deny vs strict JSON
-        #    last-wins; CONFIRMED as the documented contract by human decision
-        #    2026-12-22 — audit doc "Fix status — duplicate-key contract"; reachability
-        #    documented in Vibe's wire protocol: tool_input is a parsed object, so
-        #    duplicates cannot reach a hook on the live wire); on the jq path the last
-        #    (malignant) occurrence wins -> deny.
-        #  - value shapes: a non-string command value is not a command on both paths
-        #    (consistent with the jq `strings` filter) — unconditional pin.
+    Test-Case 'L-2 residual pins: escaped keys, duplicate keys, non-string values on guard-shell' {
+        # Pins the parser-behavior contract so a change that alters these behaviors
+        # goes red deliberately instead of silently. Since ADR-008 D1 the only parser
+        # is jq (strict: decoded keys, last-wins duplicates), so the old awk-path
+        # residuals (b: escaped key names invisible to the scanner needle search;
+        # c: first-wins duplicates masking a malignant second) are DELETED with the
+        # fallback — a jq-less runtime fails open before parsing at all (ADR-008 D2).
+        # The pins below are the jq-path behaviors, measured on Debian 12 (jq 1.6,
+        # 2026-12-22) and on this host (jq 1.8.2):
+        #  - an escaped key name (comm\u0061nd) decodes to command -> the force push
+        #    denies (on the live wire Vibe's parsed tool_input decodes ASCII key
+        #    escapes before the hook sees them anyway — wire protocol);
+        #  - duplicate keys are last-wins -> the malignant second occurrence denies
+        #    (reachability: tool_input is a parsed object, so duplicates cannot reach
+        #    a hook on the live wire — documented contract, human decision 2026-12-22);
+        #  - a non-string command value is not a command (json_load maps non-strings
+        #    to "") — unconditional pin.
         $proj = Join-Path $tmp2 'l2-residual-pins'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
@@ -1684,19 +1769,11 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
         Assert-FileExists $hook
         $o = '{"tool_input":{"comm\u0061nd":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path the escaped key decodes to command — the force push must deny (jq path measured on Debian 12, 2026-12-22), got: $o"
-        } else {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path an escaped key name must stay invisible to the scanner (documented residual b, confirmed by human decision 2026-12-22), got: $o"
-        }
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "the escaped key decodes to command — the force push must deny, got: $o"
         $o = '{"tool_input":{"command":"git status","command":"git push --force origin main"}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        if ($script:HookJsonJqPresent) {
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "on the jq path duplicate keys are last-wins — the malignant second occurrence must deny (jq path measured on Debian 12, 2026-12-22), got: $o"
-        } else {
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "on the awk path duplicate keys must stay first-wins (residual c contract confirmed as documented, human decision 2026-12-22), got: $o"
-        }
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "duplicate keys are last-wins — the malignant second occurrence must deny, got: $o"
         $o = '{"tool_input":{"command":42}}' | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a non-string command value must not be treated as a command on either path (pin), got: $o"
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a non-string command value must not be treated as a command (pin), got: $o"
     }
 
     Test-Case 'L-1: malformed spawn payload fails open silently (exit 0, empty stdout)' {
