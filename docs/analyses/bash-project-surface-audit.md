@@ -1028,3 +1028,56 @@ the end of that file). The zzz- load-order workaround is gone; the "helpers are
 visible" setup test was removed as redundant (suite 118 -> 117, all green). The
 references to test/zzz-slice6c.tests.ps1 above describe that file's content at slice
 time; its current home is test/templates.tests.ps1.
+
+## Debian verification session (2026-12-22, branch fix/bash-surface-audit-findings)
+
+First real-Linux run of the suite (all prior measurements were Windows + Git Bash).
+Debian 12 bookworm, bash 5.2.15, mawk 1.3.4 (default) and gawk 5.2.1, pwsh 7.7.1,
+jq 1.6. Full prompt: docs/plans/bash-surface-audit-fix/debian-verification-session-prompt.md.
+
+**Suite results (after test-infra fixes, commit 7933779):** 117/0 both with jq present
+and jq absent, on both mawk and gawk. **M-4/mawk concern NOT reproduced** — mawk and
+gawk produce identical results. Slice 7 (M-4) is closed as no-finding.
+
+**Three PowerShell-on-Linux test infrastructure bugs found and fixed (commit 7933779):**
+
+1. **Find-Bash null env var crash** (test/templates.tests.ps1:50): `Join-Path
+   $env:LOCALAPPDATA 'Programs'` threw on Linux where the variable is $null. Fixed by
+   building the candidate array conditionally.
+2. **Get-ChildItem hidden-directory skip**: PowerShell on Linux treats dot-directories
+   as hidden; `Get-ChildItem -Recurse` without `-Force` skipped `.vibe/`. Fixed by
+   adding `-Force` to all 40 recursive calls. (Windows unaffected — `.vibe` is not
+   hidden there.)
+3. **jq/awk exit code divergence** (lib.sh `json_has_key`): on malformed JSON the jq
+   strict parser returns exit 4 (parse error) vs the awk scanner's exit 1 (not found).
+   Both mean "key not present." Test updated to accept any non-zero on the jq path.
+   No lib.sh behavior change — the divergence is documented as implementation detail.
+
+**Step 5 residual probes (real Linux measurements):**
+
+- **L-13 (GNU sha256sum escaped filenames): PASS.** hashjoin.awk correctly strips the
+  leading `\`, unescapes `\\`→`\` and `\n`→newline, produces correct sha256. Confirmed
+  with real GNU coreutils sha256sum.
+- **L-12 (cp -r symlink semantics): RESIDUAL CONFIRMED on Linux.** Symlinks under
+  `stack/skills/` (copy-tree mode) land in the project via `cp -r` but are absent from
+  the manifest (`find -type f` skips them). Measured: 2 symlinks on disk, 0 in manifest.
+- **M-3 (real POSIX signals): PASS.** SIGTERM mid-render (100MB JSON parse window)
+  exits 143 with no partial project written.
+- **Wire-form `\u0000`: RESIDUAL CONFIRMED on Linux.** `"PROJECT_PURPOSE": "a\u0000b"`
+  in a values file decodes to a literal NUL byte in rendered AGENTS.md (offset 0000360).
+  Render exits 0.
+- **L-14 (bash ≤ 4.3): NOT MEASURED** — bash 5.2.15, no docker/podman available.
+
+**Step 4: fresh render + rendered guard suite: 138 files, 24/0, exit 0.** The bash
+render engine and all hooks work correctly on Linux.
+
+**Human decisions on open residuals (2026-12-22):**
+
+- **Wire-form `\u0000` (H-2a engine-side): ACCEPTED as residual.** Human direction:
+  "don't change the user-facing behaviour of JSON, the user should fix his files."
+  No code change. The security-auditor's reject-at-decode recommendation is declined;
+  valid JSON input is not rejected. Documented here and in the slice-6c residuals.
+- **L-12 (symlinks in stack/): ACCEPTED as residual.** Human direction: "it doesn't
+  make sense to have symlinks in the stack directory. Document this trap, but don't
+  change anything." No code change. Already documented at the engine header, copy-tree
+  staging comment, copy-tree expansion comment, docs/how-vibe-stack-works.md, and here.
