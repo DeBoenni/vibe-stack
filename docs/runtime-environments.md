@@ -33,18 +33,21 @@ Consequences of the rule:
 
 ## Prerequisites (what is expected of the user)
 
-- **End user of an initialized project:** Mistral Vibe (Desktop or CLI) + git. On Windows,
-  **Git for Windows (Git Bash)** is a documented prerequisite — Vibe itself prefers Git Bash
-  for its shell tools and only falls back to PowerShell when Git Bash is absent, in which case
-  bash hooks cannot run (they fail open with a UI warning). On Linux/macOS, bash is part of
-  the OS. `vibe-stack-init` checks `command -v bash` before rendering.
+- **End user of an initialized project:** Mistral Vibe (Desktop or CLI) + git + **jq** +
+  **bash >= 5.2**. On Windows, **Git for Windows (Git Bash)** is a documented prerequisite —
+  Vibe itself prefers Git Bash for its shell tools and only falls back to PowerShell when Git
+  Bash is absent, in which case bash hooks cannot run (they fail open with a UI warning). On
+  Linux/macOS, bash is part of the OS. `vibe-stack-init` checks `command -v bash`, the bash
+  version (aborts below 5.2), and `command -v jq` before rendering; when jq is missing it
+  aborts with per-OS install commands (`winget install jqlang.jq` on Windows, `apt install jq`
+  on Debian/Ubuntu, `dnf install jq` on Fedora, `brew install jq` on macOS) — see
+  [ADR-008](adr/ADR-008-jq-required-bash-floor.md). At runtime, a missing jq emits one
+  system_message warning and the hooks then fail open per the hook contract.
 - **Maintainer of the vibe-stack repo:** + `pwsh` 7 (winget/apt/brew; preinstalled on
   GitHub-hosted runners) to run `test/run-tests.ps1`. On Windows, run it **from Git Bash**
   (or with Git's `usr\bin` on PATH): the suite executes the bash engine, whose child processes
   inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils and the engine
   fails with `dirname: command not found` (see [troubleshooting.md](troubleshooting.md)).
-- Optional fast path for hook JSON parsing: `jq` (used when present; a bash/awk fallback
-  is built in, so jq is not required).
 
 ## Environments and usage examples
 
@@ -86,8 +89,9 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   (arrays, `[[ ]]`, `printf -v`). Invoke as `bash .vibe/hooks/<Name>.sh` in `hooks.toml` — do
   not rely on the exec bit (`core.fileMode=false` on Windows). Scripts are standalone fresh
   processes per event; shared helpers live in `.vibe/hooks/lib.sh` (generic, sourced via
-  `. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"`), which provides JSON payload extraction (jq
-  when present, bash/awk otherwise), JSON escaping for output, and ERE matching via
+  `. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"`), which provides JSON payload extraction (jq — required since
+  [ADR-008](adr/ADR-008-jq-required-bash-floor.md); a runtime without jq warns once and fails
+  open), JSON escaping for output, and ERE matching via
   `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).
 - **Line endings:** the render engine writes `*.sh` targets with LF (a CRLF shebang/interpreter
   line breaks under bash); the repo pins this with `.gitattributes` (`*.sh text eol=lf`).
@@ -166,8 +170,10 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
 - Backslash word-splitting: `git push \-\-force …` (bash executes `\-\-force` as
   `--force`).
 - Shell aliases, functions, subshells and encoded payloads (base64 etc.).
-- On jq-less machines, non-ASCII `\uXXXX` wire escapes still inspect literal while Vibe
-  executes the decoded char (H-2 residual; the shipped deny patterns are ASCII-based).
+- Non-ASCII `\uXXXX` wire escapes (H-2): **closed by ADR-008** — jq is required, so the
+  decoded text is inspected correctly; a jq-less runtime warns once and fails open entirely
+  instead of inspecting mangled text. The other jq-absent-specific residuals measured above
+  (multi-line command truncation differences) are moot for the same reason.
 - Git global options added by future git versions (the fragment tracks the measured
   version's usage line).
 - Protected-dir rules (ADR-007 D3): an attached `-tDIR` form (`cp -treferences/ …`),

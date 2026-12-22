@@ -36,7 +36,9 @@ The project surface switches from POSIX sh to **bash**:
   Consequently **no major version bump**: ship as **minor 0.4.0 → 0.5.0**.
 - **D5 — Unchanged invariants:** LF line endings for `*.sh` (pinned via `.gitattributes`),
   ERE-only regexes, the fail-open hook contract (exit code + stdout JSON), jq-optional JSON
-  parsing, and PowerShell 7 (`pwsh`) for all repo-surface tooling (`test/*.ps1`).
+  parsing **(superseded by [ADR-008](ADR-008-jq-required-bash-floor.md): jq is now a required
+  prerequisite, 2026-12-22)**, and PowerShell 7 (`pwsh`) for all repo-surface tooling
+  (`test/*.ps1`).
 
 ## Alternatives considered
 
@@ -57,6 +59,9 @@ The project surface switches from POSIX sh to **bash**:
   `command -v bash` before rendering).
 - Anyone hand-running a new script with `sh script.sh` on Ubuntu gets dash — the docs say
   `bash` everywhere (grep-audited).
+- Hook JSON parsing requires **jq** and **bash >= 5.2** ([ADR-008](ADR-008-jq-required-bash-floor.md),
+  2026-12-22) — stricter on hook dependencies than every surveyed agent; accepted, carried by
+  the H-2 evidence (the awk fallback silently bypassed every deny rule on jq-absent machines).
 
 ## Consequences
 
@@ -67,5 +72,7 @@ The project surface switches from POSIX sh to **bash**:
   bash hooks cannot run and fail open with a UI warning. On Linux/macOS, bash is part of the OS
   (macOS ships bash 3.2, which is out of scope).
 - `*.sh` files are written with LF line endings (pinned via `.gitattributes`), regexes are ERE only.
-- `jq` is optional for hook JSON parsing (bash-builtin/awk fallback built in).
+- `jq` is optional for hook JSON parsing (bash-builtin/awk fallback built in) — **superseded by
+  [ADR-008](ADR-008-jq-required-bash-floor.md) (2026-12-22): jq is required; the awk fallback is
+  deleted; a runtime without jq warns once and fails open.**
 - `lib.sh` is modernized with bash arrays, `[[ ]]`, and `printf -v` (D3).
