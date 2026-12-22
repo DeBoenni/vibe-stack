@@ -1121,3 +1121,16 @@ targets; verdict otherwise clean. security-auditor + code-reviewer not spawned
 isolated (bash-side tr/cmp backstops); L-14 (bash <= 4.3) still unmeasured (no
 docker/podman on the Debian machine); the duplicate-key first-wins contract
 (HUMAN DECISION POINT, ~line 871) remains undecided.
+
+## Human decisions — residual scope (2026-12-22, post-slice-7 session)
+
+- **Older mawk (e.g. 1.3.3) and bash <= 4.3 (L-14): OUT OF SCOPE by human direction.**
+  Human: "we don't need to support older mawk and bash, it's enough that it runs on
+  current setups." Measured current setups: Debian 12 bookworm (bash 5.2.15, mawk 1.3.4
+  default, gawk 5.2.1 — suite 117/0 on both awks x jq present/absent) and Windows Git
+  Bash (bash 5.3.20, gawk 5.4.2 — suite 117/0). L-14 accepted without measurement; the
+  "older mawk untested" caveats in the render-templates.sh comments remain factually
+  true but are accepted residuals, not open risks. No portability work scheduled.
+- **Duplicate-key first-wins contract (residual c, HUMAN DECISION POINT ~line 871):
+  carried forward.** Human direction: tackle before slice 8, context to be explained
+  before deciding. See the next section when recorded.
