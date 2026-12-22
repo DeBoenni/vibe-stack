@@ -85,7 +85,10 @@ EOF
     # matches a forbidden pattern; return 1 when under a fixture dir or matching nothing.
     is_forbidden_staged_path() {
         local path=$1 d esc pat
-        for d in "${fixtureDirs[@]}"; do
+        # L-14: ${arr[@]+"${arr[@]}"} — no set -u abort on bash <= 4.3 when the list
+        # renders empty (graceful degradation; ADR-002's target platforms ship
+        # bash >= 4.4 in practice, where this is identical to "${fixtureDirs[@]}").
+        for d in "${fixtureDirs[@]+"${fixtureDirs[@]}"}"; do
             [[ -n $d ]] || continue
             esc=$(regex_escape "${d%/}")   # a trailing slash would require a double separator
             re_match_i "^${esc}[/\\\\]" "$path" && return 1   # fixture: allowed

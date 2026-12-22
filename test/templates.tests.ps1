@@ -35,8 +35,10 @@ function Assert-PsParses([string]$Path) {
 # the system bash: /bin/bash on Linux/macOS, Git Bash on Windows (a documented prerequisite; Vibe
 # itself prefers Git Bash for its shell tools).
 function Find-Bash {
-    $c = Get-Command bash -ErrorAction SilentlyContinue
-    if ($c) { return $c.Source }
+    # M-7: curated Git candidates FIRST — Get-Command bash can resolve WSL's
+    # C:\Windows\System32\bash.exe (it exists on WSL machines; measured), which would
+    # run the engine inside WSL where C:\ paths are invalid. Get-Command is only a
+    # fallback (Linux/macOS /bin/bash) and System32 results are rejected.
     $candidates = @()
     $git = Get-Command git -ErrorAction SilentlyContinue
     if ($git) {
@@ -52,6 +54,8 @@ function Find-Bash {
         }
     }
     foreach ($p in $candidates) { if (Test-Path -LiteralPath $p) { return $p } }
+    $c = Get-Command bash -ErrorAction SilentlyContinue
+    if ($c -and $c.Source -notmatch '\\System32\\') { return $c.Source }
     throw 'no bash found — on Windows install Git for Windows (Git Bash); on Linux/macOS bash is built in'
 }
 function ConvertTo-BashPath([string]$p) {
@@ -520,10 +524,12 @@ try {
 
     Test-Case 'engine decodes \uXXXX escapes with b-f hex digits correctly (M-8)' {
         # Wire-format \u escapes via a values file: b-f hex digits (the M-8 defect class),
-        # uppercase hex, the 0x7f/0x80 decode/literal boundary, invalid hex and non-ASCII
-        # (literal passthrough). Escaped control chars decode in render.awk after the TSV
-        # transport, so \u000d -> CR renders exactly (measured); raw control bytes in the
-        # JSON source are the L-9 truncation class.
+        # uppercase hex, the 0x7f/0x80 decode/literal boundary, non-ASCII (literal
+        # passthrough). Escaped control chars decode in render.awk after the TSV
+        # transport, so \u000d -> CR renders exactly (measured). Invalid hex used to pass
+        # through literally too — the L-9 parser hardening (slice 6c) now rejects it at
+        # parse time, and raw control bytes in the JSON source abort there as well;
+        # see zzz-slice6c.tests.ps1.
         $fs = Join-Path $tmp2 'hexstack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
@@ -537,14 +543,17 @@ try {
         $hproj = Join-Path $tmp2 'hexproj'
         New-Item -ItemType Directory -Path $hproj -Force | Out-Null
         # wire-format \u escapes: \u002d=- \u003d== \u003c=< \u003e=> \u002f=/ \u002D=- (uppercase)
-        # \u000d=CR \u007f=DEL (both decode) \u0080 \u00e9 \u00zz (literal passthrough)
+        # \u000d=CR \u007f=DEL (both decode) \u0080 \u00e9 (non-ASCII: literal passthrough —
+        # valid JSON, but awk cannot emit UTF-8 bytes locale-independently). Invalid hex
+        # (\u00zz) is no longer passed through: the L-9 parser hardening rejects it at
+        # parse time (covered by the L-9 tests in zzz-slice6c.tests.ps1).
         $hvals = Join-Path $tmp2 'hex-values.json'
-        [System.IO.File]::WriteAllText($hvals, '{"NAME": "a\u002db\u003dc\u003cd\u003ee\u002ff\u002Dg\u000dh\u007fi\u0080j\u00e9k\u00zzz"}', [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::WriteAllText($hvals, '{"NAME": "a\u002db\u003dc\u003cd\u003ee\u002ff\u002Dg\u000dh\u007fi\u0080j\u00e9k"}', [System.Text.UTF8Encoding]::new($false))
         $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $hproj, '-Map', $hmap, '-Values', $hvals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
         $rendered = [System.IO.File]::ReadAllText((Join-Path $hproj 'x.txt'))
-        $expected = 'value=a-b=c<d>e/f-g' + [char]13 + 'h' + [char]0x7f + 'i\u0080j\u00e9k\u00zzz' + "`n"
-        Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; boundary/invalid/non-ASCII stay literal'
+        $expected = 'value=a-b=c<d>e/f-g' + [char]13 + 'h' + [char]0x7f + 'i\u0080j\u00e9k' + "`n"
+        Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; non-ASCII stays literal'
     }
 
     Test-Case 'M-6: json_escape escapes every C0 control so emit_deny output strict-parses (lib.sh)' {
@@ -1568,10 +1577,14 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
     }
 
     Test-Case 'H-1: a literal tab inside a values.json string cannot truncate validation (sqsafe vector)' {
-        # json.awk accepts raw control bytes in strings, so values.tsv can hold a token
-        # with an embedded tab. Validation must split on the FIRST tab only (like the
-        # renderer's loadinto), or it inspects a truncated token while rendering uses
-        # the full value — the tab vector bypasses the single-quote rule.
+        # Pre-L-9 json.awk accepted raw control bytes in strings, so values.tsv could
+        # hold a token with an embedded tab; validation had to split on the FIRST tab
+        # only (like the renderer's loadinto), or it would inspect a truncated token
+        # while rendering used the full value — the tab vector bypassed the
+        # single-quote rule. Post-L-9 (slice 6c) the parser itself rejects raw control
+        # chars in strings and decoded keys, so this vector now aborts at PARSE time
+        # with the ok:false contract; the validate.awk first-tab split remains as
+        # defense in depth (its header comment records the layering).
         $proj = Join-Path $tmp2 'h1-tab-sqsafe'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-tab-sqsafe-values.json'
@@ -1584,6 +1597,12 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
     }
 
     Test-Case 'H-1: a literal tab cannot hide placeholder chaining from the global rule' {
+        # Layering (comment-hunter re-measurement at HEAD): pre-slice-3 (before the
+        # first-tab split) the raw tab truncated the token validation inspected and hid
+        # the {{...}} chaining; at HEAD the slice-3 first-tab split already let
+        # validate.awk catch it (measured: ok:false 'must not contain {{ or }}');
+        # post-L-9 (slice 6c) the parser rejects the raw control char at parse time
+        # (ok:false contract).
         $proj = Join-Path $tmp2 'h1-tab-chaining'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-tab-chaining-values.json'
