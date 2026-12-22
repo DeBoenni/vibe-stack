@@ -137,8 +137,10 @@ tab=$(printf '\t')
 # ---- embedded awk programs -------------------------------------------------
 # jsonlib.awk: shared awk helpers (hexval/unescape), written once and loaded via a
 # repeated -f before each program below (POSIX concatenation semantics for repeated
-# -f; verified on GNU awk 5.4.2. mawk smoke test: Ubuntu/WSL run, see
-# docs/plans/bash-modernization-followup/plan.md section 7.)
+# -f; verified on GNU awk 5.4.2 (Windows host) and, via the full suite 117/0 with jq
+# present and absent, on mawk 1.3.4 (Debian 12 default) and gawk 5.2.1 (Linux),
+# 2026-12-22 — see docs/analyses/bash-project-surface-audit.md, "Debian verification
+# session". Older mawk (e.g. 1.3.3) untested.)
 cat > "$work/jsonlib.awk" <<'AWK_EOF'
 function hexval(h,   i, c, v) {
     # 4 hex digits -> code point, -1 on invalid; index-based digit values (awk string
@@ -270,8 +272,10 @@ function parse_string_raw(   s, c, e, h) {
         # index() matches it (measured, slice-6c review round — an earlier comment
         # claiming NUL cannot occur in an awk string was false on gawk). A bash-side
         # tr/cmp pre-check also rejects NUL in any JSON input before the parser runs,
-        # awk-agnostically (mawk unverified here — tracked as M-4/slice 7 in the fix
-        # plan).
+        # awk-agnostically. mawk: full suite 117/0 on mawk 1.3.4 (Debian 12 default,
+        # 2026-12-22 — audit doc "Debian verification session"); the parser-side
+        # sprintf("%c",0) NUL needle was not isolated on mawk and older mawk (e.g.
+        # 1.3.3) is untested.
         if (index(CTRL, c) > 0) { print "PARSE_ERROR: raw control char in string at " pos > "/dev/stderr"; exit 1 }
         if (c == "\"") return s
     }
@@ -627,10 +631,12 @@ json_err_escape() {
     printf '%s' "$s"
 }
 # json_no_nul <file> — fail when the file contains a NUL byte. gawk 5.4.2 measurably
-# carries raw NUL through substr/index (slice-6c review round), and no POSIX-portable
-# awk check expresses a NUL needle on every awk (mawk unverified — tracked as M-4/
-# slice 7 in the fix plan), so the guarantee is enforced here in bash with POSIX
-# tr/cmp before the parser runs.
+# carries raw NUL through substr/index (slice-6c review round), and no awk-side NUL
+# needle is verified on every awk (gawk 5.4.2 only; not isolated on mawk — older
+# mawk e.g. 1.3.3 untested), so the guarantee is enforced here in bash with POSIX
+# tr/cmp before the parser runs — this backstops NUL regardless of awk. Measured:
+# suite 117/0 on mawk 1.3.4 (Debian 12 default) and gawk 5.2.1, jq present and
+# absent, 2026-12-22 (audit doc "Debian verification session").
 json_no_nul() { tr -d '\000' < "$1" | cmp -s - "$1"; }
 
 # Parse failures on the JSON inputs answer with the engine's ok:false JSON contract on
