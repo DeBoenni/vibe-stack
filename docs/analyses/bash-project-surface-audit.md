@@ -1245,3 +1245,192 @@ sources upgraded to the documented basis (comment/wording-only, no behavior chan
 - **cp -D… PowerShell-alias prefix residual: ACCEPTED as documented residual.** The `cp -D…`/`cp -De…` forms (PS `cp` alias + abbreviated `-Destination`) stay ALLOW, documented in ADR-007 D3 and docs/runtime-environments.md; the ALLOW pins were added to the slice-8 Test-Case. Rationale recorded: real writes only via embedded PowerShell (they error in the guarded Git Bash), and case-insensitive matching cannot distinguish them from the pinned GNU `cp -d` read — both reviewers measured the trade-off as forced. This is an explicit base-regression acceptance (the old rule denied those strings textually).
 - **Slice 10 scheduling: WAIT.** The human directed not to start slice 10 (M-9/M-10/M-11) after slice 8; it resumes in a later session.
 - **M-10 scope decision (recorded for the future slice-10 session): deny bare `git push` AND `git push <remote>` with no refspec** (both push to the upstream, which on the default branch is the default branch). Feature-branch pushes name a refspec and stay allowed. Implement in slice 10 with red-green + deny samples + rendered/repo tests.
+
+## Human decisions — slice 10 session start (2026-12-22, pre-implementation batch)
+
+- **M-11 scope CONFIRMED (human, session-start batch):** implement the recorded fix
+  direction — deny bare `..` and ALL `./`-/`../`-prefixed `rm -rf` targets — accepting
+  that benign `rm -rf ./build` becomes DENY (workaround: drop the `./` prefix;
+  `rm -rf build/` stays ALLOW, the recorded control). PLUS same-class extensions measured
+  while reading the rule, approved in the same batch: `rm -rf .*`/`..*` (dotfile glob,
+  incl. `.git`), `rm -rf ~/`/`~/*` (home contents), `rm -rf //` and more slashes
+  (multi-slash root) join the denied target alternation — no benign use exists for them.
+  Two PRE-EXISTING gaps in the same rm rule measured out of the recorded M-11 scope: the
+  flag group matches only short-option clusters (`rm --recursive --force .` ALLOWs) and
+  the `$` tail anchor admits trailing tokens (`rm -rf . # comment` ALLOWs) — recorded as
+  proposed L-20/L-21 below for a later slice, NOT fixed in slice 10.
+- **Proposed L-20 — rm root-delete flag group matches only short-option clusters.**
+  `-[a-z]*[rf][a-z]*` cannot match `--recursive`/`--force` (double dash), so
+  `rm --recursive --force .` ALLOWs while `rm -rf .` DENYs (measured in the slice-10
+  prototyping session, 2026-12-22). Same rule as M-11, different mechanism. Fix would
+  need long-option + abbreviation coverage without false-matching `--preserve-root`/
+  `--verbose` (both contain r/f) — own slice, own red-green.
+- **Proposed L-21 — rm root-delete `$` tail anchor admits trailing tokens.**
+  `rm -rf . # comment`, `rm -rf . && echo done`, `rm -rf . 2>/dev/null` ALLOW (measured
+  in the slice-10 prototyping session, 2026-12-22) because the target group is followed
+  by `[[:space:]]*$`. The slice-8 cp rule learned the same trailing-token lesson (its
+  tail anchor ignores trailing flags/redirects/comments); the rm rule never got it. Own
+  slice.
+- **L-17: go-ahead to schedule as the slice after slice 10** (human, session-start
+  batch): reject TAB in `validate.awk`'s `sqsafe` class in
+  `skills/vibe-stack-init/scripts/render-templates.sh`; render-behavior change
+  (previously-accepted values now abort) with its own red-green + gates.
+- **L-18: document-only now** (human, session-start batch): protected dirs starting
+  with a non-word char never match — recorded as a known limitation; the rendered-suite
+  Part 2b canaries it loudly. Revisit only if a project needs absolute/relative-path
+  protected dirs.
+- **L-19: document-only** (human, session-start batch): protected-dir verb coverage
+  gaps stay in the ADR-006 D4 deliberate-evasion/coverage residual class; no code change.
+- **Live `.vibe/` re-render: DEFERRED** (human, session-start batch): no re-render in
+  the slice-10 session; the live guard keeps running the stale pre-slice-8 rules until a
+  later explicitly-authorized re-render.
+- **Degradation-mix coverage gap: DEFERRED** (human, session-start batch): old-lib/new-
+  hook and new-lib/old-hook mixes stay unpinned by a repo test; the fail-open
+  degradation contract is documented in the template headers.
+- **glibc ReDoS probe (slice-8 widened cp tail anchor): blocked-on-Debian** — owned by
+  the Debian verification session; not claimed verified on this Windows host.
+
+## Proposed findings recorded — slice 10 review rounds (2026-12-22, security-auditor rounds 1-2)
+
+- **Proposed L-22 — rm root-delete flag group cannot consume the `--` end-of-options
+  marker.** `rm -rf -- .` ALLOW (new and base hooks; auditor-measured 2026-12-22; real bash
+  deletes the working tree). Same flag-group mechanism as proposed L-20; fix belongs with
+  the L-20 slice.
+- **Proposed L-23 — rm root-delete misses `~user` home forms.** `rm -rf ~root` ALLOW (new
+  and base; auditor-measured) — deletes another user's home directory. The slice-10 M-11
+  widening covered `~`, `~/` and `~/*` only (approved list).
+- **Proposed L-24 — rm root-delete misses dot-globs beyond `.*`/`..*.** `rm -rf .??*` ALLOW
+  (new and base; auditor-measured) — the glob matches `.git`. Slice 10 covered `.*` and
+  `..*` only (approved list); wider dot-glob coverage belongs with a future slice.
+- **Proposed L-25 — M-10 refspec-less push rule: deliberate-evasion residuals.** Auditor-
+  proven live refspec-less pushes that the v2 rule ALLOWs (2026-12-22, round 2): unambiguous
+  long-option abbreviations of the argument-taking push options (`git push --rece
+  git-receive-pack origin`, `--push-opt ci.skip origin`, `--exe …`), bundled short options
+  (`git push -vo ci.skip origin`), and quoted pair arguments (`git push -o "a b" origin`).
+  Deliberate-evasion class (no cooperating agent types these accidentally), present at base
+  (base had no M-10 rule at all); closing them needs abbreviation-aware pair matching,
+  bundling-aware short-option lexing and quote-aware argument lexing — a further slice if
+  the human wants M-10 to hold against deliberate evasion. Also recorded in
+  docs/runtime-environments.md (quoted-option-arguments bullet) and the Guard-Git-Commit
+  template comment.
+- **Info — `rm -rf //server/share` ALLOW is pre-existing and was deliberately un-pinned**
+  in the slice-10 test after the auditor noted that on Git Bash `//server/share` is a UNC
+  root (network share), not a subdirectory; no canary remains. Human may want a decision on
+  UNC forms.
+- **Proposed L-21 extension (measured, auditor round 1):** the trailing-token mechanism now
+  also defeats the new slice-10 M-11 targets — `rm -rf ./ extra`, `rm -rf ./*;echo hi`,
+  `rm -rf ../.. # comment` ALLOW (base-identical). Prioritize L-21 in the future rm-rule
+  slice.
+- **Environment change during the slice-10 session (recorded for verification
+  reproducibility):** jq 1.8.2 was installed on this Windows host via WinGet at 2026-12-22
+  19:14 local, mid-suite-run — the host previously had jq absent (handoff note). One full
+  suite run failed 3 jq-path-conditional tests (L-1/L-2 review rounds) because the
+  jq-presence flag was computed before the install and the probes ran after it — a
+  mid-run environment transition, not a code regression; re-runs with jq stably present
+  (and with jq hidden from PATH) are the verification of record. Hook behavior claims in
+  this doc remain conditional on the jq path as documented in lib.sh.
+
+## Fix status — slice 10 (M-9, M-10, M-11), 2026-12-22, branch fix/bash-surface-audit-findings
+
+- **M-9: fixed (measured).** Guard-Shell force-push rule gap bounded to one command
+  segment (`[^|;&]*`, was `.*`): separator compounds mentioning --force now ALLOW
+  (`git push origin feature-x && echo --force`, `; echo --force`, `| grep --force` —
+  all measured DENY pre-fix); every real force-push form still DENYs (slice-4
+  quote-concatenation and global-option forms, `-f`, second-segment force pushes, tab
+  separation, case variants — security-auditor verified ~20 forms). Newline does NOT
+  bound the gap (line-based $rules storage makes a literal newline inexpressible;
+  [[:cntrl:]] exclusion would open a tab bypass) — documented jq-absent-only over-deny
+  residual, fail-closed direction (lib.sh json_get_str_top truncates at line 1 on the
+  jq path, head -n 1; the awk path preserves embedded newlines — verified against
+  lib.sh:92,283).
+- **M-10: fixed (measured; v2 after security-auditor round 1).** New Guard-Git-Commit
+  rule denies refspec-less pushes per the recorded scope decision (bare `git push` AND
+  `git push <remote>` with no refspec): a push segment bounded by | ; & # or newline
+  carrying at most one operand word denies. Matches against cmd + newline sentinel
+  (MSYS2/newlib: a \> word boundary at end-of-string cannot be followed by a $
+  assertion — measured on this host; the sentinel makes the bound match a real byte,
+  avoiding EOS assertions entirely). v2 (round-1 HIGH fix): the word count excludes
+  mandatory-argument pairs of the argument-taking push options
+  (-o/--push-option/--receive-pack/--exec/--recurse-submodules), redirection tokens
+  and #-comments — the round-1 vectors (`git push -o ci.skip origin`,
+  `git push origin # note`, `git push origin 2>/dev/null`, `2>&1 | tee log`) were
+  proven by the auditor to execute REAL refspec-less pushes while every guard
+  allowed; all now DENY (round-2 re-verified), legit forms still ALLOW. Accepted
+  consequences (fail-closed, documented in hook comment + runtime-environments.md):
+  single-operand `git push <branch>`; flag-only forms (--tags/--all/--mirror);
+  `--repo=<remote> <refspec>` (space form allows correctly); the mention class —
+  commands mentioning `git push` deny whenever the text after `push` forms at most
+  one operand word up to the next bound, INCLUDING most quoted mentions
+  (`git commit -m "fix git push docs"` denies — new over-deny vs base, accepted by
+  human decision 2026-12-22 as fail-closed mention class, same class as the existing
+  push-to-default rule; only a quote immediately adjacent after `push` blocks the
+  match, so `echo "git push"` allows; the operand class must absorb quotes or the
+  real `git push "origin"` bypass re-opens). Deliberate-evasion residuals recorded
+  as proposed L-25.
+- **M-11: fixed (measured; root-glob widening after code-reviewer round 1).** rm
+  root-delete target alternation consumes whole target words: bare . and .., all ./-
+  and ../-prefixed targets, dot-globs (.* ..*), root-contents globs (/* and
+  slash-run variants like //* — `/+\*` alternative, widening approved by human
+  decision 2026-12-22 after the code-reviewer measured `rm -rf /*` ALLOW while the
+  docs claimed it covered), ~ plus ~/ and ~/*, multi-slash roots (//+). All recorded
+  vectors DENY post-fix (./, ./*, ./.git, .., ../, ../.. measured ALLOW pre-fix);
+  benign controls ALLOW (build/, .gitignore, ..foo, ..., ~/build, /tmp, /tmp/*,
+  rm without -rf). Approved consequence: `rm -rf ./build` DENIES (workaround: drop
+  the prefix). `rm -rf / *` (extra operand before the target) measures ALLOW — same
+  L-21 trailing-token mechanism (comment-hunter-verified), recorded with L-21.
+- **Red-green (measured, three rounds).** Round 1 red on HEAD c60524b: repo suite
+  exit 1 — 3 new Test-Cases failed (M-9: 'git push origin feature-x && echo --force'
+  denied "force push is not allowed"; M-10: 'git push' allowed; M-11: 'rm -rf ./'
+  allowed) + rendered-sample assertions (deny_shell 16 expected/6 got; allow_shell
+  11/8; deny_push 11/5). Round 2 red on M-10 v1 (security-auditor HIGH vectors):
+  'git push -o ci.skip origin' ALLOW, deny_push samples 14 expected/11 got. Round 3
+  red for the rm root-glob widening: 'rm -rf /*' ALLOW, deny_shell samples 17
+  expected/16 got. Green on final code: templates suite 114/0 exit 0; full repo
+  suite 121/0 exit 0 (118 baseline + 3 new Test-Cases) on BOTH JSON paths.
+- **Gates at final green (exact final tree):** repo suite
+  `pwsh -NoProfile -File test/run-tests.ps1` exit 0, 121 passed / 0 failed with jq
+  present AND 121/0 exit 0 with jq hidden from PATH (awk path) — both JSON paths
+  verified on this host; fresh default render exit 0 (138 files) + rendered guard
+  suite 24/0 exit 0; protected-values render (PROTECTED_DIR_LIST='references/')
+  exit 0 + rendered suite 30/0 exit 0; project-local `bash test/vibe-config.tests.sh`
+  15/0 exit 0 (stale live .vibe/ untouched — re-render deferred per human decision).
+  No stack/ edits → no manifest regen.
+- **Human decisions (second batch, 2026-12-22, code-reviewer Required items):**
+  (1) quoted-mention over-deny (`git commit -m "fix git push docs"` DENY, new vs
+  base) ACCEPTED as fail-closed mention class — docs corrected to the actual rule,
+  vectors pinned; (2) rm root-glob widening APPROVED — `/+\*` alternative added
+  (denies `rm -rf /*` and `//*`; `/tmp/*` stays ALLOW), red-green round 3 above;
+  (3) the mid-session WinGet jq 1.8.2 install (19:14 local) confirmed INTENTIONAL —
+  stale 'jq absent on this host' comments updated (3 sites in
+  test/templates.tests.ps1), both-path verification recorded above.
+- **Review rounds:** security-auditor round 1 — REQUEST CHANGES (HIGH: M-10 v1
+  bypassed by flag-argument forms, trailing comments, redirections — each proven
+  with real pushes against a live remote; LOWs: unrecorded rm gaps, mention-class
+  doc overstated, //server/share pin) → v2 fix + recordings → round 2 APPROVE (all
+  ordinary-form vectors DENY, allow controls ALLOW, zero regressions; remaining
+  abbreviation/bundling/quoted-arg bypasses recorded as proposed L-25).
+  Code-reviewer round 1 — REQUEST CHANGES (Required: 'quoted mentions allow' claim
+  measurably false + new over-deny vs base; `rm -rf /*` mis-documented as covered;
+  Optional: allow-probe exit-code checks, engine-claim softening, stale jq comments,
+  vacuous-pin label) → human decisions above → all addressed (exit-code assertions
+  added to the three new allow loops; 'git push origin main' labeled as
+  pre-existing-rule pin; engine claim softened; 3 stale jq comments updated).
+  Comment-hunter — 1 required (M-10 Test-Case comment still carried the false
+  quoted-mention claim; reworded) + recommended trims (v1→v2 narration deleted from
+  the template comment; provenance/status parentheticals trimmed; redirection-class
+  wording nit; `/ *` mechanism reworded to the L-21 trailing-token anchor;
+  duplicate decision-provenance clause collapsed) + 1 additional stale jq comment
+  found and fixed; no MUST-KILL refactors issued; all comment blocks
+  paren-balance-verified programmatically. All findings addressed.
+- **Rollout note:** unchanged from slice 8 — rendered hooks are project-owned;
+  already-rendered projects keep legacy rules until re-rendered or hand-edited.
+  This repo's live .vibe/ re-render remains deferred (human decision, session-start
+  batch). "Merged" ≠ "deployed everywhere"; lib.sh is stack-generic (refreshed by
+  vibe-stack-update) while rendered hooks are project-owned.
+- **Open items after slice 10 (each needs its own go-ahead):** L-17 TAB rejection
+  (go-ahead given at session start — next slice); L-18 document-only (decided);
+  L-19 document-only (decided); proposed L-20..L-25 recorded for future slices
+  (L-21 prioritized — it now also defeats the new M-11 targets); glibc ReDoS probe
+  blocked-on-Debian; degradation-mix coverage deferred (decided); live .vibe/
+  re-render deferred (decided); UNC `//server/share` forms — human may want a
+  decision (info note in the recordings section).

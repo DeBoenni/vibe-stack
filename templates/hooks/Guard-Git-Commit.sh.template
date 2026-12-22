@@ -7,7 +7,9 @@
 #     (FORBIDDEN_PATTERN_LIST, rendered into the heredoc below) — files under the fixture dirs
 #     ({{FIXTURE_DIR_LIST}}) stay allowed;
 #   - git push: refuse pushes whose refspec targets the default branch {{DEFAULT_BRANCH}}
-#     ({{MERGE_POLICY}}) — always, under every COMMIT_POLICY.
+#     ({{MERGE_POLICY}}) — always, under every COMMIT_POLICY — and refuse refspec-less
+#     pushes (bare `git push`, `git push <remote>` with no refspec: they push to the
+#     upstream, which on the default branch is the default branch; M-10, slice 10).
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: DEFAULT_BRANCH = main
@@ -55,8 +57,59 @@ branchEsc=$(regex_escape "$defaultBranch")
 # ${GIT_GLOBAL_OPTS:-} sees through git global options (-C/-c/--git-dir/...) between
 # `git` and the subcommand so they cannot hide a push/commit (M-1 class); it
 # degrades to the pre-M-1 pattern shape on an older lib.sh (fail-open contract).
+# M-10 (slice 10; scope decided by human 2026-12-22): deny refspec-less pushes —
+# bare `git push`, `git push <remote>` with no refspec, and flag-only forms. All
+# of them push to the upstream, which on the default branch is the default
+# branch, bypassing the push-to-default rule above. The rule denies a push
+# SEGMENT — bounded by | ; & # or a newline (bash treats a newline as a command
+# separator exactly like ;, and # starts a comment that discards the rest of the
+# line) — that carries at most one OPERAND word: zero words = bare push, one
+# word = the remote. A single operand is textually indistinguishable from a
+# refspec-only push (`git push <branch>`), which therefore denies too — accepted
+# collateral of the decided scope (fail-closed). Non-operand tokens do not count:
+# plain flag words, redirection tokens (2>/dev/null, 2>&1, >log — none of them
+# is a push argument), and the mandatory argument of the argument-taking push
+# options (-o/--push-option/--receive-pack/--exec/--recurse-submodules, consumed
+# as flag+argument pairs so `git push -o ci.skip origin` still counts only
+# `origin`). `--repo` is deliberately NOT pair-consumed: its documented
+# space form `--repo <remote> <refspec>` then counts two operands and allows
+# correctly; the `--repo=<remote> <refspec>` form denies — accepted residual
+# (fail-closed, exotic form). The classes use literal TAB/NEWLINE bytes
+# (variables below): unlike Guard-Shell's line-based $rules patterns, where a
+# literal newline cannot appear, this rule is inline script, so the segment bound
+# can treat a newline as the separator bash actually uses — without it, on
+# jq-absent machines (whose awk path keeps embedded newlines, lib.sh
+# json_get_str_top) a later line's words would merge into the segment and
+# smuggle a bare push past the rule. The match runs against the command plus a
+# newline SENTINEL: on MSYS2/newlib a \> word boundary matching at end-of-string
+# cannot be followed by a $ assertion, so the sentinel makes the segment bound
+# match a real byte instead of asserting end-of-string after \> (matching a
+# literal byte needs no engine-specific EOS semantics). Further accepted
+# consequences (fail-closed; quoted-mention acceptance recorded by human
+# decision 2026-12-22): flag-only forms like
+# `git push --tags` deny; commands merely mentioning `git push` deny whenever the
+# text after `push` up to the next segment bound forms at most one operand word —
+# this includes most quoted mentions (`git commit -m "fix git push docs"` denies,
+# a new over-deny vs base accepted as fail-closed mention class, same as the
+# existing rules); only a quote immediately adjacent after `push` blocks the match
+# (`echo "git push"` allows). The operand class must absorb quote characters —
+# excluding them would re-open the real `git push "origin"` bypass (quoted remote,
+# refspec-less push). Deliberate-evasion residuals (recorded as proposed L-25 in the
+# audit doc): unambiguous long-option abbreviations of the pair options (`--rece`),
+# bundled short options (`-vo`) and quoted pair arguments (`-o "a b"`) evade pair-
+# consumption; closing them needs abbreviation/bundling/quote-aware lexing (a
+# further slice if wanted).
+M10_TAB=$'\t' M10_NL=$'\n'
+# non-operand token: argument-taking flag + its mandatory argument, a plain flag
+# word, or a redirection token (the negated classes exclude the segment bounds;
+# the redirection class keeps a literal & for 2>&1 forms)
+M10_NONOP="((-o|--push-option|--receive-pack|--exec|--recurse-submodules)[ ${M10_TAB}]+[^ ${M10_TAB}|;&${M10_NL}#]+|-[^ ${M10_TAB}|;&${M10_NL}#]*|([0-9]+|&)?[<>]&?[^ ${M10_TAB}|;&${M10_NL}#]*)"
+M10_OPERAND="[^ ${M10_TAB}|;&${M10_NL}#-][^ ${M10_TAB}|;&${M10_NL}#]*"
+pushNoRefspec="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>([ ${M10_TAB}]+${M10_NONOP})*([ ${M10_TAB}]+${M10_OPERAND}([ ${M10_TAB}]+${M10_NONOP})*)?[ ${M10_TAB}]*([|;&${M10_NL}#])"
 if re_match_i "git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
     emit_deny "pushing to $defaultBranch is not allowed; {{MERGE_POLICY}}"
+elif re_match_i "$pushNoRefspec" "${cmd}${M10_NL}"; then
+    emit_deny "refspec-less push is not allowed; name the branch explicitly (e.g. git push origin <feature-branch>): a push with no refspec targets the upstream, which on $defaultBranch is $defaultBranch ({{MERGE_POLICY}})"
 elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
 elif re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then

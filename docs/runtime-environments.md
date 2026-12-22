@@ -142,7 +142,9 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
 - Variable indirection: `f=--force; git push $f`, `rm -rf $HOME`.
 - Quoted option arguments: `git -C "" push origin main`, `git -c "x=y z" push origin main`,
   `git -C "sub dir" push origin main` (empty or space-containing quoted args defeat the
-  fragment's argument lexing).
+  fragment's argument lexing); the same class defeats the M-10 pair lexing
+  (`git push -o "a b" origin` — auditor-proven refspec-less push, recorded as proposed
+  L-25 in the audit doc).
 - Non-empty quote fragmentation: `'git' push …`, `git "push" origin main`,
   `git push origin "ma"in` (bash quote removal joins the fragments; only empty pairs
   are stripped — ADR-006 D1).
@@ -165,6 +167,43 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   (pre-existing gap); same-named deeper directories in target position still deny
   (over-denial); quoted `>` text and input redirects from the protected dir still
   deny.
+
+Since fix slice 10 (M-9/M-10/M-11, audit doc) the push and rm rules cover more of the
+command surface. The force-push rule bounds the gap between `push` and the force flag
+to one command segment (`[^|;&]*`, like the push-to-default rule), so a later segment
+that merely mentions `--force` (`git push origin feature-x && echo --force`) ALLOWs.
+A new Guard-Git-Commit rule denies refspec-less pushes — bare `git push`,
+`git push <remote>` with no refspec, and flag-only forms — because they push to the
+upstream, which on the default branch is the default branch (scope decided by human
+2026-12-22); it matches a push segment bounded by `|`, `;`, `&`, `#` or a newline
+against the command plus a newline sentinel (on MSYS2/newlib a `\>` word boundary
+matching at end-of-string cannot be followed by a `$` assertion — measured on the
+slice-10 prototyping host; on jq-present machines multi-line commands truncate at
+the first line (lib.sh `head -n 1`), so a later-line push is invisible to every
+rule — pre-existing lib.sh behavior). The segment word count excludes flag arguments of the
+argument-taking push options (`-o`/`--push-option`/`--receive-pack`/`--exec`/
+`--recurse-submodules`, mandatory-argument pairs), redirection tokens (`2>/dev/null`,
+`2>&1`, `>log`) and `#` comments — measured bypasses of the first version, each
+proven to execute a real refspec-less push while every guard allowed. The rm
+root-delete target alternation consumes whole target words:
+bare `.`/`..`, all `./`- and `../`-prefixed targets, dot-globs (`.*`, `..*`),
+root-contents globs (`/*` and slash-run variants like `//*`), `~` plus `~/` and `~/*`,
+and multi-slash roots (`//` and more). Accepted consequences,
+all fail-closed: `git push <branch>` (single-operand refspec-only push) and flag-only
+forms like `git push --tags` deny (textually indistinguishable from the decided deny
+scope); `git push --repo=<remote> <refspec>` denies (`--repo` counts as a plain
+flag — its space form `--repo <remote> <refspec>` allows correctly); commands
+merely mentioning `git push` deny whenever the text after `push` up to the next
+segment bound forms at most one operand word — including most quoted mentions
+(`git commit -m "fix git push docs"` denies; accepted fail-closed mention class,
+human decision 2026-12-22, same class as the existing rules; only a quote
+immediately adjacent after `push` blocks the match, so `echo "git push"` allows);
+`rm -rf ./build` denies (workaround: drop the `./` prefix); on
+jq-absent machines a multi-line compound whose later line mentions `--force` after a
+push still denies (the line-based `$rules` patterns cannot contain a literal
+newline). Still ALLOW, recorded as proposed L-20/L-21 in the audit doc:
+`rm --recursive --force .` (the rm flag group matches short-option clusters only) and
+`rm -rf . # comment` (trailing tokens after the target defeat the `$` tail anchor).
 
 The matrix catches accidents and policy violations by a cooperating agent; it is not a bound
 against a malicious one — any code execution can bypass text matching. The human reviews
