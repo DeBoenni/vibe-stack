@@ -85,10 +85,12 @@ The human accepted this on 2026-12-22; the H-2 evidence carries the decision.
   plan after this simplification, with ADR-003's D4 golden-diff gate as the acceptance method
   at that point. The Debian (mawk) run remains a standing gate for the engine awk.
 - Rendered hooks and `hooks.toml` are project-owned and never overwritten: projects
-  initialized before this change keep the awk fallback and the two removed hooks until they
-  re-render or hand-edit. Generic files (`lib.sh`, `Session-Context.sh`) refresh via
-  `vibe-stack-update`. No migration — no deployed projects exist (ADR-002 D4); shipped as
-  minor 0.5.1 → 0.6.0 with a migrations note in `stack/manifest.json`.
+  initialized before this change must re-render their hooks (or hand-edit them) when
+  updating — the refreshed generic `lib.sh` no longer provides the JSON helpers the old
+  rendered hooks call, so until re-rendered those hooks fail open. Generic files
+  (`lib.sh`, `Session-Context.sh`) refresh via `vibe-stack-update`. No migration — no
+  deployed projects exist (ADR-002 D4); shipped as minor 0.5.1 → 0.6.0 with a migrations
+  note in `stack/manifest.json`.
 - The jq-absent-specific deny-matrix residuals recorded in ADR-006 D4 / ADR-007 D3 (non-ASCII
   `\uXXXX` wire escapes, multi-line command truncation) are moot after this change: a jq-less
   runtime fails open entirely instead of inspecting mangled text.
