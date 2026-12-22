@@ -48,7 +48,10 @@ message="${message#"${message%%[![:space:]]*}"}"
 message="${message%"${message##*[![:space:]]}"}"
 
 IFS=', ' read -ra personaList <<< '{{PERSONA_NAME_LIST}}'
-allowed=(explore "${personaList[@]}")
+# L-14: ${arr[@]+"${arr[@]}"} — no set -u abort on bash <= 4.3 when the list renders
+# empty (graceful degradation; ADR-002's target platforms ship bash >= 4.4 in
+# practice, identical there).
+allowed=(explore "${personaList[@]+"${personaList[@]}"}")
 
 deny=''
 # L-1: a present-but-empty (or non-string) config_name is parsed-but-invalid, not a
@@ -65,7 +68,7 @@ if [[ -z $deny && -n $configName ]]; then
         if [[ $a == "$configName" ]]; then ok=1; break; fi
     done
     if [[ $ok -eq 0 ]]; then
-        printf -v personasCsv '%s, ' "${personaList[@]}"
+        printf -v personasCsv '%s, ' "${personaList[@]+"${personaList[@]}"}"
         personasCsv=${personasCsv%, }
         deny="unknown subagent type '$configName'; use explore, one of the persona subagents ($personasCsv), or a generic spawn without config_name"
     fi
