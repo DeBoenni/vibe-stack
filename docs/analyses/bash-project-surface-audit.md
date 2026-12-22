@@ -1434,3 +1434,76 @@ sources upgraded to the documented basis (comment/wording-only, no behavior chan
   blocked-on-Debian; degradation-mix coverage deferred (decided); live .vibe/
   re-render deferred (decided); UNC `//server/share` forms — human may want a
   decision (info note in the recordings section).
+
+## Audit status — consolidated (as of slice 10, HEAD `a06ab7b`, 2026-12-22)
+
+Single-view ground truth for the next session. Per-slice detail lives in the
+"Fix status — slice N" sections above; this table maps every finding ID to its
+current status. Statuses: **fixed** (slice reference), **no-finding** (disproven),
+**accepted residual** (human decision recorded), **scheduled** (slice assigned),
+**recorded-proposed** (future slice, needs go-ahead).
+
+| ID | Finding (short) | Status | Reference |
+|----|-----------------|--------|-----------|
+| H-1 | placeholder injection via rendered values | fixed | slice 3, ADR-005 (context-restricted values + lossless escaping) |
+| H-2 | `\uXXXX` mangling in awk JSON fallback | fixed (ASCII < 0x80) | slice 2 (lib.sh index-based hexval); non-ASCII stays literal — documented residual, project-added non-ASCII rules re-open it |
+| H-3 | manifest hashes CRLF worktree bytes | fixed | slice 1, ADR-004 D1/D2 (LF-normalized hashing) |
+| H-4 | `\r\r\n` corruption of non-.sh rendered targets | fixed | slice 1 |
+| M-1 | git global options hide push/commit from patterns | fixed | slice 4 (GIT_GLOBAL_OPTS, mandatory args) |
+| M-2 | quotePath mangles non-ASCII staged names | fixed | slice 4 (NUL-separated -z listing) |
+| M-3 | signal traps kill cleanup / misreport | fixed | slice 5 (EXIT-only traps) |
+| M-4 | mawk compatibility concern | no-finding | slice 7 — Debian measured mawk 1.3.4 + gawk 5.2.1 both pass 117/0, jq present and absent |
+| M-5 | stale install instructions in branch-rewritten doc | fixed | slice 6a |
+| M-6 | `json_escape` emits invalid JSON for C0 controls | fixed | slice 6a (\u00XX escaping) |
+| M-7 | Find-Bash can resolve WSL System32 bash.exe | fixed | slice 6c (curated Git candidates first) |
+| M-8 | engine `hexval` b-f digits wrong | fixed | slice 9 (index-based, mirrors lib.sh) |
+| M-9 | force-push `.*` crosses command separators | fixed | slice 10, commit `a06ab7b` (`[^|;&]*` gap) |
+| M-10 | bare `git push` bypasses push-to-default rule | fixed | slice 10, commit `a06ab7b` (new refspec-less rule, v2 after review) |
+| M-11 | rm root-delete misses multi-char dot targets | fixed | slice 10, commit `a06ab7b` (+ root-glob widening `/*` `//*`) |
+| L-1 | spawn hook fails closed on malformed payload | fixed | slice 6b |
+| L-2 | `json_get_str` reads keys anywhere in payload | fixed | slice 6b (scoped extraction); legacy anywhere-semantics remains for post_agent hooks / old-lib degradation — documented |
+| L-3 | rule line without TAB silently no-ops | fixed | slice 6b (render validation + loop skip) |
+| L-4 | `.gitattributes` pin gaps | fixed | slice 1 |
+| L-5 | CHANGELOG released headings under Unreleased | fixed | slice 6a |
+| L-6 | stale hook-writing rules in runtime-environments.md | fixed | slice 6a |
+| L-7 | vacuous-pass sample assertions | fixed | slice 6b (non-empty guards) |
+| L-8 | repo-suite coverage gaps | fixed | slice 6c |
+| L-9 | "parsed strictly" header overstated | fixed | slice 6c |
+| L-10 | `json_esc` escapes only `\` and `"` | fixed | slice 6a |
+| L-11 | analyze-agents-md `set -e` abort on corrupt HEAD | fixed | slice 6a |
+| L-12 | symlinks / copy-tree semantics in stack/ | accepted residual | slice 6a fixed the copy-tree aspect; symlinks ACCEPTED as residual (human decision, Debian session 2026-12-22) |
+| L-13 | hashjoin fixed-width parse breaks on escaped filenames | fixed | slice 6a |
+| L-14 | `set -u` + empty arrays on bash ≤ 4.3 | idiom fixed; concern accepted out of scope | slice 6c applied the `${arr[@]+...}` idiom; bash ≤ 4.3 itself OUT OF SCOPE (human direction 2026-12-22, ADR-002 targets ship ≥ 4.4) |
+| L-15 | Session-Context swallows git errors outside a repo | fixed | slice 6a |
+| L-16 | plan prescribes rewrite its own header records as done | fixed | slice 6a |
+| — | slice-1 residual: protected-`references/` rule text-matches any path (false positives on reads/mentions) | fixed | slice 8, ADR-007 (write-target-per-verb-class rules) |
+| residual (a) | `\u0000` wire form | accepted residual | bash variables cannot hold NUL; documented in lib.sh |
+| residual (b) | `\uXXXX` in key names | accepted residual | human decision 2026-12-22; live-wire reachability documented unreachable; bites hand-crafted payloads on jq-absent machines only |
+| residual (c) | duplicate-key first-wins vs last-wins | accepted contract | human decision 2026-12-22; Vibe parses tool_input before hooks see it |
+| — | 3 items in "Judged acceptable (no action)" | no action | historical `sh` references; TEST_COMMAND trust tradeoff (worth an ADR-002 note) |
+| L-17 | TAB in PROTECTED_DIR_LIST passes render validation | **scheduled — slice 11** | go-ahead recorded ("Human decisions — slice 10 session start"); fix direction decided (reject TAB in `sqsafe`, render-templates.sh ~:522) |
+| L-18 | protected dirs starting with non-word char never match | document-only decided | doc text is a definite task in the slice-11 prompt (runtime-environments.md note + status line) |
+| L-19 | protected-dir verb coverage gaps | document-only decided | doc text is a definite task in the slice-11 prompt (residual list + status line) |
+| L-20 | rm flag group matches short-option clusters only | recorded-proposed | future rm-rule slice, needs go-ahead |
+| L-21 | rm `$` tail anchor admits trailing tokens | recorded-proposed | future rm-rule slice, **prioritized** — also defeats the slice-10 M-11 targets (`rm -rf ./ extra`, `rm -rf / *`) |
+| L-22 | rm flag group cannot consume `--` | recorded-proposed | future rm-rule slice (with L-20) |
+| L-23 | rm misses `~user` home forms | recorded-proposed | future rm-rule slice |
+| L-24 | rm misses dot-globs beyond `.*`/`..*` (`.??*`) | recorded-proposed | future rm-rule slice |
+| L-25 | M-10 deliberate-evasion residuals (abbreviations, bundling, quoted pair args) | recorded-proposed | future slice if M-10 should hold against deliberate evasion; auditor-proven live, present at base |
+
+**Open non-finding items (not audit findings):** glibc ReDoS probe for the slice-8
+widened cp tail anchor — blocked-on-Debian (owned by the Debian verification session);
+degradation-mix coverage (old lib.sh + new hooks and vice versa) — deferred by human
+decision; live `.vibe/` re-render — deferred, needs explicit human authorization; UNC
+`//server/share` rm forms — possible human decision (info note in the recordings
+section); PR rollout note — lib.sh is stack-generic while rendered hooks are
+project-owned, "merged" ≠ "deployed everywhere".
+
+**Verification of record at HEAD `a06ab7b`:** repo suite 121 passed / 0 failed exit 0
+on BOTH JSON paths (jq 1.8.2 present via WinGet since 2026-12-22 19:14 local —
+human-confirmed intentional — and with jq hidden from PATH); fresh default render
+exit 0 (138 files) + rendered guard suite 24/0; protected-values render exit 0 +
+rendered suite 30/0; project-local guard suite 15/0 (stale live `.vibe/`, re-render
+deferred). One mid-session suite run failed 3 jq-path-conditional tests because jq was
+installed between flag computation and probes — environment transition, not a code
+regression; re-runs on both paths are the record.
