@@ -39,8 +39,9 @@ contexts are restricted; free-form command values get lossless escaping instead 
     excludes all shell metacharacters (git refname format alone would allow them).
   - `integer` (`SPAWN_MIN_MESSAGE_LENGTH`), `number` (`HOOK_TIMEOUTS`),
     `enum` (`COMMIT_POLICY`: `pr-human-approval|agent-commits-per-slice|human-commits-only`).
-  - `sqsafe` (no single quote, newline, CR): `FIXTURE_DIR_LIST`, `PROTECTED_DIR_LIST`,
-    `PERSONA_NAME_LIST`, `EPHEMERAL_DIRS`, `FORBIDDEN_STAGED_FILE` — the single-quoted
+  - `sqsafe` (no single quote, newline, CR, TAB): `FIXTURE_DIR_LIST`, `PROTECTED_DIR_LIST`,
+    `PERSONA_NAME_LIST`, `EPHEMERAL_DIRS`, `FORBIDDEN_STAGED_FILE`,
+    `FORBIDDEN_STAGED_FILE_NONASCII` — the single-quoted
     assignment/herestring contexts; the newline/CR rejection also covers the bash **comment**
     render sites (`FIXTURE_DIR_LIST` and `PROTECTED_DIR_LIST` appear in hook header comments,
     where a newline would terminate the comment into live shell).
@@ -109,8 +110,9 @@ contexts are restricted; free-form command values get lossless escaping instead 
   engine behavior until the human refreshes it.
 - **Addendum (slice 11, 2026-12-22; audit finding L-17, security-auditor recommendation):**
   D1's `sqsafe` class now also rejects **TAB** (render-templates.sh:525) and covers **six**
-  names — `FORBIDDEN_STAGED_FILE_NONASCII` joined the class before this slice; the D1 bullet
-  above predates both changes. Rationale: a decoded TAB lands in the rendered hook's
+  names — `FORBIDDEN_STAGED_FILE_NONASCII` joined the class before slice 11. The D1 bullet
+  above was amended in place on 2026-12-22 per human direction (it previously listed five
+  names and no TAB). Rationale: a decoded TAB lands in the rendered hook's
   TAB-separated rule lines and the runtime rules loop splits pattern/reason early, truncating
   patterns (measured false deny); the rejection is class-wide as defense-in-depth (only
   `PROTECTED_DIR_LIST` actually flows into rule lines). Remaining C0 controls (`\u0000`–`\u001f`
