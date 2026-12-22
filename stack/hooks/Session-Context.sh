@@ -7,6 +7,16 @@
 
 payload=$(cat)   # the session_start payload is not needed
 
+# L-15: distinguish "not a git repo" from a clean tree — outside a work tree the git
+# errors were swallowed and the hook reported "branch: \n(clean working tree)".
+# Check the OUTPUT, not the exit code: a bare repo or a .git dir exits 0 printing
+# "false" (measured in the slice-6a review round), which an exit-code guard would
+# let through to the same dishonest clean-tree claim.
+if [[ $(git rev-parse --is-inside-work-tree 2>/dev/null) != true ]]; then
+    emit_context "Session context — not inside a git work tree; branch and status unavailable"
+    exit 0
+fi
+
 branch=$(git branch --show-current 2>/dev/null)
 if [[ -z $branch ]]; then
     branch=$(git rev-parse --short HEAD 2>/dev/null)

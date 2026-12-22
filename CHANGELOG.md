@@ -6,7 +6,7 @@ recorded `stack.version`.
 
 ## Unreleased
 
-### 0.5.1 — bash modernization follow-up
+## 0.5.1 — bash modernization follow-up
 
 - Follow-up to the 0.5.0 bash switch (`docs/plans/bash-modernization-followup/plan.md`):
   the two scripts that missed the switch (`idea-refine.sh`, `log.sh`) are modernized
@@ -27,7 +27,7 @@ recorded `stack.version`.
   rendered hooks smoke-tested under `set -u`. Not yet done: the Ubuntu/WSL run (mawk
   two-file `-f` smoke test) — tracked in `docs/ideas/linux-distro-runtime-testing.md`.
 
-### 0.5.0 — project surface: sh → bash
+## 0.5.0 — project surface: sh → bash
 
 - Project-surface scripts are now **bash**, not POSIX sh (decision:
   `docs/adr/ADR-002-bash-project-surface.md`, details: `docs/runtime-environments.md`):

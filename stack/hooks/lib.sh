@@ -18,12 +18,23 @@ VIBE_TAB=$'\t'
 
 # json_escape <string> — print the string as a JSON string body (without surrounding quotes)
 json_escape() {
-    local s=$1
+    local s=$1 i hex ch
     s=${s//\\/\\\\}
     s=${s//\"/\\\"}
     s=${s//$'\n'/\\n}
     s=${s//$'\r'/\\r}
     s=${s//$'\t'/\\t}
+    # M-6: any remaining byte < 0x20 would make the output invalid JSON — strict parsers
+    # reject it, the hook answer is lost and the guard fails open. Escape each as \u00XX.
+    # After the substitutions above no raw \n \r \t remains, so the loop covers exactly
+    # \x01-\x08 \x0b \x0c \x0e-\x1f (NUL cannot occur in a bash variable). DEL (0x7f) and
+    # multibyte UTF-8 pass through raw — both are valid unescaped in JSON. The replacement
+    # text introduces no raw control bytes, so the substitutions cannot interact.
+    for i in 1 2 3 4 5 6 7 8 11 12 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+        printf -v hex '%02x' "$i"
+        printf -v ch "\\x$hex"
+        s=${s//"$ch"/"\\u00$hex"}
+    done
     printf '%s' "$s"
 }
 

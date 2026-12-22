@@ -69,7 +69,10 @@ Run in a new project, the init skill turns `stack/` + `templates/` into a workin
 5. **Build `values.json`** — every `{{PLACEHOLDER}}` must be covered by values, template comment
    defaults, or `defaults.json`.
 6. **Render** — `render-templates.sh` follows `install-map.json`:
-   - `copy`/`copy-tree` entries (all of `stack/`) are written byte-identical → class `generic`;
+   - `copy`/`copy-tree` entries (all of `stack/`) are written byte-identical → class `generic`
+     (copy-tree stages with one `cp -r`, which copies empty directories and symlinks without
+     listing them in the manifest — `stack/` contains neither today, measured 2026-12-21;
+     semantics documented in the engine comments, audit finding L-12);
    - `render` entries (`templates/`) get `{{NAME}}` substituted. Resolution order (highest wins):
      `-Values` file → comment defaults in the template (`# default: NAME = value`) →
      `defaults.json`; substitution runs to a fixpoint; if any placeholder remains unresolved
