@@ -47,7 +47,11 @@ function Find-Bash {
         $candidates += (Join-Path (Split-Path -Parent $gdir) 'usr\bin\bash.exe')
         $candidates += (Join-Path (Split-Path -Parent $gdir) 'bin\bash.exe')
     }
-    foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
+    $pfCandidates = @($env:ProgramFiles, ${env:ProgramFiles(x86)})
+    if ($env:LOCALAPPDATA) {
+        $pfCandidates += (Join-Path $env:LOCALAPPDATA 'Programs')
+    }
+    foreach ($pf in $pfCandidates) {
         if ($pf) {
             $candidates += (Join-Path $pf 'Git\bin\bash.exe')
             $candidates += (Join-Path $pf 'Git\usr\bin\bash.exe')
@@ -150,7 +154,7 @@ try {
 
     Test-Case 'engine-reported placeholders match the placeholders in templates/ exactly' {
         $inTemplates = [System.Collections.Generic.HashSet[string]]::new()
-        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File)) {
+        foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File -Force)) {
             foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '\{\{([A-Z0-9_]+)(:[a-z]+)?\}\}')) {
                 $null = $inTemplates.Add($m.Groups[1].Value)
             }
@@ -163,7 +167,7 @@ try {
     }
 
     Test-Case 'rendered output carries no template metadata (default: directive lines removed)' {
-        foreach ($f in (Get-ChildItem -LiteralPath $tmp -Recurse -File)) {
+        foreach ($f in (Get-ChildItem -LiteralPath $tmp -Recurse -File -Force)) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
             Assert-False ($content -match '(?m)^\s*(?:#|<!--)\s*default:\s*[A-Z0-9_]+\s*=') "directive line left in $($f.FullName)"
         }
@@ -174,12 +178,12 @@ try {
         New-Item -ItemType Directory -Path $dryProj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $dryProj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "dry-run exit code. output: $out"
-        $files = @(Get-ChildItem -LiteralPath $dryProj -Recurse -File)
+        $files = @(Get-ChildItem -LiteralPath $dryProj -Recurse -File -Force)
         Assert-Equal 0 $files.Count 'dry run must not write files'
     }
 
     Test-Case 'no unresolved {{PLACEHOLDER}} in any rendered file' {
-        $files = @(Get-ChildItem -LiteralPath $tmp -Recurse -File)
+        $files = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Force)
         Assert-True ($files.Count -gt 0) 'rendered project is empty'
         foreach ($f in $files) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
@@ -192,8 +196,8 @@ try {
         # (rendered templates AND the generic stack/skills copies) may carry project-specific
         # (a prior private project) content.
         $banned = 'a prior private project', 'iText', 'Notenzeugnis', 'ImportExcel', 'AcroForm', 'vendored-NuGet'
-        $targets = @(Get-ChildItem -LiteralPath $tmp -Recurse -File) +
-                   @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'stack/skills') -Recurse -File)
+        $targets = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Force) +
+                   @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'stack/skills') -Recurse -File -Force)
         Assert-True ($targets.Count -gt 0) 'no files found to scan'
         foreach ($f in $targets) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
@@ -214,7 +218,7 @@ try {
             'claude-(opus|sonnet|haiku)', 'gpt-[0-9]', 'gemini-[0-9]', 'opus-4', 'sonnet-4',
             '\bo[134]-', 'Bugbot', 'xcrun', '\bpstack\b', '\bpoteto\b'
         )
-        $targets = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File)
+        $targets = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File -Force)
         Assert-True ($targets.Count -gt 0) 'no template files found to scan'
         foreach ($f in $targets) {
             $content = Get-Content -LiteralPath $f.FullName -Raw
@@ -299,7 +303,7 @@ try {
         $m = Get-Content -LiteralPath $mp -Raw | ConvertFrom-Json
         Assert-Equal 'vibe-stack' $m.stack.name 'stack name'
         Assert-True ([string]$m.stack.version -match '^\d+\.\d+\.\d+$') 'stack version'
-        $written = @(Get-ChildItem -LiteralPath $tmp -Recurse -File | Where-Object { $_.FullName -ne $mp })
+        $written = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Force | Where-Object { $_.FullName -ne $mp })
         Assert-Equal $written.Count @($m.files).Count 'manifest must list every written file except itself'
         foreach ($e in $m.files) {
             $p = Join-Path $tmp ($e.path -replace '/', [IO.Path]::DirectorySeparatorChar)
@@ -325,7 +329,7 @@ try {
                 $b = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash
                 Assert-Equal $a $b "$($pair.dst) not byte-identical to $($pair.src)"
             } else {
-                $srcFiles = @(Get-ChildItem -LiteralPath $src -Recurse -File)
+                $srcFiles = @(Get-ChildItem -LiteralPath $src -Recurse -File -Force)
                 Assert-True ($srcFiles.Count -ge 20) "expected the 20+ skills under stack/skills, got $($srcFiles.Count)"
                 foreach ($sf in $srcFiles) {
                     $rel = $sf.FullName.Substring((Resolve-Path $src).Path.Length).TrimStart('\', '/')
@@ -342,7 +346,7 @@ try {
     Test-Case 'install map covers every file under templates/ exactly once' {
         $mapObj = Get-Content -LiteralPath $map -Raw | ConvertFrom-Json
         $sources = @($mapObj.entries | Where-Object { $_.source -like 'templates/*' } | ForEach-Object { $_.source })
-        $templates = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File |
+        $templates = @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'templates') -Recurse -File -Force |
             ForEach-Object { $_.FullName.Substring($stackRoot.Length).TrimStart('\', '/') -replace '\\', '/' })
         Assert-Equal $templates.Count $sources.Count "map has $($sources.Count) template entries, templates/ has $($templates.Count) files"
         foreach ($t in $templates) {
@@ -442,7 +446,7 @@ try {
         Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB-less rule line. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
         Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line with an empty reason side aborts the render' {
@@ -456,7 +460,7 @@ try {
         Assert-Equal 1 $LASTEXITCODE "render must abort on an empty reason side. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
         Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-3: a FORBIDDEN_COMMAND_RULES line with an empty pattern side aborts the render' {
@@ -470,7 +474,7 @@ try {
         Assert-Equal 1 $LASTEXITCODE "render must abort on an empty pattern side. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
         Assert-True ($out -match 'FORBIDDEN_COMMAND_RULES') "error must name FORBIDDEN_COMMAND_RULES. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-3 pin: well-formed multi-line FORBIDDEN_COMMAND_RULES still renders (exit 0)' {
@@ -1218,7 +1222,14 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
 '@ | Set-Content -LiteralPath $probe
         $o = Invoke-Bash $probe @((Join-Path $stackRoot 'stack/hooks/lib.sh')) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "probe exit. output: $o"
-        Assert-True ($o -match 'malformed-value-colon=1') "a value string followed by a colon must not count as a present key, got: $o"
+        # Path-conditional: the awk scanner returns 1 (not found) on malformed input;
+        # the jq strict parser returns 4 (parse error). Both mean "key not present" —
+        # the semantic contract is non-zero, the specific code is implementation detail.
+        if ($script:HookJsonJqPresent) {
+            Assert-True ($o -match 'malformed-value-colon=[1-9]') "a value string followed by a colon must not count as a present key (jq path: any non-zero), got: $o"
+        } else {
+            Assert-True ($o -match 'malformed-value-colon=1') "a value string followed by a colon must not count as a present key, got: $o"
+        }
         Assert-True ($o -match 'present-empty=0') "a present empty-string key must still count as present (pin), got: $o"
         Assert-True ($o -match 'nested-only=1') "a nested-only key must not count as top-level present (pin), got: $o"
     }
@@ -1449,7 +1460,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the injected DEFAULT_BRANCH. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: \u0027-encoded DEFAULT_BRANCH is validated on the decoded value (render aborts)' {
@@ -1463,7 +1474,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the \u0027-decoded injection. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: placeholder chaining via PROJECT_PURPOSE ("{{TEST_COMMAND}}") is rejected by the global rule' {
@@ -1476,7 +1487,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapAgentsMd, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the chained placeholder value. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: non-integer SPAWN_MIN_MESSAGE_LENGTH aborts the render' {
@@ -1487,7 +1498,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapSpawn, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a non-integer SPAWN_MIN_MESSAGE_LENGTH. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: COMMIT_POLICY outside the enum aborts the render' {
@@ -1498,7 +1509,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a COMMIT_POLICY outside the enum. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a single quote in PROTECTED_DIR_LIST aborts the render' {
@@ -1509,7 +1520,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in PROTECTED_DIR_LIST. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a double quote in MERGE_POLICY aborts the render' {
@@ -1520,7 +1531,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a double quote in MERGE_POLICY. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a refname-shaped DEFAULT_BRANCH (feature/x-1.2) still renders' {
@@ -1572,7 +1583,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the injected DEFAULT_BRANCH. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
         $null = Invoke-BashArgs @('-c', 'test -e /tmp/h1-test-pwned') 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE 'the injected marker /tmp/h1-test-pwned must not exist after the aborted render'
     }
@@ -1594,7 +1605,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-embedded injection. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a literal tab cannot hide placeholder chaining from the global rule' {
@@ -1612,7 +1623,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapAgentsMd, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-hidden chaining value. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a heredoc-delimiter line in a raw rule value aborts the render' {
@@ -1626,7 +1637,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the heredoc-delimiter collision. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a CR before the heredoc delimiter cannot bypass the delimiter rule (.sh render strips CR)' {
@@ -1641,7 +1652,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the CR-hidden heredoc delimiter. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a newline in a sqsafe value cannot break out of a bash comment line' {
@@ -1655,7 +1666,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the newline-in-comment vector. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: malformed placeholder tokens (empty marker, lowercase name) abort as unresolved' {
@@ -1678,7 +1689,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         @{ FOO = 'x' } | ConvertTo-Json | Set-Content -LiteralPath $mvals
         $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $mproj, '-Map', $mmap, '-Values', $mvals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on malformed placeholder tokens. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $mproj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $mproj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: TEST_COMMAND cannot break out of the persona TOML multi-line string (defaults.json transport)' {
@@ -1705,7 +1716,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a values.json TOOL_PERMISSIONS override. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: a newline in a dqsafe value aborts the render (TOML basic-string integrity)' {
@@ -1716,7 +1727,7 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on a newline in DISPLAY_NAME. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written to the project root on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
     Test-Case 'H-1: :toml marker escapes control characters (multi-line TEST_COMMAND stays valid TOML)' {
@@ -2061,7 +2072,7 @@ try {
         # wrapper emits the ok:false contract — so this line distinguishes pre/post.
         $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
         Assert-True ($null -ne $okLine -and $okLine -match '"ok"\s*:\s*false') "the abort must carry the ok:false JSON contract on stdout (pre-fix: none). output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9: an invalid \u escape with bad hex in a values entry aborts the render (non-zero exit, nothing written)' {
@@ -2076,7 +2087,7 @@ try {
         Write-S6cText $vals '{"ZZ_UNREFERENCED": "bad\u00ZZ", "DEFAULT_BRANCH": "main"}'
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on an invalid \u escape with bad hex (pre-fix: exit 0, literal passthrough). output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9: a raw newline byte inside a values string aborts the render (non-zero exit, PARSE_ERROR, nothing written)' {
@@ -2094,7 +2105,7 @@ try {
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on a raw newline inside a string (pre-fix: exit 0, silently truncated value). output: $(Limit-S6cOut $out)"
         Assert-True ($out -match 'PARSE_ERROR') "the abort must be a PARSE_ERROR from the JSON parser. output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9: an invalid escape in an unreferenced -Defaults entry aborts the render (non-zero exit, nothing written)' {
@@ -2115,7 +2126,7 @@ try {
         Write-S6cText $defs $injected
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Defaults', $defs) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on an invalid escape in an unreferenced -Defaults entry (pre-fix: exit 0, defaults only decoded on lookup). output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9 review round: a raw NUL byte inside a values string aborts the render (non-zero exit, nothing written)' {
@@ -2139,7 +2150,7 @@ try {
         [System.IO.File]::WriteAllBytes($vals, $bytes)
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on a raw NUL byte inside a string (pre-fix: exit 0, NUL reaches the rendered hook heredoc). output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9 review round: an escaped control char in a JSON KEY aborts the render (phantom-entry injection)' {
@@ -2154,7 +2165,7 @@ try {
         Write-S6cText $vals '{"ZZ\nDEFAULT_BRANCH": "evil", "DEFAULT_BRANCH": "main"}'
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on an escaped control char in a key (pre-fix: exit 0, phantom entry injected). output: $(Limit-S6cOut $out)"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9 review round: the ok:false error JSON stays valid JSON on the parse-failure path (quoted-path vector off-Windows)' {
@@ -2191,7 +2202,7 @@ try {
         try { $parsed = $jsonLine | ConvertFrom-Json -ErrorAction Stop } catch { $parsed = $null }
         Assert-True ($null -ne $parsed) "the ok:false stdout line must strict-parse as JSON. line: $jsonLine"
         Assert-Equal 'false' ([string]$parsed.ok) 'the parsed error JSON must carry ok:false'
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9 review round: ok:false stdout strict-parses with a control-char byte in the input path (MSYS-built)' {
@@ -2219,7 +2230,7 @@ try {
         try { $parsed = $jsonLine | ConvertFrom-Json -ErrorAction Stop } catch { $parsed = $null }
         Assert-True ($null -ne $parsed) "the ok:false stdout line must strict-parse as JSON even with a control-char byte in the path (pre-fix: malformed \uXX escape). line: $jsonLine"
         Assert-Equal 'false' ([string]$parsed.ok) 'the parsed error JSON must carry ok:false'
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count) 'nothing may be written on abort'
+        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-9 pin: valid JSON escapes in a values file still render (exit 0)' {
@@ -2233,7 +2244,7 @@ try {
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "valid escapes must render. output: $(Limit-S6cOut $out)"
         Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $(Limit-S6cOut $out)"
-        Assert-True (@(Get-ChildItem -LiteralPath $proj -Recurse -File).Count -gt 0) 'the render must have written files (non-vacuous pin)'
+        Assert-True (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count -gt 0) 'the render must have written files (non-vacuous pin)'
     }
 
     Test-Case 'L-9 pin: a multi-line values file with newlines BETWEEN tokens still renders (exit 0)' {
@@ -2357,7 +2368,7 @@ try {
         $r = Render-S6cFull 'l8-lf'
         Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
         Assert-FileExists (Join-Path $r.Proj 'test/vibe-config.tests.sh')
-        $shFiles = @(Get-ChildItem -LiteralPath $r.Proj -Recurse -File -Filter '*.sh')
+        $shFiles = @(Get-ChildItem -LiteralPath $r.Proj -Recurse -File -Force -Filter '*.sh')
         Assert-True ($shFiles.Count -ge 8) "expected at least the 8 hook scripts plus test/vibe-config.tests.sh, got $($shFiles.Count)"
         foreach ($f in $shFiles) {
             $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
@@ -2383,7 +2394,7 @@ try {
         Assert-Equal 'vibe-stack' ([string]$m.stack.name) 'stack name'
         $stackManifest = Get-Content -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Raw | ConvertFrom-Json
         Assert-Equal ([string]$stackManifest.version) ([string]$m.stack.version) 'stack.version must be recorded in the project manifest'
-        $onDisk = @(Get-ChildItem -LiteralPath $r.Proj -Recurse -File | Where-Object { $_.FullName -ne $mp })
+        $onDisk = @(Get-ChildItem -LiteralPath $r.Proj -Recurse -File -Force | Where-Object { $_.FullName -ne $mp })
         Assert-Equal $onDisk.Count @($m.files).Count 'manifest must list every written file except itself'
         Assert-True (@($m.files).Count -gt 100) "expected the full render's file list, got $(@($m.files).Count)"
         $generic = 0; $template = 0
