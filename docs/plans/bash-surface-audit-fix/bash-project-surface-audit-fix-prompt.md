@@ -1,6 +1,6 @@
 # Fix prompt — bash-project-surface audit findings
 
-**Status:** Implementation ongoing, Slice 7 is the next task.
+**Status:** Implementation ongoing — slices 0–11 done (HEAD `6e16dc6` on `fix/bash-surface-audit-findings`); next is the post-slice-11 queue (proposed L-20…L-27, L-21 prioritized — each needs its own go-ahead; current per-finding status in the audit doc's status sections and consolidated table).
 
 > Use this prompt verbatim in a fresh session on `feat/bash-project-surface` in this project.
 > Findings reference: [bash-project-surface-audit.md](../../analyses/bash-project-surface-audit.md) (stable IDs H-1…L-16).

@@ -1481,15 +1481,17 @@ current status. Statuses: **fixed** (slice reference), **no-finding** (disproven
 | residual (b) | `\uXXXX` in key names | accepted residual | human decision 2026-12-22; live-wire reachability documented unreachable; bites hand-crafted payloads on jq-absent machines only |
 | residual (c) | duplicate-key first-wins vs last-wins | accepted contract | human decision 2026-12-22; Vibe parses tool_input before hooks see it |
 | — | 3 items in "Judged acceptable (no action)" | no action | historical `sh` references; TEST_COMMAND trust tradeoff (worth an ADR-002 note) |
-| L-17 | TAB in PROTECTED_DIR_LIST passes render validation | **scheduled — slice 11** | go-ahead recorded ("Human decisions — slice 10 session start"); fix direction decided (reject TAB in `sqsafe`, render-templates.sh ~:522) |
-| L-18 | protected dirs starting with non-word char never match | document-only decided | doc text is a definite task in the slice-11 prompt (runtime-environments.md note + status line) |
-| L-19 | protected-dir verb coverage gaps | document-only decided | doc text is a definite task in the slice-11 prompt (residual list + status line) |
+| L-17 | TAB in PROTECTED_DIR_LIST passes render validation | fixed | slice 11 (commit `6e16dc6`): TAB rejected class-wide in `sqsafe` (render-templates.sh:525), message names tab; red-green + gates in the slice-11 status section below |
+| L-18 | protected dirs starting with non-word char never match | documented (known limitation) | slice 11: note in docs/runtime-environments.md protected-dir section; measured no-op rules + Part 2b canary (rendered suite rc=1); no code change per human decision |
+| L-19 | protected-dir verb coverage gaps | documented (accepted residual) | slice 11: entries in docs/runtime-environments.md "What the matrix cannot see" list (ADR-006 D4 class); all vectors re-measured ALLOW; no code change per human decision |
 | L-20 | rm flag group matches short-option clusters only | recorded-proposed | future rm-rule slice, needs go-ahead |
 | L-21 | rm `$` tail anchor admits trailing tokens | recorded-proposed | future rm-rule slice, **prioritized** — also defeats the slice-10 M-11 targets (`rm -rf ./ extra`, `rm -rf / *`) |
 | L-22 | rm flag group cannot consume `--` | recorded-proposed | future rm-rule slice (with L-20) |
 | L-23 | rm misses `~user` home forms | recorded-proposed | future rm-rule slice |
 | L-24 | rm misses dot-globs beyond `.*`/`..*` (`.??*`) | recorded-proposed | future rm-rule slice |
 | L-25 | M-10 deliberate-evasion residuals (abbreviations, bundling, quoted pair args) | recorded-proposed | future slice if M-10 should hold against deliberate evasion; auditor-proven live, present at base |
+| L-26 | sqsafe accepts C0 controls beyond ' \n \r TAB via \u00XX escapes | recorded-proposed | slice-11 security-auditor (pre-existing at HEAD, measured); future slice rejecting all C0 in sqsafe, or ADR-005 acceptance — needs go-ahead |
+| L-27 | fail() interpolates the values.json key unescaped into the error JSON | recorded-proposed | slice-11 security-auditor (pre-existing at HEAD, measured); future slice json-escaping the name — needs go-ahead |
 
 **Open non-finding items (not audit findings):** glibc ReDoS probe for the slice-8
 widened cp tail anchor — blocked-on-Debian (owned by the Debian verification session);
@@ -1499,14 +1501,13 @@ decision; live `.vibe/` re-render — deferred, needs explicit human authorizati
 section); PR rollout note — lib.sh is stack-generic while rendered hooks are
 project-owned, "merged" ≠ "deployed everywhere".
 
-**Verification of record at HEAD `a06ab7b`:** repo suite 121 passed / 0 failed exit 0
-on BOTH JSON paths (jq 1.8.2 present via WinGet since 2026-12-22 19:14 local —
-human-confirmed intentional — and with jq hidden from PATH); fresh default render
-exit 0 (138 files) + rendered guard suite 24/0; protected-values render exit 0 +
-rendered suite 30/0; project-local guard suite 15/0 (stale live `.vibe/`, re-render
-deferred). One mid-session suite run failed 3 jq-path-conditional tests because jq was
-installed between flag computation and probes — environment transition, not a code
-regression; re-runs on both paths are the record.
+**Verification of record at HEAD `6e16dc6` (slice 11):** repo suite 124 passed / 0
+failed exit 0 on BOTH JSON paths (jq 1.8.2 present via WinGet, and hidden from PATH
+via the WinGet filter — filter verified to hide jq); fresh default render exit 0
+(138 files) + rendered guard suite 24/0; protected-values render exit 0 + rendered
+suite 30/0; project-local guard suite 15/0 (stale live `.vibe/`, re-render deferred).
+Supersedes the slice-10 record at HEAD `a06ab7b` (121/0, including its mid-session
+jq-install transition note); earlier slice sections retain their own records.
 
 ## Fix status — slice 11 (L-17 TAB-in-sqsafe render validation; L-18/L-19 documentation), 2026-12-22, branch fix/bash-surface-audit-findings
 
@@ -1536,3 +1537,8 @@ regression; re-runs on both paths are the record.
 - **Project-local `bash test/vibe-config.tests.sh`:** **15/0** exit 0 (tests the stale live `.vibe/` copy; re-render still deferred).
 - **Personas:** security-auditor **APPROVE** (all bypass probes measured closed — `\t`, `\u0009`, raw byte, case variants, all six names, duplicate keys, forged transport; 2 pre-existing LOWs recorded as proposed L-26/L-27 above; ADR-005 D1 addendum written per its recommendation); code-reviewer **APPROVE** (0 Critical/Required; optionals recorded above); comment-hunter — 1 contradiction found and **fixed** (the L-17 comment at render-templates.sh:522 overclaimed the TAB-truncation mechanism for all six sqsafe names; corrected to name PROTECTED_DIR_LIST + class-wide defense-in-depth), 0 deletable comments, 0 MUST-KILL refactor targets.
 - **Red-green record:** pin (1) full-suite RED pre-fix (/c/tmp/slice11/red-suite.log); pin (2) corrected mid-slice after the value-typo incident (correction append above) and re-verified RED via the unfixed HEAD engine (extracted with `git show`) + GREEN via the fixed engine; pin (3) passes pre/post by design. Post-fix behavior measured directly: TAB forms abort rc=1, ok:false, naming the value and tab, 0 files written; well-formed six-name values render rc=0 (138 files).
+
+## Documentation currency follow-up (append, 2026-12-22, human direction)
+
+- Human directed an in-place refresh of three doc spots after slice 11 (commit `6e16dc6`): (1) the plan doc's Status header (docs/plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md) — was "Slice 7 is the next task", now records slices 0–11 done + the post-slice-11 queue; (2) the consolidated status table above — L-17/L-18/L-19 rows updated to their slice-11 outcomes, L-26/L-27 rows added, verification-of-record updated to HEAD `6e16dc6` (the append-only rule is waived for this table by this direction; all earlier appends remain untouched); (3) ADR-005 D1's `sqsafe` bullet amended inline (TAB + six names) with the Consequences addendum reworded to match. This supersedes the slice-11 status line above that said the D1 bullet was "left untouched as the historical decision record".
+- The delta is docs-only (docs/plans/, docs/analyses/, docs/adr/); no test reads these files' content (verified by grep over test/ — docs appear only in comments and string literals), and rendering does not read docs/ (the install map covers templates/ + stack/ only), so the slice-11 gate set stands.
