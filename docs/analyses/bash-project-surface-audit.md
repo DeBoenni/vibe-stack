@@ -1134,3 +1134,39 @@ docker/podman on the Debian machine); the duplicate-key first-wins contract
 - **Duplicate-key first-wins contract (residual c, HUMAN DECISION POINT ~line 871):
   carried forward.** Human direction: tackle before slice 8, context to be explained
   before deciding. See the next section when recorded.
+
+## Fix status — duplicate-key contract (residual c) DECIDED, 2026-12-22, branch fix/bash-surface-audit-findings
+
+**Human decision (2026-12-22): residual (c) CONFIRMED AS DOCUMENTED — the awk scanner
+keeps first-wins; the residual is accepted. No scanner change.** The residual pin test
+(test/templates.tests.ps1, "L-2 residual pins") keeps its assertions; only its
+"pending human decision" wording was updated to record this decision.
+
+**Basis — reachability upgraded from inferred to documented.** The slice-6b record
+(~line 830) called "Vibe re-serializes, duplicates unreachable" inferred/UNVERIFIED.
+Checked against the authoritative source (the vibe:vibe skill, "Hooks — Wire protocol"
+section, loaded in-session 2026-12-22): its pre_tool payload example shows tool_input
+as a JSON object ("tool_input": {"command": "ls"}), and it documents that raw argument
+text appears only as tool_input_raw when the model's arguments are not a JSON object —
+with tool_input then null, so the hooks extract nothing and fail open by design.
+pre_tool/post_tool payloads therefore carry tool_input as a PARSED JSON object. A
+parsed object cannot contain duplicate keys (any parser collapses them), and the hook
+receives the same object the tool executes, so hook inspection and execution cannot
+diverge on duplicates on the live wire. Documented behavior, not a direct live-wire
+measurement (no hook-stdin logs exist to measure one).
+
+**Where the divergence can still bite (accepted residual):** hand-crafted or manual
+payloads piped directly to the hooks on jq-absent machines (this Windows host, minimal
+Linux) — the awk path is first-wins there while strict parsers are last-wins.
+Escalates to Medium only if a future runner pipes raw duplicate-key JSON to the hooks.
+Observation (not decided here): the same wire-protocol argument applies to residual
+(b) (escaped key names — Vibe's parser decodes key escapes before the hook sees them).
+
+**Also in this change:** the three "older mawk untested" comments in
+skills/vibe-stack-init/scripts/render-templates.sh annotated as accepted out of scope
+(see "Human decisions — residual scope" above). Current comment spans after
+annotation: jsonlib.awk header lines 138-143, parse_string_raw NUL comment lines
+271-278, json_no_nul comment lines 633-640. Citation note: the slice-7 section above
+cites 138-143 and 271-278, which are unchanged and still exact (net-0 line shift);
+its json_no_nul citation "633-640" was off-by-one as committed (pre-annotation span
+633-639) and is exact only in the post-annotation layout.
