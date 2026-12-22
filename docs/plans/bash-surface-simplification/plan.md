@@ -254,7 +254,7 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 0: decision records
 
-- [ ] Task 0.1: write ADR-007 (D1 + D2 plus the dependency-posture comparison from section 5,
+- [x] Task 0.1: write ADR-007 (D1 + D2 plus the dependency-posture comparison from section 5,
   reflecting the section 12 decisions), update the ADR-002 accepted trades,
   `docs/runtime-environments.md`, `README.md`, `CHANGELOG.md`, and the manifest version plus
   migrations note (decision 6). Record the D4/D5 deferral, the D6 to D8 decisions, and the
@@ -264,6 +264,11 @@ one session. All human decisions are recorded in section 12; no open questions r
   - Verification: `pwsh -NoProfile -File test/run-tests.ps1` green (docs-only change).
   - Dependencies: none. Files: `docs/adr/`, `docs/runtime-environments.md`, `README.md`,
     `CHANGELOG.md`, `stack/manifest.json`. Scope: M.
+  - Implementation note (2026-12-22): the new ADR is numbered **ADR-008**
+    (`docs/adr/ADR-008-jq-required-bash-floor.md`) — ADR-007 is the slice-8 protected-dir
+    record (`ADR-007-protected-dir-write-targets.md`). Every reference to "ADR-007" for the
+    jq/bash-floor decision in this plan means ADR-008. `plugin.json` is bumped together with
+    `stack/manifest.json` (the manifest tests pin them equal).
 
 ### Phase 1: D2 bash floor (independent, cheap)
 

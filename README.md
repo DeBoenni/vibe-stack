@@ -69,8 +69,9 @@ Full documentation: [docs/README.md](docs/README.md) —
 ## Quick start
 
 Verify the stack repo itself (repo surface, PowerShell) and preview what init would write
-(project surface, bash — identical commands on Windows via Git Bash, Linux and macOS;
-see [docs/runtime-environments.md](docs/runtime-environments.md)):
+(project surface, bash >= 5.2 with jq required — identical commands on Windows via Git Bash,
+Linux and macOS; see [docs/runtime-environments.md](docs/runtime-environments.md) and
+[ADR-008](docs/adr/ADR-008-jq-required-bash-floor.md)):
 
 ```sh
 pwsh -NoProfile -File test/run-tests.ps1
