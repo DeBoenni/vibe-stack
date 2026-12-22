@@ -79,8 +79,10 @@ $script:Bash = Find-Bash
 # jq presence changes hook JSON-parsing behavior (lib.sh jq fast paths are strict
 # parsers; the awk fallback is the approximate scanner). Test assertions that depend
 # on the parsing path branch on this flag: awk path measured on jq-absent machines
-# (this host); jq path measured on Debian 12 (jq 1.6, suite 117/0 with jq present,
-# 2026-12-22 — audit doc "Debian verification session"); jq absent on this host.
+# (this host before 2026-12-22 19:14 local, and re-verified with jq hidden from PATH
+# during slice 10); jq path measured on Debian 12 (jq 1.6, suite 117/0 with jq present,
+# 2026-12-22 — audit doc "Debian verification session") and on this host since the
+# WinGet jq 1.8.2 install of 2026-12-22 19:14 local (human-confirmed intentional).
 & $script:Bash -c 'command -v jq >/dev/null 2>&1' 2>$null
 $script:HookJsonJqPresent = ($LASTEXITCODE -eq 0)
 function Invoke-BashArgs([string[]]$bashArgs) {
@@ -1139,6 +1141,202 @@ A demo tool.
         }
     }
 
+    Test-Case 'slice 10 M-9: guard-shell force-push rule is separator-safe' {
+        # M-9 (docs/analyses/bash-project-surface-audit.md): the force-push rule's .*
+        # between push and the force flag crossed ; / && / | separators, denying benign
+        # compounds whose later segment merely mentions --force (measured pre-fix:
+        # 'git push origin feature-x && echo --force' -> DENY). Fix under test: the gap
+        # is bounded like Guard-Git-Commit's push rule ([^|;&]*). Newline does NOT bound
+        # the gap — patterns are stored one per line in the hook's $rules string, so a
+        # literal newline cannot appear in a pattern, and excluding [[:cntrl:]] would
+        # open a tab-separated bypass — documented jq-absent-only over-deny residual
+        # (fail-closed direction; jq-present machines truncate the command at line 1).
+        $proj = Join-Path $tmp2 'm9-shell-separators'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'git push --force origin main',
+            'git push -f origin main',
+            "git push --''force origin main",
+            'git push --""force origin main',
+            'git -C sub push --force origin main',
+            'git --git-dir=x push --force origin main',
+            'git push origin feature-x && git push --force origin main'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'git push origin feature-x && echo --force',
+            'git push origin feature-x; echo --force',
+            'git push origin feature-x | grep --force',
+            'git push origin feature-x && echo done',
+            'git -C push --force status'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign compound must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'slice 10 M-10: guard-git-commit denies refspec-less pushes' {
+        # M-10 (audit doc; scope decided by human 2026-12-22): bare 'git push' and
+        # 'git push <remote>' with no refspec push to the upstream — on the default
+        # branch with an upstream that is the default branch, bypassing the
+        # push-to-default rule (measured pre-fix: 'git push' -> ALLOW). Fix under
+        # test: a new rule denies a push SEGMENT (bounded by | ; & or a newline) that
+        # carries at most one non-flag word. It matches against the command plus a
+        # newline sentinel: on MSYS2/newlib a \> word boundary matching at
+        # end-of-string cannot be followed by a $ assertion (measured on this host),
+        # and the sentinel makes the segment bound match a real byte on every regex
+        # engine. The word count excludes flag arguments of the argument-taking
+        # push options (-o/--push-option/--receive-pack/--exec/--recurse-submodules,
+        # mandatory-argument pairs), redirection tokens (2>/dev/null, 2>&1, >log)
+        # and #-comments (# joins the segment bound class) — measured bypasses of
+        # the first version ('git push -o ci.skip origin', 'git push origin # note',
+        # 'git push origin 2>/dev/null' each executed a real refspec-less push while
+        # every guard allowed). Accepted consequences (documented in the hook):
+        # single-operand refspec-only pushes ('git push <branch>') and flag-only
+        # forms like 'git push --tags' deny (textually indistinguishable from the
+        # decided deny scope); 'git push --repo=<remote> <refspec>' denies (--repo
+        # counts as a plain flag; its space form allows correctly); commands merely
+        # mentioning 'git push' deny whenever the text after 'push' up to the next
+        # segment bound forms at most one operand word — including most quoted
+        # mentions; only a quote immediately adjacent after 'push' blocks the match
+        # (mention class, fail-closed, same as the existing rules; human decision
+        # 2026-12-22).
+        $proj = Join-Path $tmp2 'm10-git-norefspec'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'git push',
+            'git push origin',
+            'git -C sub push',
+            'git -C sub push origin',
+            'git push --force',
+            'git push --force origin',
+            'git push --all',
+            'git push -o ci.skip origin',
+            'git push --receive-pack /tmp/rp origin',
+            'git push --recurse-submodules check origin',
+            'git push origin # note',
+            'git push origin 2>/dev/null',
+            'git push origin 2>&1 | tee /tmp/pushlog',
+            'git push --repo origin',
+            'git push "origin"',
+            'git commit -m "fix git push docs"',
+            'echo "git push now"',
+            # regression pin for the PRE-EXISTING push-to-default rule (two operands,
+            # so the M-10 rule itself allows this; the older rule denies it)
+            'git push origin main'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'git push origin feature-x',
+            'git -C sub push origin feature-x',
+            'git push -u origin feature-x',
+            'git push --delete origin feature-x',
+            'git push origin feature-x 2>&1 | tee /tmp/log',
+            'git push -o ci.skip origin feature-x',
+            'git push origin feature-x # ship it',
+            'git push --repo origin feature-x',
+            'echo "git push"',
+            'git -C push status',
+            'git -C push origin main',
+            'git status'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+        # multi-line probes: the JSON wire form carries the newline as \n; jq-absent
+        # machines decode it back to a real newline (awk path), jq machines truncate
+        # the value at the first line — both paths must give the same verdict here.
+        foreach ($cmd in @("git push`necho hi", "git push origin`necho hi")) {
+            $jsonCmd = $cmd -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n'
+            $payload = '{"tool_input":{"command":"' + $jsonCmd + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for multi-line '$cmd', got: $o"
+        }
+        foreach ($cmd in @("git push origin feature-x`necho hi")) {
+            $jsonCmd = $cmd -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n'
+            $payload = '{"tool_input":{"command":"' + $jsonCmd + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign multi-line command must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'slice 10 M-11: guard-shell rm root-delete covers multi-char dot targets' {
+        # M-11 (audit doc; scope confirmed by human 2026-12-22): the target
+        # alternation matched a single trailing character class, so multi-char dot
+        # targets slipped through (measured pre-fix: rm -rf ./, ./* , ./.git, .., ../,
+        # ../.. -> ALLOW while . / ~ -> DENY; '..' deletes the parent directory).
+        # Fix under test: the alternation consumes whole target words — bare . and
+        # .., all ./- and ../-prefixed targets, dot-globs (.* ..*), /* , ~ plus ~/
+        # and ~/*, and multi-slash roots (//+). Approved consequence: 'rm -rf ./build'
+        # denies (workaround: drop the ./ prefix; 'rm -rf build/' stays allowed).
+        # Out of scope, recorded as proposed L-20/L-21 in the audit doc: long-option
+        # flag clusters ('rm --recursive --force .') and trailing tokens
+        # ('rm -rf . # comment') still allow.
+        $proj = Join-Path $tmp2 'm11-shell-rm-dots'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'rm -rf .',
+            'rm -rf /',
+            'rm -rf ~',
+            'rm -rf *',
+            'rm -rf ./',
+            'rm -rf ./*',
+            'rm -rf ./.git',
+            'rm -rf ..',
+            'rm -rf ../',
+            'rm -rf ../..',
+            'rm -rf .*',
+            'rm -rf ~/',
+            'rm -rf ~/*',
+            'rm -rf //',
+            'rm -rf /*',
+            'rm -rf //*',
+            'rm -rf ./build'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'rm -rf build/',
+            'rm -rf build',
+            'rm -rf .gitignore',
+            'rm -rf ..foo',
+            'rm -rf ~/build',
+            'rm -rf /tmp',
+            'rm -rf /tmp/*',
+            'rm file.txt',
+            'rm -v file.txt'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+    }
+
     Test-Case 'rendered guard-git-commit denies a staged non-ASCII forbidden file (M-2 quotePath bypass)' {
         # M-2: git diff --cached --name-only quotePath-mangles a non-ASCII name into
         # "d\303\241ta.log" -- the surrounding quotes defeat the $ anchors, so the always-on
@@ -1310,10 +1508,11 @@ A demo tool.
         # path (comment-hunter F1): on the awk fallback the scanner does not validate
         # overall JSON well-formedness — a brace-matched tool_input object inside
         # garbage wrapper text is still found, so the parsed-but-invalid rules apply
-        # (empty config_name -> deny; measured on this jq-absent host). On the jq path
-        # the strict parser rejects the garbage-wrapped payload, extraction yields
-        # nothing and the hook fails open silent (jq path measured on Debian 12, jq
-        # 1.6, 2026-12-22; jq absent on this host). The
+        # (empty config_name -> deny; measured on this host with jq hidden from PATH).
+        # On the jq path the strict parser rejects the garbage-wrapped payload,
+        # extraction yields nothing and the hook fails open silent (jq path measured
+        # on Debian 12, jq 1.6, 2026-12-22, and on this host since the WinGet jq
+        # install of 2026-12-22 19:14 local). The
         # silent class is only 'no brace-matched tool_input object found' (awk path).
         $proj = Join-Path $tmp2 'l1r-garbage-wrap'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -1363,8 +1562,9 @@ json_has_key '{"a":{"config_name":1}}' config_name; echo "nested-only=$?"
         # red deliberately instead of silently. The first two assertions are
         # path-conditional (comment-hunter F1 class): the awk fallback is approximate,
         # the jq fast paths are strict parsers (decoded keys, last-wins duplicates) —
-        # awk path measured on this jq-absent host; jq path measured on Debian 12
-        # (jq 1.6, suite 117/0 with jq present, 2026-12-22).
+        # awk path measured on this host with jq hidden from PATH; jq path measured
+        # on Debian 12 (jq 1.6, suite 117/0 with jq present, 2026-12-22) and on this
+        # host since the WinGet jq 1.8.2 install of 2026-12-22 19:14 local.
         #  - residual (b): an escaped key name (comm\u0061nd) is invisible to the awk
         #    scanner needle search -> silent allow (under-deny vs a strict parser;
         #    accepted as a documented residual by human decision 2026-12-22 — on the
