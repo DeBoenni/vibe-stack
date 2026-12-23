@@ -52,7 +52,7 @@ Test-Case 'cross-references in stack/skills resolve (skill names, .vibe/skills p
         'code-reviewer', 'security-auditor', 'test-engineer',
         # hook names and COMMIT_POLICY values
         'guard-git-commit-push', 'run-tests-after-test-engineer', 'guard-shell',
-        'validate-subagent-spawn', 'review-verdict-notice', 'session-context', 'run-fast-checks',
+        'session-context', 'run-fast-checks',
         'pr-human-approval', 'agent-commits-per-slice', 'human-commits-only',
         # tool / package / rule names that appear in examples
         'eslint-disable', 'no-explicit-any', 'osv-scanner', 'pip-audit', 'prom-client',

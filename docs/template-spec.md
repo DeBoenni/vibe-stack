@@ -26,7 +26,7 @@ the templates listed in `skills/vibe-stack-init/references/install-map.json`:
   including an empty one — and any malformed `{{...}}` token (non-UPPER_SNAKE name, unterminated
   `{{`) is unresolved and aborts the render.
 - The engine validates values.json entries at render time (ADR-005): per-placeholder classes
-  reject shell metacharacters in shell/TOML/JSON contexts (refname, integer, number, enum,
+  reject shell metacharacters in shell/TOML/JSON contexts (refname, number, enum,
   sqsafe, dqsafe); markdown-only free text is unrestricted apart from the `{{ }}` rule.
 - The project manifest template is rendered last with three engine-supplied placeholders:
   `{{STACK_NAME}}`, `{{STACK_VERSION}}`, `{{GENERATED_FILES}}`.
@@ -92,9 +92,8 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 ## 5. Hook templates — `templates/hooks/`
 
 - `hooks.toml.template`: the hook skeletons (session-context, guard-shell,
-  guard-git-commit-push, validate-subagent-spawn, run-fast-checks, post_agent for tests/review
-  verdicts); `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, `{{REVIEW_PERSONA_MATCH}}`, persona names
-  from the chosen personas.
+  guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer);
+  `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, persona names from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
   templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{PROTECTED_DIR_LIST}}`,
   `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
@@ -108,8 +107,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 - `vibe-config.tests.sh.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
-  `{{DENY_SPAWN_SAMPLES}}`, `{{ALLOW_SPAWN_SAMPLES}}`, `{{DENY_PUSH_SAMPLES}}`,
-  `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
+  `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
 
 ## 7. Manifest template — `templates/manifest.json.template`
 

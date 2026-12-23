@@ -118,3 +118,14 @@ contexts are restricted; free-form command values get lossless escaping instead 
   `PROTECTED_DIR_LIST` actually flows into rule lines). Remaining C0 controls (`\u0000`–`\u001f`
   beyond the rejected four) still pass `sqsafe` via `\u00XX` escapes — recorded as proposed
   finding L-26 in the audit doc for a future slice.
+- **Addendum (Phase 4 of the bash-surface-simplification plan, 2026-12-23; security-auditor
+  LOW-2 recommendation):** the D6/D8 hook deletions removed three validated names and one
+  class from D1/D4 — `SPAWN_MIN_MESSAGE_LENGTH` (the only `integer`-class name; the class
+  itself is deleted), `PERSONA_NAME_LIST` (was `sqsafe`), `REVIEW_PERSONA_MATCH` (was
+  `dqsafe`), and `DENY_SPAWN_SAMPLES` / `ALLOW_SPAWN_SAMPLES` (were in the D4 heredoc
+  CR/EOF list). The D1/D4 bullets above still describe the pre-Phase-4 class list; this
+  addendum is the current truth. No bypass opens: no template references the removed names
+  (placeholders or comment defaults), so a stale values.json carrying them is inert —
+  `lookup()` only runs for names appearing in template text, and the removed names now
+  classify as `raw`, which is never substituted. Every remaining placeholder keeps its
+  class unchanged (verified site-by-site in the Phase-4 security review).
