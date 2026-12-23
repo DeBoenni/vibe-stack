@@ -90,7 +90,9 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   (arrays, `[[ ]]`, `printf -v`). Invoke as `bash .vibe/hooks/<Name>.sh` in `hooks.toml` — do
   not rely on the exec bit (`core.fileMode=false` on Windows). Scripts are standalone fresh
   processes per event; shared helpers live in `.vibe/hooks/lib.sh` (generic, sourced via
-  `. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"`), which provides JSON payload extraction (jq — required since
+  `. "${BASH_SOURCE[0]%/*}/lib.sh"` — builtin, no dirname spawn; the invocation contract
+  above always carries a slash, and a slash-less hand-invocation degrades to the documented
+  fail-open), which provides JSON payload extraction (jq — required since
   [ADR-008](adr/ADR-008-jq-required-bash-floor.md); a runtime without jq warns once and fails
   open), JSON escaping for output, and ERE matching via
   `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).

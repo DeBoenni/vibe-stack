@@ -34,7 +34,7 @@
 # (\-\-force), variable indirection, aliases and encoded payloads. Staged files are
 # listed NUL-separated (git -c core.quotePath=false diff --cached --name-only -z)
 # so non-ASCII names reach the patterns unquoted (M-2 class).
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 # L-2: one json_load call reads tool_input.command; the parsing contract (strict
 # parser, fail-open paths, warning behavior) is documented at json_load in lib.sh.
@@ -107,13 +107,13 @@ elif re_match_i "$pushNoRefspec" "${cmd}${M10_NL}"; then
 elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
 elif re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
-    forbiddenRaw=$(cat <<'EOF'
+    IFS= read -r -d '' forbiddenRaw <<'EOF' || true
 ^out[/\\]
 \.log$
 \.(nupkg|dll|zip)$
 {{FORBIDDEN_PATTERN_LIST}}
 EOF
-)
+    forbiddenRaw=${forbiddenRaw%$'\n'}
     # comma-separated values are accepted too: split into one ERE per entry, trimming spaces
     forbiddenPatterns=()
     while IFS= read -r line; do

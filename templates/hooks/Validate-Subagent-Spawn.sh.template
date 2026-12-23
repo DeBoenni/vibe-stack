@@ -23,7 +23,7 @@
 # Payload: JSON on stdin with tool_input.config_name / tool_input.message;
 # deny = exit 0 + {"decision":"deny","reason":"..."} on stdout, otherwise silent pass.
 # Runs under bash (see docs/adr/ADR-002).
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 # L-1/L-2: read the depth-1 tool_input keys with ONE jq call (json_load, lib.sh) — a
 # real parser, so shadow keys outside tool_input or nested inside it cannot be

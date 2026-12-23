@@ -1112,9 +1112,8 @@ printf 'rc=%s\n' "$?"
         # hidden from PATH, a guard hook emits exactly one system_message warning and
         # exits 0 WITHOUT denying — fail open per the hook contract. jq absence is
         # simulated by filtering jq's own directory out of PATH (on Windows that is
-        # the WinGet Links dir, so the MSYS runtime dirs stay usable; on Linux/macOS
-        # jq usually shares /usr/bin with dirname, so a dirname stub is prepended —
-        # dynamic linking resolves libc without PATH).
+        # the WinGet Links dir, so the MSYS runtime dirs stay usable). The hook sources
+        # lib.sh with builtins only, so no stub is needed on any platform.
         $proj = Join-Path $tmp2 'nojq-runtime'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
@@ -1127,42 +1126,23 @@ printf 'rc=%s\n' "$?"
         @'
 #!/usr/bin/env bash
 set -u
-bin=$1; hook=$2; payloadFile=$3
-mkdir -p "$bin"
+hook=$1; payloadFile=$2
 jqdir=$(dirname "$(command -v jq)")
 newpath=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$jqdir" | paste -sd: -)
-case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*)
-    # Windows: MSYS runtime dirs stay on PATH (dirname + cygwin DLLs); jq lives in
-    # the WinGet Links dir, which was filtered out.
-    ;;
-  *)
-    # Linux/macOS: jq usually shares /usr/bin with dirname, so provide a dirname
-    # stub (dynamic linking resolves libc without PATH).
-    cp "$(command -v dirname)" "$bin/dirname"
-    newpath="$bin:$newpath"
-    ;;
-esac
-# precondition: the simulation is only valid when jq is actually hidden AND the hook
-# can still source lib.sh (dirname available) — an inseparable host layout must fail
-# loud, not confusingly
+# precondition: the simulation is only valid when jq is actually hidden — an
+# inseparable host layout must fail loud, not confusingly. The hook sources lib.sh
+# with builtins only, so no dirname stub is needed on any platform.
 if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
   printf 'precondition-fail=jq-still-visible\n'
   exit 0
 fi
-if ( PATH="$newpath"; command -v dirname >/dev/null 2>&1 ); then
-  printf 'precondition-ok=1\n'
-else
-  printf 'precondition-fail=dirname-lost\n'
-  exit 0
-fi
+printf 'precondition-ok=1\n'
 out=$(PATH="$newpath" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
 rc=$?
 printf 'rc=%s\n%s\n' "$rc" "$out"
 '@ | Set-Content -LiteralPath $probe
-        $bin = Join-Path $proj 'bin'
-        $o = Invoke-Bash $probe @($bin, (ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
-        Assert-True ($o -match 'precondition-ok=1') "the no-jq simulation precondition must hold (jq hidden AND dirname available); an inseparable host layout fails here loudly instead of confusingly. output: $o"
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
+        Assert-True ($o -match 'precondition-ok=1') "the no-jq simulation precondition must hold (jq hidden); an inseparable host layout fails here loudly instead of confusingly. output: $o"
         Assert-True ($o -match 'rc=0') "hook must exit 0 (fail open). output: $o"
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less runtime must NOT deny (fail open), got: $o"
         Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
@@ -1440,6 +1420,119 @@ printf 'nul_rc=%s\n' "$?"
                 ForEach-Object { "$($_.Path):$($_.LineNumber)" }
         }
         Assert-Equal 0 $leftover.Count "deleted JSON helpers still referenced: $($leftover -join '; ')"
+    }
+
+    Test-Case 'Task 3.1 pin: no external-spawn leftovers (cat/head/sed/grep/dirname/awk/tr/cut/wc) in hook hot paths' {
+        # Failing-first pin for the spawn reduction (simplification plan Task 3.1
+        # acceptance): one hook run may spawn at most the jq call plus git where
+        # needed — no cat/head/sed/grep/dirname (or the S2 awk/tr/cut/wc) may remain
+        # in the hook sources. Code lines only (full-line comments excluded); the
+        # patterns match command positions ($(), pipes, line starts, backticks,
+        # command-prefixed) plus dirname anywhere (the lib.sh source line) and grep
+        # as a command word.
+        $hits = @()
+        foreach ($dir in 'stack/hooks', 'templates/hooks') {
+            foreach ($f in Get-ChildItem -LiteralPath (Join-Path $stackRoot $dir) -File) {
+                $text = (@(Get-Content -LiteralPath $f.FullName | Where-Object { $_ -notmatch '^\s*#' })) -join "`n"
+                foreach ($pattern in @(
+                    '\$\(\s*(cat|head|sed|grep|awk|tr|cut|wc|dirname)\b',
+                    '\|\s*(cat|head|sed|grep|awk|tr|cut|wc|dirname)\b',
+                    '^\s*(cat|head|sed|grep|awk|tr|cut|wc|dirname)\s',
+                    '`\s*(cat|head|sed|grep|awk|tr|cut|wc|dirname)\b',
+                    '\bcommand\s+(cat|head|sed|grep|awk|tr|cut|wc|dirname)\b',
+                    '\bdirname\b',
+                    '\bgrep\s'
+                )) {
+                    foreach ($m in [regex]::Matches($text, $pattern, [System.Text.RegularExpressions.RegexOptions]::Multiline)) {
+                        $hits += "$($f.Name): $($m.Value.Trim())"
+                    }
+                }
+            }
+        }
+        Assert-Equal 0 $hits.Count "external-spawn leftovers in hook hot paths: $($hits -join '; ')"
+    }
+
+    Test-Case 'Task 3.1 pin: regex_escape output stays byte-identical (builtin parity guard)' {
+        # Parity pin for the builtin regex_escape (plan Task 3.1): the escaped output
+        # must remain byte-identical to the previous sed form so deny patterns see the
+        # same text. Green before and after the rewrite — it guards the rewrite; the
+        # failing-first pin for the task is the spawn audit above.
+        $probe = Join-Path $tmp2 'regex-escape-parity-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+lib=$1
+. "$lib"
+while IFS= read -r t; do
+  printf '%s => %s\n' "$t" "$(regex_escape "$t")"
+done <<'EOF'
+main
+feature-x
+a.b
+a*b
+x[.]y
+C:\path
+a&b
+we!rd
+a/b
+fix/bash-surface
+^
+$
+(
+)
+{
+}
+?
++
+|
+a\.b
+x[y
+a|b&c
+EOF
+'@ | Set-Content -LiteralPath $probe
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath (Join-Path $stackRoot 'stack/hooks/lib.sh'))) 2>&1 | Out-String
+        $o = $o -replace "`r`n", "`n" # the bash->pwsh pipeline delivers CRLF; normalize before line-anchored matching
+        foreach ($pair in @(
+            'main => main', 'feature-x => feature-x', 'a.b => a\.b', 'a*b => a\*b',
+            'x[.]y => x\[\.\]y', 'C:\path => C:\\path', 'a&b => a\&b', 'we!rd => we!rd',
+            'a/b => a/b', 'fix/bash-surface => fix/bash-surface',
+            '^ => \^', '$ => \$', '( => \(', ') => \)', '{ => \{', '} => \}',
+            '? => \?', '+ => \+', '| => \|',
+            'a\.b => a\\\.b', 'x[y => x\[y', 'a|b&c => a\|b\&c'
+        )) {
+            # line-anchored: a regression that appends a suffix to the escaped output must fail
+            Assert-True ($o -match "(?m)^$([regex]::Escape($pair))$") "regex_escape parity: expected line '$pair'. output: $o"
+        }
+    }
+
+    Test-Case 'Task 3.1 pin: Session-Context truncates status at 50 entries with the total count' {
+        # Parity pin for the builtin head/grep replacement (plan Task 3.1): with more
+        # than 50 status entries the hook must emit exactly 50 status lines plus the
+        # "... (N entries total)" marker. Green before and after the rewrite. File
+        # names are zero-padded so alphabetical order equals numeric order.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-sctx-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            & git init -q $t
+            Assert-Equal 0 $LASTEXITCODE 'git init'
+            for ($i = 1; $i -le 60; $i++) {
+                [System.IO.File]::WriteAllText((Join-Path $t ("file{0:00}.txt" -f $i)), 'x')
+            }
+            $hook = Join-Path $stackRoot 'stack/hooks/Session-Context.sh'
+            Push-Location $t
+            try {
+                $out = ('{}') | & $script:Bash (ConvertTo-BashPath $hook) | Out-String
+            } finally { Pop-Location }
+            $doc = [System.Text.Json.JsonDocument]::Parse($out.Trim()) # output must be valid JSON
+            $ctx = $doc.RootElement.GetProperty('hook_specific_output').GetProperty('additional_context').GetString()
+            Assert-True ($ctx.Contains('(60 entries total)')) "the truncation marker must carry the total count. context: $ctx"
+            $statusLines = @($ctx -split "`n" | Where-Object { $_ -match '^\?\? file\d\d\.txt$' })
+            Assert-Equal 50 $statusLines.Count "exactly 50 status lines expected after truncation. context: $ctx"
+            Assert-True ($ctx.Contains('file50.txt')) "the 50th entry must survive truncation. context: $ctx"
+            Assert-False ($ctx.Contains('file51.txt')) "the 51st entry must be cut. context: $ctx"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 
     Test-Case 'ADR-008 D3 pin: no bash <= 4.3 empty-array idiom ([@]+ form) remains in hooks, lib.sh or init scripts' {

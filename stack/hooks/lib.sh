@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lib.sh — shared helpers for the vibe-stack hooks. Every hook in .vibe/hooks/ sources this
-# file:  . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
+# file:  . "${BASH_SOURCE[0]%/*}/lib.sh"  (fail open: if it is missing, the hook exits 0 silently).
 #
 # bash >= 5.2 (ADR-008 D3). Hook wire protocol (Vibe): JSON payload on stdin,
 # answer via exit code + stdout JSON, fail open on error. JSON parsing is jq-ONLY
@@ -127,8 +127,17 @@ json_load() {
 re_match()   { [[ $2 =~ $1 ]]; }
 re_match_i() { ( shopt -s nocasematch; [[ $2 =~ $1 ]] ); }
 
-# regex_escape <literal> — escape for embedding in an ERE pattern (/ is not special in ERE)
-regex_escape() { printf '%s' "$1" | sed 's/[][\.*^$(){}?+|&]/\\&/g'; }
+# regex_escape <literal> — escape for embedding in an ERE pattern (/ is not special in ERE).
+# Backslash first, so the backslashes the later substitutions introduce are not re-escaped
+# (parameter expansion does not rescan introduced text).
+regex_escape() {
+    local s=$1 c
+    s=${s//\\/\\\\}
+    for c in ']' '[' '.' '*' '^' '$' '(' ')' '{' '}' '?' '+' '|' '&'; do
+        s=${s//"$c"/"\\$c"}
+    done
+    printf '%s' "$s"
+}
 
 # normalize_cmd <string> — print the command string with empty quote concatenations
 # ('' and "") removed. Bash joins adjacent quoted fragments, so `--''force` executes
