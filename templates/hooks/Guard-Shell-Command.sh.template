@@ -33,11 +33,8 @@
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + {"decision":"deny",...}.
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
-# L-2: read the depth-1 tool_input.command with ONE jq call (json_load, lib.sh) — a
-# real parser, so a shadow key elsewhere in the payload or nested inside tool_input
-# cannot be inspected instead (structural, not scanner-based). jq missing (one
-# system_message warning, ADR-008 D2), an unparseable payload, or an absent
-# tool_input → json_load returns 1 → fail open silent.
+# L-2: one json_load call reads tool_input.command; the parsing contract (strict
+# parser, fail-open paths, warning behavior) is documented at json_load in lib.sh.
 json_load tool_input command || exit 0
 cmd=$JSON_command
 # strip empty quote concatenations ('' and "") so the patterns see the word bash
@@ -75,17 +72,13 @@ EOF
 # segment that merely mentions --force is not denied. Newline does NOT bound the
 # gap: patterns are stored one per line in $rules, so a literal newline cannot
 # appear in a pattern, and excluding [[:cntrl:]] would open a tab-separated
-# bypass — on jq-present machines json_load truncates the command at the first line,
-# so a later line is invisible to every rule; a jq-less runtime fails open before any
-# rule runs (ADR-008 D2), so the old jq-absent over-deny residual is moot.
+# bypass — json_load truncates the command at the first line (lib.sh doc block), so
+# a later line is invisible to every rule.
 rules="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*(--force|(^|[[:space:]])-f\>)${VIBE_TAB}force push is not allowed in this project
 $rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
 IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'
-# bash >= 5.2 floor (ADR-008 D3): a plain array expansion is safe under set -u on an
-# empty array; the old bash <= 4.3 graceful-degradation workaround (L-14) was removed
-# with the floor.
 for dir in "${protectedDirs[@]}"; do
     [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done
