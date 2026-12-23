@@ -6,8 +6,7 @@
 # answer via exit code + stdout JSON, fail open on error. JSON parsing is jq-ONLY
 # (ADR-008 D1, superseding ADR-002 D5's jq-optional invariant): jq is a required
 # prerequisite checked at init; at runtime a missing jq makes json_load emit ONE
-# system_message warning and return 1, so the hook fails open (ADR-008 D2). The awk
-# JSON fallback and the per-helper jq/awk branching are deleted.
+# system_message warning and return 1, so the hook fails open (ADR-008 D2).
 #
 # Keep this API stable: hook scripts rendered at init are project-owned and never overwritten
 # by vibe-stack-update, while lib.sh is class generic and may be refreshed by an update.
@@ -17,8 +16,8 @@
 # command must not take the hook down with a non-zero exit.
 # bash >= 5.2 is required (ADR-008 D3; vibe-stack-init's check-prerequisites.sh aborts
 # below 5.2): on bash >= 4.4 a plain array expansion over an EMPTY array is safe under
-# set -u, so the old bash <= 4.3 empty-array workaround (L-14) is not used anywhere.
-# macOS stock bash 3.2 remains out of scope per ADR-002.
+# set -u, so no empty-array guard is needed anywhere. macOS stock bash 3.2 remains out
+# of scope per ADR-002.
 set -u
 
 VIBE_TAB=$'\t'
@@ -52,32 +51,43 @@ emit_context()  { printf '{"hook_specific_output":{"additional_context":"%s"}}\n
 
 # json_load <scope> <key>... — the ONLY JSON extraction in the hooks: ONE jq call reads
 # the payload on stdin and sets one global per key. <scope> is a dotted path below the
-# root (e.g. tool_input) or . for the root itself; keys must be valid shell identifiers.
-# Per key it sets JSON_<key> (the string value, "" when absent or not a string) and
-# JSON_<key>_PRESENT (1 when the key is present in the scope object, 0 when absent —
-# distinguishes a present-but-empty key from an absent one, L-1). Returns 1 — the caller
-# fails open — when jq is missing (after emitting ONE system_message warning, ADR-008 D2),
-# when the payload is unparseable (jq is a strict parser), or when the scope object is
-# absent or not an object. Because jq is a real parser, a shadow key elsewhere in the
-# payload or nested inside the scope object cannot be inspected instead of the direct
-# key (L-2 is structural now, not scanner-based); duplicate keys are last-wins (strict
-# JSON, same as the old jq path). Values are truncated at the first line — the
-# pre-ADR-008 jq-path behavior (head -n 1), kept so the deny-matrix strength is
-# unchanged. On Windows jq writes stdout in text mode (\n -> \r\n) and the old
-# path's $( ) capture stripped the trailing \r\n, so one trailing \r is stripped
-# here as well — without it a multi-line command keeps a stray \r that changes
-# rule matching (measured: the M-10 refspec-less push rule stopped matching
-# 'git push\r'). Records travel NUL-separated (mapfile -d '') so embedded
-# newlines survive the transfer; a \u0000 inside a value would split a record —
-# bash variables cannot hold NUL anyway (the old $( ) path dropped it too),
-# fail-open either way.
+# root (e.g. tool_input) or . for the root itself; keys must be valid shell identifiers
+# (enforced — both are interpolated into the jq program text, so a violation fails open
+# here instead of injecting jq program text). Per key it sets JSON_<key> (the string
+# value, "" when absent or not a string) and JSON_<key>_PRESENT (1 when the key is
+# present in the scope object, 0 when absent — the L-1 present-vs-absent distinction).
+# Returns 1 — the caller fails open — when: jq is missing (ONE system_message warning
+# per hook run, ADR-008 D2); jq is present but environmentally broken (same warning
+# shape; an unparseable payload with a working jq stays silent, L-1); the payload is
+# unparseable; the scope object is absent or not an object; a scope/key argument
+# violates the identifier contract; or a decoded NUL inside a value splits a record
+# (the record-count invariant catches any split — otherwise every subsequent
+# value/PRESENT assignment misaligns). Because jq is a real parser, a shadow key
+# elsewhere in the payload or nested inside the scope object cannot be inspected
+# instead of the direct key (L-2 is structural now, not scanner-based); duplicate keys
+# are last-wins (strict JSON, same as the old jq path). Values are truncated at the
+# first line — the pre-ADR-008 jq-path behavior (head -n 1), kept so the deny-matrix
+# strength is unchanged. On Windows jq writes stdout in text mode (\n -> \r\n) and the
+# old path's $( ) capture stripped the trailing \r\n, so one trailing \r is stripped
+# here as well — without it a multi-line command keeps a stray \r that changes rule
+# matching (measured: the M-10 refspec-less push rule stopped matching 'git push\r').
+# The strip is unconditional: on binary-stdout platforms a value genuinely ending in
+# \r loses it too — fail-closed, never a bypass. Records travel NUL-separated
+# (mapfile -d '') so embedded newlines survive the transfer.
 json_load() {
     local __scope=$1; shift
     if ! command -v jq >/dev/null 2>&1; then
         emit_sysmsg "jq is required by vibe-stack hooks (ADR-008) but is not on PATH — this hook fails open WITHOUT its JSON-based rules. Install jq: winget install jqlang.jq (Windows), apt install jq (Debian/Ubuntu), dnf install jq (Fedora), brew install jq (macOS)."
         return 1
     fi
-    local __path='' __k __prog
+    if [[ $__scope != . && ! $__scope =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+        return 1
+    fi
+    local __k
+    for __k in "$@"; do
+        [[ $__k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
+    done
+    local __path='' __prog
     [[ $__scope == . ]] || __path=.$__scope
     __prog=". as \$root | (\$root$__path) as \$s | ["
     __prog+='($s | type == "object" | if . then "1" else "0" end)'
@@ -88,7 +98,17 @@ json_load() {
     __prog+='] | .[] + "\u0000"'
     local -a __rec=()
     mapfile -d '' -t __rec < <(jq -j "$__prog" 2>/dev/null)
-    [[ ${__rec[0]-} == 1 ]] || return 1
+    if [[ ${__rec[0]-} != 1 ]]; then
+        # only the scope flag "0" (scope absent or not an object) is a demonstrated
+        # working jq that stays silent (decided); any other first record — empty or
+        # garbage — probes jq's health, asserting the probe OUTPUT so a no-op or
+        # stdout-noisy broken jq warns instead of failing open silently
+        if [[ ${__rec[0]-} != 0 && $(printf '{}' | jq -e -j '1' 2>/dev/null) != 1 ]]; then
+            emit_sysmsg "jq is required by vibe-stack hooks (ADR-008) but the jq on PATH is not working (hook JSON parsing needs a functional jq >= 1.6) — this hook fails open WITHOUT its JSON-based rules. Install jq: winget install jqlang.jq (Windows), apt install jq (Debian/Ubuntu), dnf install jq (Fedora), brew install jq (macOS)."
+        fi
+        return 1
+    fi
+    [[ ${#__rec[@]} -eq $((1 + 2*$#)) ]] || return 1
     local __i=1 __name __val
     for __name in "$@"; do
         __val=${__rec[$__i]-}

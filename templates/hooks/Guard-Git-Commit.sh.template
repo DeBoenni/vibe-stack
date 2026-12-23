@@ -36,11 +36,8 @@
 # so non-ASCII names reach the patterns unquoted (M-2 class).
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
 
-# L-2: read the depth-1 tool_input.command with ONE jq call (json_load, lib.sh) — a
-# real parser, so a shadow key elsewhere in the payload or nested inside tool_input
-# cannot be inspected instead (structural, not scanner-based). jq missing (one
-# system_message warning, ADR-008 D2), an unparseable payload, or an absent
-# tool_input → json_load returns 1 → fail open silent.
+# L-2: one json_load call reads tool_input.command; the parsing contract (strict
+# parser, fail-open paths, warning behavior) is documented at json_load in lib.sh.
 json_load tool_input command || exit 0
 cmd=$JSON_command
 # strip empty quote concatenations ('' and "") so the patterns see the word bash
@@ -76,9 +73,8 @@ branchEsc=$(regex_escape "$defaultBranch")
 # literal newline cannot appear, this rule is inline script, so the segment bound
 # can treat a newline as the separator bash actually uses — without it, a later
 # line's words would merge into the segment and smuggle a bare push past the
-# rule (json_load truncates the command at the first line on every machine now
-# that parsing is jq-only, ADR-008 D1; a jq-less runtime fails open before any
-# rule runs, ADR-008 D2). The match runs against the command plus a
+# rule (json_load truncates the command at the first line — see the json_load doc
+# block in lib.sh). The match runs against the command plus a
 # newline SENTINEL: on MSYS2/newlib a \> word boundary matching at end-of-string
 # cannot be followed by a $ assertion, so the sentinel makes the segment bound
 # match a real byte instead of asserting end-of-string after \> (matching a
@@ -136,8 +132,6 @@ EOF
     # matches a forbidden pattern; return 1 when under a fixture dir or matching nothing.
     is_forbidden_staged_path() {
         local path=$1 d esc pat
-        # bash >= 5.2 floor (ADR-008 D3): a plain array expansion is safe under set -u on
-        # an empty array; the old bash <= 4.3 workaround (L-14) was removed with the floor.
         for d in "${fixtureDirs[@]}"; do
             [[ -n $d ]] || continue
             esc=$(regex_escape "${d%/}")   # a trailing slash would require a double separator
