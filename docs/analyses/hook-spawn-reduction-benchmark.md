@@ -21,8 +21,8 @@ with the limiter named (plan section 10 risk row: targets are hypotheses until m
 
 ## Method (benchmark-checklist)
 
-- Both sides are **freshly rendered** projects: pre = `git archive eb65606` (pre-Task-3.1)
-  extracted to a temp dir and rendered with its own engine; post = HEAD `02cf349` rendered with
+- Both sides are **freshly rendered** projects: pre = `git archive de41b1d` (pre-Task-3.1)
+  extracted to a temp dir and rendered with its own engine; post = HEAD `d09c6da` rendered with
   the current engine. The repo's own `.vibe/` dogfood copies are stale by design (human
   decision 2026-12-23) and were NOT measured.
 - Render commands (project roots pre-created with `mkdir -p`):
@@ -44,7 +44,7 @@ with the limiter named (plan section 10 risk row: targets are hypotheses until m
 
 ## Results
 
-| Measurement | Pre-3.1 (eb65606) | Post-3.1 (02cf349) | Delta |
+| Measurement | Pre-3.1 (de41b1d) | Post-3.1 (d09c6da) | Delta |
 |---|---|---|---|
 | Default render, allow payload, median of 5 | 195.7 ms (range 182.5–204.3) | 131.2 ms (range 130.3–141.2) | −64.5 ms (−33%) |
 | Protected-dirs render (`PROTECTED_DIR_LIST=C:/protected`), allow payload, median of 5 | 275.4 ms (range 260.0–295.3) | 183.6 ms (range 180.2–196.9) | −91.8 ms (−33%) |
