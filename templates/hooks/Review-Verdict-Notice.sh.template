@@ -4,7 +4,7 @@
 # system message so the verdict is visible without re-reading the report.
 # Exit 0 with empty stdout (no finding) = silent pass-through.
 # Runs under bash (see docs/adr/ADR-002).
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 # One jq call (json_load, lib.sh) reads the top-level response_text; jq missing (one
 # system_message warning, ADR-008 D2) or an unparseable payload → fail open silent.

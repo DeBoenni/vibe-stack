@@ -31,7 +31,7 @@
 # default: PROTECTED_DIR_LIST =
 #
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + {"decision":"deny",...}.
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 # L-2: one json_load call reads tool_input.command; the parsing contract (strict
 # parser, fail-open paths, warning behavior) is documented at json_load in lib.sh.
@@ -56,13 +56,13 @@ if declare -F normalize_cmd >/dev/null; then cmd=$(normalize_cmd "$cmd"); fi
 # defeats the anchor, same L-21 mechanism), the `--` end-of-options marker
 # (`rm -rf -- .`, L-22), `~user` homes (L-23) and dot-globs beyond
 # .* /..* (`.??*`, L-24).
-rules=$(cat <<'EOF'
+IFS= read -r -d '' rules <<'EOF' || true
 \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+	input data is never evaluated as code (security checklist)
 \<rm[[:space:]]+(-[a-z]*[rf][a-z]*[[:space:]]+)+(\.\.?([/][^[:space:]]*|[*])?|\*|/+|~([/][*]?)?|--no-preserve-root|/+\*)[[:space:]]*$	refusing recursive/force delete of the working tree root or everything
 \<rm\>[^|;&]*--no-preserve-root	refusing rm --no-preserve-root
 {{FORBIDDEN_COMMAND_RULES}}
 EOF
-)
+rules=${rules%$'\n'}
 # The force-push rule is prepended outside the quoted heredoc so it can interpolate
 # GIT_GLOBAL_OPTS from lib.sh: git global options (-C/-c/--git-dir/...) between
 # `git` and `push` must not hide a force push from the pattern (M-1 class).
