@@ -1,15 +1,20 @@
 # Plan: bash surface simplification
 
-> **Status: proposed (2026-12-22), revision 3 (2026-12-22).** Not implemented. Revision 3
-> records the human decisions on all seven former open questions (section 12): D1 confirmed,
-> runtime-without-jq behavior confirmed, D6 shape fixed (delete, rule to prose), D8 decided
-> (drop), version bump confirmed, sequencing confirmed, and an engine rewrite recorded as a
-> follow-up plan after this simplification (section 6). Revision 2 had deferred D4/D5, added
-> D6 to D8, recorded the industry comparison (section 5), and applied staleness fixes.
-> Implementation goes on a new branch off `fix/bash-surface-audit-findings` (HEAD `51722f2`
-> at revision time). Performance numbers were measured on 2026-12-22 on Windows + Git Bash
-> (bash 5.3.20, gawk 5.4.2, jq absent, 20 cores), one run each unless noted, so treat them as
-> ballpark. They predate audit slices 8, 10, and 11; re-measure at implementation time.
+> **Status: implemented (2026-12-23), revision 4 (2026-12-23).** All tasks ticked; every
+> blocked item carries a recorded reason inline. Implemented on branch
+> `feat/bash-surface-simplification` (base `c857b7f`): commits `6ff6691` (Task 4.1 record),
+> `e29cb58` (Phase 0), `f75431e` (Phase 1), `8f04d02` (Phase 2), `eb65606` (review closure),
+> `02cf349` (Task 3.1), `41374f9` (Task 3.2), `7e97d1c` (Phase 4: D6/D8 deletions + D7 keep
+> record), plus the Task 5.1 metrics record. Revision 4 records the executed state: hooks
+> 7 → 5, hook-surface bash −34%, one JSON implementation, one hook run 195.7 ms (pre-Task-3.1,
+> same timing primitives, cross-session) → 126 ms median, full suite 127/0 green, fresh-render
+> guard suite 20/0. Remaining gaps, all recorded inline: the Debian (mawk) verification run
+> (no Linux host in session — standing gate, section 11), the dogfood `.vibe/` refresh
+> (human-initiated, decision 2026-12-23), and human review via PR (never push to main; do not
+> tag 0.6.0 before the merge). Performance numbers were measured on Windows + Git Bash (bash
+> 5.3.20, gawk 5.4.2, jq 1.8.2); after-column timings are medians of 5 per the benchmark
+> checklist, before-column suite figures are single-run section-3 records (see the Task 5.1
+> record).
 
 ## 1. Goal
 
@@ -356,7 +361,10 @@ one session. All human decisions are recorded in section 12; no open questions r
     `templates/tests/vibe-config.tests.sh.template`, `test/vibe-config.tests.sh`, `.vibe/`.
     Scope: M.
 - Checkpoint 2: suite green on Windows + Debian (mawk) with jq present; rendered guard suite
-  green; the H-2 payload is denied via the jq path.
+  green; the H-2 payload is denied via the jq path. — **Met on Windows, Debian blocked**:
+  suite green on Windows, rendered guard suite green, H-2 denied via the jq path (Task 2.3
+  record); the Debian (mawk) leg is blocked — no Linux host in session (standing gate,
+  section 11).
 
 ### Phase 3: D3 spawn reduction
 
@@ -412,7 +420,9 @@ one session. All human decisions are recorded in section 12; no open questions r
 - Checkpoint 3: hook run under 100 ms measured. — **Measured and missed**
   (Task 3.2 note): 131.2 ms median on this machine, limiter named in
   `docs/analyses/hook-spawn-reduction-benchmark.md`; the D3 win itself is measured
-  (195.7 → 131.2 ms median). Suite green.
+  (195.7 → 131.2 ms median). Suite green. Phase 5 re-measured the same byte-identical hook
+  at 126 ms median (single-side cross-session, within recorded drift — see the Task 5.1
+  record).
 
 ### Phase 4: hook deletions (D6 to D8; D6 and D8 decided, D7 gated on verification)
 
@@ -541,15 +551,30 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 5: measure the result
 
-- [ ] Task 5.1: record the after-state in `docs/analyses/`: lines of bash, hook count,
+- [x] Task 5.1: record the after-state in `docs/analyses/`: lines of bash, hook count,
   hook-side JSON implementations, one hook run in ms, full suite in seconds, each next to the
   section 3 baseline.
   - Acceptance: before/after numbers recorded with the benchmark checklist method (median of
     5 runs for timings).
   - Dependencies: Checkpoint 4. Files: `docs/analyses/` (new record). Scope: S.
+
+  **Implementation record (2026-12-23):** recorded in
+  `docs/analyses/bash-surface-simplification-metrics.md`. Headline numbers: hook-surface
+  bash 842 → 556 lines (−34%), lib.sh 341 → 177, hooks 7 → 5, JSON implementations 2 → 1,
+  one hook run 195.7 → 126 ms median (same timing primitives, single-side cross-session).
+  Drift control, the honest negatives (slower suite wall times, the missed 100 ms target)
+  and the limiter decomposition live in that record's Method and Honest notes — the
+  canonical site. Debian (mawk) run still outstanding.
 - Checkpoint 5: complexity metrics improved (fewer hooks, one JSON implementation, smaller
   `lib.sh`); suite green; deferred D4/D5 and the engine-rewrite follow-up re-evaluated with
-  the new baseline (section 6).
+  the new baseline (section 6). — **Met on Windows, Debian blocked**: hooks 7 → 5, JSON
+  implementations 2 → 1, lib.sh 341 → 177 lines, hook-surface bash −34%; suite green
+  (127/0). Re-evaluation of the deferrals with the new baseline (Task 5.1 record): D4/D5
+  stay deferred — suite wall time went UP (252.8 s median vs 185 s prior solo; causes in
+  the metrics record's Honest notes), so the test-speed follow-up is now better motivated,
+  not less; the engine rewrite stays a separate follow-up plan (decision 3) — the engine
+  (`render-templates.sh`, 905 lines of bash with embedded awk) stays out of scope for this
+  plan. Debian (mawk) run still outstanding — no Linux host in session.
 
 ## 10. Risks and mitigations
 
@@ -720,3 +745,25 @@ before committing:
 Post-fix verification: templates.tests.ps1 120/0, skills.tests.ps1 4/0 (single-file runs),
 then the full suite and fresh-render guard suite re-run on the final tree (results in the
 commit message).
+
+### Round 4 — reviewers on the Phase-5 diff (Task 5.1 + finalize, 2026-12-23)
+
+code-reviewer: APPROVE (2 Optional, 2 Nits). security-auditor: APPROVE (1 LOW, 2 INFO).
+comment-hunter: NOT CLEAN (5 findings + 2 minor, docs-only prose hygiene). All addressed
+before committing:
+
+| Finding | Disposition |
+|---|---|
+| CR Optional: "identical method" claim vs the Task 3.2 record (which also interleaved A/B sides and deny-checked) | deny-payload spot-check added (exactly one deny); claim scoped to "same timing primitives" with the interleaving difference stated |
+| CR Optional: hook-count row could confuse a spot-checker opening the stale dogfood `.vibe/hooks.toml` (still 7) | clarifying clause added (stale per human decision 2026-12-23) |
+| CR Nit: header "195.7 → 126 ms" compresses provenance (195.7 is pre-Task-3.1, not branch-base) | "pre-Task-3.1" qualifier added |
+| SA LOW: "identical method"/"controlled comparison" overstates drift control (single-side cross-session vs the reference's interleaved A/B) | reworded in all locations: same timing primitives, drift control NOT replicated, the drift-controlled comparison attributed to the Task 3.2 record (195.7 → 131.2 ms); 126 vs 131.2 ms on byte-identical code recorded as cross-session drift |
+| SA INFO: blanket "all timings median of 5" vs single-run before-cells | intro scoped to after-column; before-cells annotated "(single run)" / "(single contaminated run)" / "(single prior solo record)" |
+| SA INFO: Checkpoint 2 lacked the Debian-blocked annotation the other checkpoints carry | annotation added |
+| SA pre-existing observation: the Task 4.1 verification record (commit 6ff6691, not in this diff) contains a Windows user path and session ID | deferred — historical verification record, append-only rule; flagged for the human |
+| CH: Revision-3 history narration in the status header | sentence deleted (decisions live at their canonical site, section 12); header keeps current status + provenance |
+| CH: suite-grew + jq-cost rationale told 3x (metrics Honest notes, Task 5.1 record, Checkpoint 5) | plan passages trimmed to headline numbers + pointer; canonical site = metrics record Honest notes |
+| CH: limiter decomposition told 3x; ~44 vs ~50 ms script-work residual could read as contradictory across the two records | decomposition kept once (metrics Method bullet) with an explicit cross-reference explaining the residual as cross-session drift; plan record drops to a pointer; Honest notes 3 reduced to one line |
+| CH: "~300 ms not comparable" caveat told 4x | Honest notes 4 deleted (intro caveat + table cell carry it) |
+| CH: Checkpoint 5 factual error — "the engine is 905 lines of awk and untouched by this plan" | fixed: "`render-templates.sh`, 905 lines of bash with embedded awk, stays out of scope"; "untouched" dropped (the branch delta is 906 → 905) |
+| CH minor: header median-of-5 clause blanket; Checkpoint 3 vs header 131.2/126 ms reader confusion | header clause scoped to after-column; Checkpoint 3 pointer to the Phase-5 re-measurement added |
