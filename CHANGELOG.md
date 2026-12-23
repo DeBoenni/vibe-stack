@@ -6,7 +6,7 @@ recorded `stack.version`.
 
 ## Unreleased
 
-- Bash surface simplification (`docs/plans/bash-surface-simplification/plan.md`, decision
+- Bash surface simplification (`docs/plans/bash-project-surface/bash-surface-simplification/plan.md`, decision
   record: `docs/adr/ADR-008-jq-required-bash-floor.md`, supersedes ADR-002 D5's jq-optional
   invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it or
   with a non-functional one (functional probe), naming the per-OS install command; at runtime
@@ -28,7 +28,7 @@ recorded `stack.version`.
 
 ## 0.5.1 — bash modernization follow-up
 
-- Follow-up to the 0.5.0 bash switch (`docs/plans/bash-modernization-followup/plan.md`):
+- Follow-up to the 0.5.0 bash switch (`docs/plans/bash-project-surface/bash-modernization-followup/plan.md`):
   the two scripts that missed the switch (`idea-refine.sh`, `log.sh`) are modernized
   (`[[ ]]`, `printf`; `log.sh` also had CRLF line endings, which abort bash off Windows),
   all six pipe-to-while loops became process substitution, and the listed external

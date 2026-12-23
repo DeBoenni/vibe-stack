@@ -25,7 +25,7 @@ Get complexity down first, test speed second. Combine:
 
 1. Option A (D1): make jq a required prerequisite of the project surface and delete the awk
    JSON fallback in `stack/hooks/lib.sh`. This re-opens the jq-optional invariant (ADR-002
-   D5, re-confirmed in `docs/plans/bash-modernization-followup/plan.md` section 8); the
+   D5, re-confirmed in `docs/plans/bash-project-surface/bash-modernization-followup/plan.md` section 8); the
    human confirmed the re-opening on 2026-12-22 (section 12, decision 1).
 2. Option C (D2): enforce bash >= 5.2 at init and delete the bash <= 4.3 compatibility
    idioms. The human declared bash <= 4.3 out of scope on 2026-12-22; this plan encodes that

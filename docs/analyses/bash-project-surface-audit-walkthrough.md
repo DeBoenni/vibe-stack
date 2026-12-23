@@ -4,7 +4,7 @@
 > written for junior developers. The full evidence lives in
 > [bash-project-surface-audit.md](bash-project-surface-audit.md) (every claim there is marked
 > *measured* = actually executed, or *inferred* = read from code). The work plan lives in
-> [../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md](../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md).
+> [../plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md](../plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md).
 > This walkthrough explains **what broke, why it mattered, what we changed, and which test
 > now guards each fix** — without the auditor jargon.
 
@@ -222,7 +222,7 @@ cd /tmp/vibe-stack-demo && bash test/vibe-config.tests.sh
 
 - [bash-project-surface-audit.md](bash-project-surface-audit.md) — the full audit: every
   finding with repro commands, evidence labels, and per-slice fix status.
-- [../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md](../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md) — the slice plan and done criteria.
+- [../plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md](../plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md) — the slice plan and done criteria.
 - [../adr/ADR-004-lf-eol-pin-and-manifest-hashing.md](../adr/ADR-004-lf-eol-pin-and-manifest-hashing.md),
   [../adr/ADR-005-render-time-value-validation.md](../adr/ADR-005-render-time-value-validation.md),
   [../adr/ADR-006-deny-matrix-semantics.md](../adr/ADR-006-deny-matrix-semantics.md) — the design
