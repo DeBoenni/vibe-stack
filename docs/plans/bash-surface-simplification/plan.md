@@ -397,10 +397,22 @@ one session. All human decisions are recorded in section 12; no open questions r
     comment fixed, audit pin widened; regex_escape byte-parity independently fuzz-verified
     on 51,000 inputs); comment-hunter 5 flags (1 stale comment, 4 phrase trims — all
     applied; the failing-first narration keeps were convention-keeps per section 13).
-- [ ] Task 3.2: re-measure one hook run (target under 100 ms, median of 5 runs per the
+- [x] Task 3.2: re-measure one hook run (target under 100 ms, median of 5 runs per the
   benchmark checklist) and record the result in `docs/analyses/`.
   - Dependencies: Task 3.1. Files: `docs/analyses/` (new record). Scope: S.
-- Checkpoint 3: hook run under 100 ms measured; suite green.
+  - Implementation note (2026-12-23): recorded in
+    `docs/analyses/hook-spawn-reduction-benchmark.md`. **Target missed, win real**: one
+    Guard-Shell-Command run (default render, allow payload) went from 195.7 ms to 131.2 ms
+    median (5 alternating runs per side, ranges non-overlapping) — but the under-100 ms target
+    is not met on this machine. Limiter named per the benchmark checklist: jq startup ~57 ms +
+    bash startup ~25 ms + ~50 ms script work (json_load construction + ERE rule matching);
+    removing the jq spawn would mean abandoning jq (decided, section 12 decision 1). The
+    section 3 baseline (~300 ms) was measured jq-absent and predates slices 8/10/11, so the
+    honest before is the pre-3.1 render measured here. Debian run still outstanding.
+- Checkpoint 3: hook run under 100 ms measured. — **Measured and missed**
+  (Task 3.2 note): 131.2 ms median on this machine, limiter named in
+  `docs/analyses/hook-spawn-reduction-benchmark.md`; the D3 win itself is measured
+  (195.7 → 131.2 ms median). Suite green.
 
 ### Phase 4: hook deletions (D6 to D8; D6 and D8 decided, D7 gated on verification)
 
