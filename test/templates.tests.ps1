@@ -1082,15 +1082,26 @@ A demo tool.
                 foreach ($cmd in 'winget install jqlang.jq', 'apt install jq', 'dnf install jq', 'brew install jq') {
                     Assert-True ($out.Contains($cmd)) "abort message must name '$cmd'. output: $out"
                 }
-                # control: a jq stub on the restricted PATH passes the gate
-                $jqStub = Join-Path $bin $(if ($IsWindows) { 'jq.exe' } else { 'jq' })
-                [System.IO.File]::WriteAllText($jqStub, '')
-                if (-not $IsWindows) { & chmod +x $jqStub; Assert-Equal 0 $LASTEXITCODE 'chmod jq stub' }
-                $out = & $script:Bash $check 2>&1 | Out-String
-                Assert-Equal 0 $LASTEXITCODE "git+jq stubs must pass the gate. output: $out"
             } finally {
                 $env:PATH = $oldPath
             }
+            # control: the REAL jq reachable on the restricted PATH passes the gate
+            # (the gate runs a functional probe; see the present-but-non-functional jq
+            # test below). Runs outside the restricted-PATH block and locates jq's dir
+            # through bash, not pwsh Get-Command: the suite guarantees jq on PATH for
+            # bash (every jq-path hook test depends on it), while pwsh's own PATH may
+            # not list it depending on how the suite was launched.
+            $ctl = Join-Path $t 'jqgate-control.sh'
+            @'
+#!/usr/bin/env bash
+set -u
+bin=$1; check=$2
+jqdir=$(dirname "$(command -v jq)")
+PATH="$bin:$jqdir" "$BASH" "$check"
+printf 'rc=%s\n' "$?"
+'@ | Set-Content -LiteralPath $ctl
+            $o = Invoke-Bash $ctl @((ConvertTo-BashPath $bin), (ConvertTo-BashPath $check)) 2>&1 | Out-String
+            Assert-True ($o -match 'rc=0') "git stub + real jq must pass the gate. output: $o"
         } finally {
             Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -1132,29 +1143,291 @@ case "$(uname -s)" in
     newpath="$bin:$newpath"
     ;;
 esac
+# precondition: the simulation is only valid when jq is actually hidden AND the hook
+# can still source lib.sh (dirname available) — an inseparable host layout must fail
+# loud, not confusingly
+if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
+  printf 'precondition-fail=jq-still-visible\n'
+  exit 0
+fi
+if ( PATH="$newpath"; command -v dirname >/dev/null 2>&1 ); then
+  printf 'precondition-ok=1\n'
+else
+  printf 'precondition-fail=dirname-lost\n'
+  exit 0
+fi
 out=$(PATH="$newpath" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
 rc=$?
 printf 'rc=%s\n%s\n' "$rc" "$out"
 '@ | Set-Content -LiteralPath $probe
         $bin = Join-Path $proj 'bin'
         $o = Invoke-Bash $probe @($bin, (ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
+        Assert-True ($o -match 'precondition-ok=1') "the no-jq simulation precondition must hold (jq hidden AND dirname available); an inseparable host layout fails here loudly instead of confusingly. output: $o"
         Assert-True ($o -match 'rc=0') "hook must exit 0 (fail open). output: $o"
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less runtime must NOT deny (fail open), got: $o"
         Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
         Assert-True ($o -match 'jq is required') "the warning must name jq and the install commands, got: $o"
     }
 
+    Test-Case 'ADR-008 D1: check-prerequisites.sh aborts when jq is present but NOT functional (functional probe)' {
+        # Pins the functional jq probe (plan section 13, SA-M1): the presence-only gate
+        # let a broken, too-old (jq < 1.6 has no -j flag), or no-op jq pass init, after
+        # which every hook failed open SILENTLY — all JSON-based rules dead with no
+        # warning. The probe asserts the OUTPUT, not just the exit status. Failing-first:
+        # pre-fix the gate passed (exit 0) for both stub shapes below.
+        $check = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/check-prerequisites.sh'
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-jqprobe-$([guid]::NewGuid())"
+        $bin = Join-Path $t 'bin'
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        try {
+            $gitStub = Join-Path $bin $(if ($IsWindows) { 'git.exe' } else { 'git' })
+            [System.IO.File]::WriteAllText($gitStub, '')
+            if (-not $IsWindows) { & chmod +x $gitStub; Assert-Equal 0 $LASTEXITCODE 'chmod git stub' }
+            if ($IsWindows) {
+                # a real PE that ignores its args and exits 1: present, executable, non-functional.
+                # Failure-mode note: on some Windows versions the copied false.exe may fail via a
+                # missing msys-2.0.dll rather than a clean exit 1 (Git's usr\bin is off the
+                # restricted PATH) — the assertions hold either way; verified clean on this
+                # host (no dialog, exit 1).
+                $falseExe = (Get-Command false.exe -ErrorAction SilentlyContinue).Source
+                if (-not $falseExe) { $falseExe = Join-Path (Split-Path $script:Bash) 'false.exe' }
+                Assert-True (Test-Path $falseExe) 'false.exe must be available for the non-functional jq stub'
+                Copy-Item -LiteralPath $falseExe -Destination (Join-Path $bin 'jq.exe')
+            } else {
+                $jqStub = Join-Path $bin 'jq'
+                [System.IO.File]::WriteAllText($jqStub, "#!/bin/sh`nexit 1`n")
+                & chmod +x $jqStub; Assert-Equal 0 $LASTEXITCODE 'chmod jq stub'
+            }
+            $oldPath = $env:PATH
+            try {
+                $env:PATH = $bin
+                $out = & $script:Bash $check 2>&1 | Out-String
+                Assert-True ($LASTEXITCODE -ne 0) "a present-but-non-functional jq must abort the gate. output: $out"
+                Assert-True ($out -match 'WORKING jq') "the abort must name the functional-probe failure. output: $out"
+                foreach ($cmd in 'winget install jqlang.jq', 'apt install jq', 'dnf install jq', 'brew install jq') {
+                    Assert-True ($out.Contains($cmd)) "abort message must name '$cmd'. output: $out"
+                }
+            } finally {
+                $env:PATH = $oldPath
+            }
+            # no-op shape: a jq that exits 0 WITHOUT output must also abort — the probe
+            # asserts the output, not just the exit status (plan section 13).
+            # Pre-fix the exit-status-only probe let this shape pass the gate. Runs as a
+            # bash probe outside the restricted-PATH block (pwsh's PATH may not resolve
+            # chmod/true.exe depending on how the suite was launched); the probe writes
+            # and chmods the script stub itself and restricts PATH for the gate run.
+            # Extensionless shebang scripts execute on Git Bash — proven by the
+            # noisy/noop stub test below.
+            $noopProbe = Join-Path $t 'noop-gate-probe.sh'
+            @'
+#!/usr/bin/env bash
+set -u
+bin=$1; check=$2
+cat > "$bin/jq" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 0
+EOF
+chmod +x "$bin/jq"
+# prepend, not replace: the stub must shadow the real jq AND still execute (its
+# shebang needs env to find bash) — a replaced PATH would abort for the wrong reason
+out=$(PATH="$bin:$PATH" "$BASH" "$check" 2>&1)
+printf 'rc=%s\n%s\n' "$?" "$out"
+'@ | Set-Content -LiteralPath $noopProbe
+            $o = Invoke-Bash $noopProbe @((ConvertTo-BashPath $bin), (ConvertTo-BashPath $check)) 2>&1 | Out-String
+            Assert-True ($o -match 'rc=1') "a no-op jq (exit 0, no output) must abort the gate. output: $o"
+            Assert-True ($o -match 'WORKING jq') "the abort must name the functional-probe failure. output: $o"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'ADR-008 D2: a present-but-broken jq emits ONE system_message warning per hook run and fails open (no deny)' {
+        # Pins the broken-jq runtime warning (plan section 13, SA-M1): pre-fix, a jq
+        # that is on PATH but fails (too old for -j, corrupted install) made json_load
+        # return 1 SILENTLY — every JSON-based rule dead, indistinguishable from
+        # enforcement. json_load probes jq's environmental health on the failure path
+        # and warns (same shape as the jq-missing warning) only when jq itself is
+        # broken; an unparseable payload with a working jq stays silent (decided L-1,
+        # pinned by the L-1 regression test). Failing-first: pre-fix the broken-jq run
+        # emitted no system_message at all.
+        $proj = Join-Path $tmp2 'brokenjq-runtime'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $payloadFile = Join-Path $tmp2 'brokenjq-payload.json'
+        [System.IO.File]::WriteAllText($payloadFile, '{"tool_input":{"command":"git status"}}', [System.Text.UTF8Encoding]::new($false))
+        $probe = Join-Path $tmp2 'brokenjq-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+bin=$1; hook=$2; payloadFile=$3
+mkdir -p "$bin"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    if ! command -v false.exe >/dev/null 2>&1; then printf 'precondition-fail=false.exe-missing\n'; exit 0; fi
+    cp "$(command -v false.exe)" "$bin/jq.exe"
+    ;;
+  *)
+    printf '#!/bin/sh\nexit 1\n' > "$bin/jq"
+    chmod +x "$bin/jq"
+    ;;
+esac
+printf 'precondition-ok=1\n'
+out=$(PATH="$bin:$PATH" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
+rc=$?
+printf 'rc=%s\n%s\n' "$rc" "$out"
+'@ | Set-Content -LiteralPath $probe
+        $bin = Join-Path $proj 'bin'
+        $o = Invoke-Bash $probe @($bin, (ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
+        Assert-True ($o -match 'precondition-ok=1') "the broken-jq stub precondition must hold (false.exe available on Windows). output: $o"
+        Assert-True ($o -match 'rc=0') "hook must exit 0 (fail open). output: $o"
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a broken-jq runtime must NOT deny (fail open), got: $o"
+        Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
+        Assert-True ($o -match 'jq is required') "the warning must name jq and the install commands, got: $o"
+    }
+
+    Test-Case 'ADR-008 D1/D2: no-op and stdout-noisy broken jq stubs still warn (probes assert output, not just exit status)' {
+        # Pins the probe hardening (plan section 13): the init gate and the
+        # json_load health probe assert the probe OUTPUT ('1'), not only the exit
+        # status, and the runtime probe runs unless the first record is the
+        # demonstrated-working scope flag "0" — so a no-op jq (exit 0, no output) and
+        # a stdout-noisy jq (emits garbage, then fails) both warn instead of failing
+        # open silently. The noisy stub answers the gate probe correctly by design and
+        # breaks only at runtime — the silent-fail-open shape from the SA-M1 finding.
+        # Failing-first: pre-fix both shapes failed open with no system_message, and
+        # the no-op shape passed the init gate.
+        $lib = ConvertTo-BashPath (Join-Path $stackRoot 'stack/hooks/lib.sh')
+        $check = ConvertTo-BashPath (Join-Path $stackRoot 'skills/vibe-stack-init/scripts/check-prerequisites.sh')
+        $probe = Join-Path $tmp2 'jqstub-shapes-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+bin=$1; lib=$2; check=$3; shape=$4
+mkdir -p "$bin"
+if [[ $shape == noisy ]]; then
+  cat > "$bin/jq" <<'EOF'
+#!/usr/bin/env bash
+input=$(cat)
+case "$input" in
+  *'"a":1'*) printf '1'; exit 0 ;;
+  *) printf 'BANNER\n'; exit 1 ;;
+esac
+EOF
+else
+  cat > "$bin/jq" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 0
+EOF
+fi
+chmod +x "$bin/jq"
+. "$lib"
+out=$(PATH="$bin:$PATH" json_load tool_input command <<< '{"tool_input":{"command":"git status"}}')
+rc=$?
+warnings=$(printf '%s' "$out" | grep -c system_message)
+PATH="$bin:$PATH" "$BASH" "$check" >/dev/null 2>&1
+gaterc=$?
+printf 'shape=%s rc=%s warnings=%s gate_rc=%s\n' "$shape" "$rc" "$warnings" "$gaterc"
+'@ | Set-Content -LiteralPath $probe
+        foreach ($shape in 'noisy', 'noop') {
+            $bin = Join-Path $tmp2 "jqstub-$shape-bin"
+            $o = Invoke-Bash $probe @((ConvertTo-BashPath $bin), $lib, $check, $shape) 2>&1 | Out-String
+            Assert-True ($o -match "shape=$shape rc=1 warnings=1") "a $shape broken jq must emit exactly ONE warning and fail open (rc 1). output: $o"
+            if ($shape -eq 'noop') {
+                Assert-True ($o -match 'gate_rc=1') "a no-op jq must abort the init gate (output-asserting probe). output: $o"
+            } else {
+                Assert-True ($o -match 'gate_rc=0') "the noisy stub answers the gate probe correctly by design and passes init. output: $o"
+            }
+        }
+    }
+
+    Test-Case 'ADR-008 D1: json_load enforces its identifier contract for scope and keys' {
+        # Pins the identifier-contract enforcement (plan section 13, CR-O1/SA-L3): the
+        # documented contract "keys must be valid shell identifiers" was not enforced —
+        # scope and keys are interpolated into the jq program text. json_load validates
+        # both and returns 1 on violation. Failing-first: pre-fix a scope with a
+        # trailing space extracted normally (rc 0) and a dotted key extracted a nested
+        # value (rc 0, the printf -v identifier error being non-fatal).
+        $probe = Join-Path $tmp2 'jsonload-contract-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+lib=$1
+. "$lib"
+# herestrings, not pipelines: a pipeline would run json_load in a subshell and its
+# JSON_* assignments would not propagate to this shell
+json_load tool_input command <<< '{"tool_input":{"command":"git status"}}'
+printf 'valid_rc=%s valid_val=%s\n' "$?" "$JSON_command"
+json_load 'tool_input ' command <<< '{"tool_input":{"command":"git status"}}'
+printf 'trailingscope_rc=%s\n' "$?"
+json_load tool_input a.b <<< '{"tool_input":{"a":{"b":"nested"}}}'
+printf 'dotkey_rc=%s\n' "$?"
+'@ | Set-Content -LiteralPath $probe
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath (Join-Path $stackRoot 'stack/hooks/lib.sh'))) 2>&1 | Out-String
+        Assert-True ($o -match 'valid_rc=0 valid_val=git status') "the valid call must still work. output: $o"
+        Assert-True ($o -match 'trailingscope_rc=1') "a scope violating the identifier contract must be rejected (rc 1). output: $o"
+        Assert-True ($o -match 'dotkey_rc=1') "a key violating the identifier contract must be rejected (rc 1). output: $o"
+    }
+
+    Test-Case 'ADR-008 D1: json_load fails open cleanly when a decoded NUL inside a value would split a record' {
+        # Pins the record-count invariant (plan section 13, CR-O2/SA-L2): a decoded
+        # \u0000 inside a value acts as a record separator and misaligns every
+        # subsequent value/PRESENT assignment. json_load checks the record count
+        # against 1 + 2*keys and returns 1 on any mismatch. Failing-first: pre-fix the
+        # NUL payload returned rc 0 with misassigned variables.
+        $payloadFile = Join-Path $tmp2 'nul-payload.json'
+        [System.IO.File]::WriteAllText($payloadFile, '{"tool_input":{"command":"git\u0000status"}}', [System.Text.UTF8Encoding]::new($false))
+        $probe = Join-Path $tmp2 'jsonload-nul-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+lib=$1; payload=$2
+. "$lib"
+json_load tool_input command < "$payload"
+printf 'nul_rc=%s\n' "$?"
+'@ | Set-Content -LiteralPath $probe
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath (Join-Path $stackRoot 'stack/hooks/lib.sh')), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
+        Assert-True ($o -match 'nul_rc=1') "a NUL-split record must fail open cleanly (rc 1). output: $o"
+    }
+
+    Test-Case 'ADR-008 D3: check-prerequisites.sh rejects malformed simulated versions cleanly (usage exit 2)' {
+        # Pins the simulated-version validation (plan section 13, CR-N1/N2): the numeric
+        # regex allowed leading zeros ("08"), which (( )) reads as octal — an arithmetic
+        # error that let the gate sail through (exit 0) instead of the clean usage exit.
+        # The regex is now ^(0|[1-9][0-9]*)$; this pins the usage path (exit 2 + usage
+        # message) for malformed input and the documented single-argument semantics.
+        # Failing-first: pre-fix "08" passed the regex and the gate returned 0.
+        $check = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/check-prerequisites.sh'
+        $out = Invoke-Bash $check @('08', '0') 2>&1 | Out-String
+        Assert-Equal 2 $LASTEXITCODE "leading-zero major must be a usage error (exit 2). output: $out"
+        Assert-True ($out -match 'usage:') "the usage message must print. output: $out"
+        $out = Invoke-Bash $check @('x', '0') 2>&1 | Out-String
+        Assert-Equal 2 $LASTEXITCODE "non-numeric major must be a usage error (exit 2). output: $out"
+        Assert-True ($out -match 'usage:') "the usage message must print. output: $out"
+        # single-argument semantics (documented in the script header): the simulated
+        # major pairs with the host's real minor version
+        $out = Invoke-Bash $check @('4') 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "simulated major 4 must abort below the floor (exit 1). output: $out"
+        Assert-True ($out -match 'bash >= 5\.2') "the abort must name the floor. output: $out"
+    }
+
     Test-Case 'ADR-008 D1 pin: one jq call site in lib.sh, one json_load call per parsing hook, no deleted-helper leftovers' {
         # Structural pin for the single-pass extraction (plan D1/D3): lib.sh must
-        # contain exactly one jq invocation (inside json_load) plus the one
-        # command -v jq presence gate, each parsing hook template must call
-        # json_load exactly once, and no reference to the deleted awk-era helpers
-        # may remain in the hook sources.
-        $lib = Get-Content -LiteralPath (Join-Path $stackRoot 'stack/hooks/lib.sh')
-        $code = @($lib | Where-Object { $_ -notmatch '^\s*#' })
-        Assert-Equal 1 @($code | Where-Object { $_ -match 'jq -j' }).Count "exactly one jq invocation expected in lib.sh"
-        Assert-Equal 1 @($code | Where-Object { $_ -match 'command -v jq' }).Count "exactly one jq presence gate expected in lib.sh"
-        Assert-Equal 0 @($code | Where-Object { $_ -match 'jq -(r|c|e)\b' }).Count "no old-style jq invocation forms may remain in lib.sh"
+        # contain exactly one jq extraction invocation plus the one functional probe
+        # (failure path only) and the one command -v jq presence gate, each parsing
+        # hook template must call json_load exactly once, and no reference to the
+        # deleted awk-era helpers may remain in the hook sources. Occurrence counts,
+        # not line counts: two invocations on one line must not count as one.
+        $libRaw = Get-Content -LiteralPath (Join-Path $stackRoot 'stack/hooks/lib.sh') -Raw
+        $codeText = (@($libRaw -split "`n" | Where-Object { $_ -notmatch '^\s*#' })) -join "`n"
+        Assert-Equal 1 ([regex]::Matches($codeText, [regex]::Escape('jq -j "'))).Count "exactly one jq extraction invocation expected in lib.sh"
+        Assert-Equal 1 ([regex]::Matches($codeText, [regex]::Escape("jq -e -j '1'"))).Count "exactly one jq functional probe expected in lib.sh (runs on the failure path only)"
+        Assert-Equal 1 ([regex]::Matches($codeText, 'command -v jq')).Count "exactly one jq presence gate expected in lib.sh"
+        Assert-Equal 0 ([regex]::Matches($codeText, 'jq -(r|c)\b')).Count "no old-style jq invocation forms may remain in lib.sh"
+        Assert-Equal 1 ([regex]::Matches($codeText, 'jq -e\b')).Count "the only jq -e usage may be the functional probe literal (a future jq -e extraction without -j must not evade the pins)"
         foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit', 'Validate-Subagent-Spawn', 'Review-Verdict-Notice') {
             $lines = Get-Content -LiteralPath (Join-Path $stackRoot "templates/hooks/$t.sh.template")
             $calls = @($lines | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '\bjson_load\b' })

@@ -8,9 +8,10 @@ recorded `stack.version`.
 
 - Bash surface simplification (`docs/plans/bash-surface-simplification/plan.md`, decision
   record: `docs/adr/ADR-008-jq-required-bash-floor.md`, supersedes ADR-002 D5's jq-optional
-  invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it,
-  naming the per-OS install command; at runtime a missing jq emits one system_message warning
-  and the hooks fail open per the contract. **bash >= 5.2 is enforced at init** and the
+  invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it or
+  with a non-functional one (functional probe), naming the per-OS install command; at runtime
+  a missing or broken jq emits one system_message warning per hook run and the hooks fail open
+  per the contract. **bash >= 5.2 is enforced at init** and the
   bash <= 4.3 compatibility idioms (the L-14 empty-array form) are deleted. Hook-side JSON
   parsing becomes jq-only: the awk fallback in `stack/hooks/lib.sh` is removed (one JSON
   implementation, single-pass extraction, roughly halved `lib.sh`). Hooks drop from 7 to 5:

@@ -25,9 +25,9 @@ simplification plan's goal is complexity down first: one JSON implementation, a 
 halved `lib.sh`, fewer hooks, the deny-matrix at its current strength.
 
 The human confirmed on 2026-12-22 (plan section 12, decisions 1 and 2): jq becomes a required
-prerequisite, and a runtime without jq emits one system_message warning and then fails open
-per the hook contract. The human also declared bash <= 4.3 out of scope, encoded here as a
-checked bash >= 5.2 floor (decision D2 below).
+prerequisite, and a runtime without jq emits one system_message warning per hook run and then
+fails open per the hook contract. The human also declared bash <= 4.3 out of scope, encoded here
+as a checked bash >= 5.2 floor (decision D2 below).
 
 Dependency posture (swarm research, plan section 5): requiring jq makes vibe-stack stricter on
 hook dependencies than every surveyed agent, none of which require more than a plain shell.
@@ -38,12 +38,19 @@ The human accepted this on 2026-12-22; the H-2 evidence carries the decision.
 - **D1 — jq is a required prerequisite.** `vibe-stack-init` checks `command -v jq` before
   rendering and aborts with per-OS install commands: `winget install jqlang.jq` on Windows,
   `apt install jq` on Debian/Ubuntu, `dnf install jq` on Fedora, `brew install jq` on macOS.
-  jq is a ~4 MB static binary, not shipped with Git for Windows. `stack/hooks/lib.sh` deletes
+  jq is a ~4 MB static binary, not shipped with Git for Windows. The gate also runs a
+  functional probe (`printf '{"a":1}' | jq -e -j '.a'`, output-asserting): a present-but-broken,
+  pre-1.6 (no `-j` flag), or no-op jq aborts at init instead of failing open silently at
+  runtime (plan section 13). The probes target accidental breakage, not adversarial PATH
+  control — an attacker who can place an executable named `jq` on PATH already has code
+  execution as the user (ADR-006 D4 threat model). `stack/hooks/lib.sh` deletes
   the awk JSON scanner and the `_JSON_TOPSCAN` machinery, the per-helper `command -v jq`
   branching, and the `declare -F` degradation guards for JSON helpers; JSON extraction becomes
   single-pass (one jq call per hook run emits every key the hook needs).
-- **D2 — runtime without jq:** one system_message warning, then fail open per the hook
-  contract (exit code + stdout JSON; plan section 12 decision 2). A jq-less machine gets no
+- **D2 — runtime without jq:** one system_message warning per hook run, then fail open per the
+  hook contract (exit code + stdout JSON; plan section 12 decision 2). The same warning shape
+  covers a jq that is present but environmentally broken (plan section 13); an
+  unparseable payload with a working jq stays silent (L-1). A jq-less machine gets no
   deny-matrix enforcement at all — louder and more honest than the old silent
   escape-mangling bypass (H-2).
 - **D3 — bash >= 5.2 enforced at init.** `vibe-stack-init` checks `BASH_VERSINFO` and aborts

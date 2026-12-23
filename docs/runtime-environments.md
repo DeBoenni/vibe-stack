@@ -38,11 +38,12 @@ Consequences of the rule:
   Vibe itself prefers Git Bash for its shell tools and only falls back to PowerShell when Git
   Bash is absent, in which case bash hooks cannot run (they fail open with a UI warning). On
   Linux/macOS, bash is part of the OS. `vibe-stack-init` checks `command -v bash`, the bash
-  version (aborts below 5.2), and `command -v jq` before rendering; when jq is missing it
-  aborts with per-OS install commands (`winget install jqlang.jq` on Windows, `apt install jq`
+  version (aborts below 5.2), and `command -v jq` plus a functional probe before rendering;
+  a missing, broken, or pre-1.6 jq aborts with per-OS install commands
+  (`winget install jqlang.jq` on Windows, `apt install jq`
   on Debian/Ubuntu, `dnf install jq` on Fedora, `brew install jq` on macOS) — see
-  [ADR-008](adr/ADR-008-jq-required-bash-floor.md). At runtime, a missing jq emits one
-  system_message warning and the hooks then fail open per the hook contract.
+  [ADR-008](adr/ADR-008-jq-required-bash-floor.md). At runtime, a missing or broken jq emits
+  one system_message warning per hook run and the hooks then fail open per the hook contract.
 - **Maintainer of the vibe-stack repo:** + `pwsh` 7 (winget/apt/brew; preinstalled on
   GitHub-hosted runners) to run `test/run-tests.ps1`. On Windows, run it **from Git Bash**
   (or with Git's `usr\bin` on PATH): the suite executes the bash engine, whose child processes

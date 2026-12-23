@@ -514,3 +514,86 @@ results can still block individual deletions (D6, D7) per the risk table in sect
    `fix/bash-surface-audit-findings` now that slices 8/10/11 have landed; coordinate with the
    proposed L-20 to L-25 slice if it starts first (both edit guard templates); test speed
    (D4/D5) and the engine rewrite (decision 3) come after this simplification.
+
+## 13. Review closure record (2026-12-23)
+
+Three report-only reviewers ran on `c857b7f..HEAD` (the four commits at handoff):
+code-reviewer (verdict REQUEST CHANGES), security-auditor (PASS with conditions: 0 Critical /
+0 High / 1 Medium / 4 Low), and comment-hunter (report from the previous session, ~94
+flaggable comment lines, 4 MUST-KILL targets). Dispositions below; "commit A" is the
+review-closure commit on this branch. Per the standing process, every later phase diff gets
+its own code-reviewer + security-auditor + comment-hunter pass before committing.
+
+### Addressed in commit A
+
+| Finding | Disposition |
+|---|---|
+| CR-R2: AGENTS.md still said "jq optional" and omitted jq from the hook dependency list | AGENTS.md updated: jq required (ADR-008 D1), bash >= 5.2 (D3); the render engine keeps awk (ADR-003) |
+| SA-M1 (MEDIUM): a present-but-broken or pre-1.6 jq (no `-j`) passed the presence-only init gate and then failed open SILENTLY at runtime | (a) `check-prerequisites.sh` now runs a functional probe (`printf '{"a":1}' \| jq -e -j '.a'`) and aborts naming the install commands; (b) `json_load` probes jq's environmental health on the failure path and emits the same one-warning-per-hook-run shape only when jq itself is broken — an unparseable payload with a working jq stays silent (decided L-1). Failing-first tests pin both |
+| CR-O1 + SA-L3: `json_load`'s "keys must be valid shell identifiers" contract was documented but not enforced (scope/keys are interpolated into the jq program text) | `json_load` validates scope (`.` or dotted identifiers) and keys (identifiers) and returns 1 on violation; failing-first test (trailing-space scope, dotted key) |
+| CR-O2 + SA-L2: a decoded NUL inside a value splits a NUL-separated record and misaligns subsequent value/PRESENT assignments; the comment's "fail-open either way" was inaccurate | record-count invariant (`1 + 2*keys`) returns 1 on any split; comment corrected; failing-first test (`\u0000` payload) |
+| CR-O5: the trailing-CR strip is unconditional, so a value genuinely ending in `\r` loses it on binary-stdout platforms (fail-closed) | documented in the `json_load` doc block; conditioning the strip on detected CRLF deferred (machinery, fail-closed direction, no bypass) |
+| CR-N1: the simulated-version regex allowed leading zeros ("08" → octal arithmetic error, gate sailed through with exit 0) | regex tightened to `^(0\|[1-9][0-9]*)$`; failing-first test |
+| CR-N2: usage exit 2 documented but unpinned; single-argument semantics undocumented | pinned (exit 2 + usage message; a single argument pairs the simulated major with the host's real minor, now documented in the script header) |
+| CR-N3: the structural pin counted matching lines, not occurrences | pin now counts regex occurrences |
+| CR-N4: "one system_message warning" read as per-session; it is per hook run (fresh process per event) | reworded in `docs/runtime-environments.md`, ADR-008, CHANGELOG, and the manifest migrations note |
+| CR-O3: the no-jq runtime test assumed jq's directory is separable from dirname's | the probe now asserts its own precondition (jq hidden AND dirname available) and fails loud on inseparable layouts |
+| CH-1: bash-floor/empty-array comment in 4 copies | the lib.sh header keeps ONE canonical invariant rationale (plain array expansion safe under `set -u` on bash >= 4.4; floor enforced at init); the two guard-template site copies deleted; change-history phrasing dropped. The Validate-Subagent-Spawn copy goes with the Task 4.2 deletion |
+| CH-2: `json_load` contract restated at 4 call sites | the two surviving guard call sites now carry a one-line pointer to the lib.sh doc block; the other two go with the Tasks 4.2/4.4 deletions |
+| CH-3: "truncates at first line / jq-less fails open" echoed in >= 6 places | trimmed to short pointers at the two rule-design sites (Guard-Git-Commit M-10, Guard-Shell force-push); the canonical statement stays in the lib.sh doc block |
+| SA-L4: security-checklist.md threat model still described the jq-optional/awk architecture | verified the GENERIC sources (`templates/references/security-checklist.md.template` + `defaults.json`) are already clean — only the dogfood `.vibe/` copy (rendered 2026-12-21) is stale; its refresh is human decision 8 scope (out of agent work), recorded here |
+
+### Deferred with recorded reasons
+
+| Finding | Reason |
+|---|---|
+| CR-R1 + SA-L1: the 0.6.0 release notes (CHANGELOG, ADR-008, manifest note) assert the 7→5 hook drop before the deletions land | resolved by landing Tasks 4.2/4.4 on this branch before merge (D6/D8 decisions stand, not re-opened). RELEASE GATE: do not tag 0.6.0 until Tasks 4.2/4.4 have landed |
+| SA-M1c: jq version floor >= 1.7.1 (CVE-2023-50246) | HUMAN DECISION POINT, not agent scope: a 1.7.1 floor would block Debian 12 (jq 1.6). Recorded for the human; the functional probe catches pre-1.6 jq meanwhile |
+| SA-M1d: runtime `BASH_VERSINFO` floor warning in `json_load` | not testable on this host (no sub-5.2 bash available); the init gate covers the supported path. Open item |
+| SA-INFO1 optional: strip ALL trailing CRs | the single-strip is verified load-bearing and not weakening (auditor INFO); changing it alters the verified parity. Open optional |
+| CR-O4: MSYS `command -v` treating empty .exe stubs as executable (test sensitivity) | host-verified green; MSYS-version-sensitive; recorded, no change |
+| CH-4: `json_load`'s `__prog` string-concatenation shape forces its long doc block (MUST-KILL refactor) | behavior-adjacent refactor of the most subtly verified code on the branch (CR-strip parity measured; the M-10 weakening was caught by the suite in Task 2.2); needs its own red-green cycle; doc-block length is driven by the ADR-006 D4 measured-behavior documentation convention. Open follow-up. Precedent: the audit doc records the same rejection for drive-by refactors of multi-round-verified code |
+
+### Red-green evidence (commit A)
+
+Failing-first: the suite ran red on exactly the new pins before implementation (127 passed /
+7 failed; two of the seven were probe bugs in the new tests themselves — a pwsh `Get-Command
+jq` that fails when the suite is not launched from Git Bash, and a pipeline that ran
+`json_load` in a subshell so its `JSON_*` assignments never propagated — both fixed and
+re-verified red with standalone probes against the pre-fix code). Green after implementation:
+see the commit message. Both reviewers were report-only with no shell: they read the full
+diff and HEAD files but did not re-run the suite; plan-recorded results were taken as
+recorded, and the main session re-runs the suite on every phase.
+
+### Round 2 — reviewers on the commit-A diff (2026-12-23)
+
+code-reviewer: APPROVE (2 Optional, 3 Nits). security-auditor: PASS with 1 LOW + 1 INFO.
+comment-hunter: NOT clean (round-attribution narration re-introduced in the new test
+comments, two duplicated in-function comments in lib.sh). All addressed in commit A before
+committing:
+
+| Finding | Disposition |
+|---|---|
+| SA LOW: the warning-suppression gate treated any non-empty first record as "jq worked", so a stdout-noisy broken jq still failed open silently | condition changed to skip the probe only for the demonstrated scope flag `"0"` (`!= 0` instead of `-z`); failing-first test with a stdout-noisy stub (passes the init gate by design, breaks at runtime) |
+| CR Optional: both probes asserted exit status only — a no-op jq (exit 0, no output) passed gate and runtime probe | both probes now assert the probe OUTPUT (`== 1`); failing-first pins: no-op stub aborts the gate and warns at runtime (verified `jq -j` emits exactly one byte `1`, no CR, on Windows) |
+| CR Optional: the narrowed old-style pin regex let a future `jq -e` extraction without `-j` evade all pins | added a `jq -e\b` occurrence-count pin (only the probe literal may match) |
+| CR Nit: identifier validation ran before the jq presence gate, so an invalid key on a jq-less machine returned 1 silently against the doc's unconditional warning wording | validation moved after the presence gate (no current call site passes invalid keys — pinned) |
+| CR Nit: the broken-jq probe's false.exe copy had no precondition assert | loud precondition added, mirroring the no-jq probe |
+| CR Nit: false.exe may fail via a missing msys-2.0.dll on some Windows versions | failure-mode comment added; verified clean on this host |
+| SA INFO: probes use fixed public inputs, satisfiable by a malicious stub | ADR-008 D1 now records that the probes target accidental breakage, not adversarial PATH control (out of the ADR-006 D4 threat model) |
+| CH: round-attribution narration re-introduced in the five new test comments | rewritten to durable references (plan section 13 finding IDs); mechanism and pre-fix evidence kept per the test-file convention |
+| CH: two in-function lib.sh comments duplicated the doc block | deleted |
+| CH: lib.sh header narrated the awk-fallback deletion | sentence dropped (ADR-008 records it) |
+| CH: attribution phrases in the no-jq precondition comment and the structural-pin comment | trimmed |
+| CH (rejected with reason): wholesale deletion of the new tests' failing-first narration | the test-file convention carries finding references and pre-fix evidence inline (existing instances at the D3/D1 gate tests, L-7, L-1 etc. were kept through prior comment-hunter rounds); the ephemeral round attribution was removed, the durable references kept |
+| Green-run catches: (a) the rewritten D1 gate control ran inside the restricted-PATH block, so its bash-side `command -v jq` found nothing (133 passed / 1 failed); (b) the no-op gate phase relied on pwsh resolving `true.exe`/`chmod`, which the launch environment may not list (134 passed / 1 failed) | (a) control moved outside the restricted-PATH block; (b) no-op phase rewritten as a bash probe outside the restricted block with a script stub (extensionless shebang scripts verified executable on Git Bash) that prepends PATH so the stub genuinely executes — pre-fix sail-through re-verified standalone; suite re-run green |
+
+Re-verification on the final commit-A diff (all three reviewers, follow-up rounds):
+code-reviewer APPROVE (no remaining findings; every round-2 fix traced branch by branch),
+security-auditor APPROVE (0 Critical/High/Medium/Low/Info remaining; the round-1 LOW and
+INFO verified closed), comment-hunter APPROVE with 3 phrase-level trims (residual
+round-attribution phrases in the round-2 delta's own new comments) plus one rewrap nit —
+applied; the persona noted no re-run was needed for the mechanical fix. Final evidence:
+repo suite 135 passed / 0 failed (129 at handoff + 6 new tests), fresh-render guard suite
+24/0, manifest regenerated, standalone probes re-verified every new behavior including the
+decided silent paths.

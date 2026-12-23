@@ -77,10 +77,11 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
   with LF. Manifest hashes are of LF-normalized bytes (ADR-004 D2) — do not "fix" the
   normalization in `test/regenerate-manifest.ps1` or `test/manifest.tests.ps1`.
 - Regexes are ERE only: case-insensitive via `grep -i` or `[[ =~ ]]`, word boundaries `\<` `\>`
-  (`\b` is not portable). Hooks fail open: answer via exit code + stdout JSON; jq optional.
-- No runtime downloads or installs: hooks and the render engine need only bash, awk, sed, grep,
-  coreutils and git; repo tooling needs pwsh 7+ (preinstalled on GitHub-hosted runners). The test
-  suite is dependency-free (no Pester).
+  (`\b` is not portable). Hooks fail open: answer via exit code + stdout JSON; jq is required
+  (ADR-008 D1) and bash >= 5.2 (ADR-008 D3).
+- No runtime downloads or installs: hooks need bash >= 5.2, jq, sed, grep, coreutils and git;
+  the render engine keeps awk (ADR-003); repo tooling needs pwsh 7+ (preinstalled on
+  GitHub-hosted runners). The test suite is dependency-free (no Pester).
 - After editing anything under `stack/`, regenerate the manifest with
   `pwsh -NoProfile -File test/regenerate-manifest.ps1` and run the suite.
 - Docs in English; design decisions become ADRs under `docs/adr/`; plans under `docs/plans/`.
