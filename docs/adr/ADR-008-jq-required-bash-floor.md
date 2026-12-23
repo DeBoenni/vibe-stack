@@ -1,11 +1,11 @@
 # ADR-008: jq required, bash >= 5.2 floor for the project surface
 
 **Status:** Accepted (2026-12-22, human decisions recorded in
-[docs/plans/bash-surface-simplification/plan.md](../plans/bash-surface-simplification/plan.md)
+[docs/plans/bash-project-surface/bash-surface-simplification/plan.md](../plans/bash-project-surface/bash-surface-simplification/plan.md)
 section 12)
 
 **Supersedes:** the jq-optional invariant of [ADR-002](ADR-002-bash-project-surface.md) D5 and
-the jq-optional decision of `docs/plans/bash-modernization-followup/plan.md` section 8.
+the jq-optional decision of `docs/plans/bash-project-surface/bash-modernization-followup/plan.md` section 8.
 (Numbered ADR-008 because ADR-007 is the slice-8 protected-dir record; the simplification
 plan's references to "ADR-007" for this decision mean this record.)
 

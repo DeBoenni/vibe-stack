@@ -4,7 +4,7 @@
 > (Windows + Git Bash). Scope: `git diff dev...HEAD`, merge-base `50603bb`, HEAD `6609ef2`
 > (22 commits, 34 files; the branch had moved +3 commits since the audit was drafted —
 > perf commits `6ba1082`, `0fbd7ee`, `6609ef2` — re-scoped to current HEAD).
-> Verdict: **REQUEST CHANGES**. Fix prompt: [bash-project-surface-audit-fix-prompt.md](../plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md).
+> Verdict: **REQUEST CHANGES**. Fix prompt: [bash-project-surface-audit-fix-prompt.md](../plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md).
 
 Baseline reproduced by the auditor: `pwsh -NoProfile -File test/run-tests.ps1` → exit 0,
 34 passed / 0 failed; real render into a temp dir → exit 0, 138 files, 1.9s; rendered
@@ -128,7 +128,7 @@ already existed at merge-base `50603bb` and was carried through the branch's rew
 
 - **Files:** `render-templates.sh:125-128` (comment claims mawk smoke test), `:287`
   (`split("", arr)` array-clear), all repeated `awk -f` call sites; plan header
-  `docs/plans/bash-modernization-followup/plan.md:10-12` says the test is NOT done.
+  `docs/plans/bash-project-surface/bash-modernization-followup/plan.md:10-12` says the test is NOT done.
 - **Risk (inferred):** repeated `-f` concatenation semantics and `split("")` clearing on
   Ubuntu's mawk 1.3.4; under the new batching (6ba1082) one leaked per-job state corrupts
   many files instead of one.
@@ -308,7 +308,7 @@ sha256 comparison (H-3 evidence) · hook smoke payloads incl. adversarial bypass
 ## Re-verification status — 2026-12-21, HEAD `bdc470f` (branch `fix/bash-surface-audit-findings`)
 
 > Slice references follow the fix prompt
-> (`docs/plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md`). Baselines
+> (`docs/plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md`). Baselines
 > reproduced on this HEAD: repo suite exit 0, 34 passed / 0 failed; fresh render exit 0,
 > 138 files; rendered guard suite exit 0, 15/0; jq absent; `core.autocrlf=true`;
 > bash 5.3.20, gawk 5.4.2. Evidence labels as defined in the header above: **measured** =
@@ -1019,7 +1019,7 @@ Residual risks / follow-ups:
 - Operational note (reviewer-observed, environment not tree): suite runs launched
   inside the agent runtime can stall transiently on MSYS tool spawns (cygpath /
   nested bash); plain-terminal runs are unaffected; every component passes standalone.
-- Uncommitted 2-line status note in docs/plans/bash-surface-audit-fix/…prompt.md (not
+- Uncommitted 2-line status note in docs/plans/bash-project-surface/bash-surface-audit-fix/…prompt.md (not
   from this session) left out of the slice-6c commit — flagged to the human.
 
 Post-6c chore (test-file merge): the slice-6c tests were merged from
@@ -1033,7 +1033,7 @@ time; its current home is test/templates.tests.ps1.
 
 First real-Linux run of the suite (all prior measurements were Windows + Git Bash).
 Debian 12 bookworm, bash 5.2.15, mawk 1.3.4 (default) and gawk 5.2.1, pwsh 7.7.1,
-jq 1.6. Full prompt: docs/plans/bash-surface-audit-fix/debian-verification-session-prompt.md.
+jq 1.6. Full prompt: docs/plans/bash-project-surface/bash-surface-audit-fix/debian-verification-session-prompt.md.
 
 **Suite results (after test-infra fixes, commit 7933779):** 117/0 both with jq present
 and jq absent, on both mawk and gawk. **M-4/mawk concern NOT reproduced** — mawk and
@@ -1238,7 +1238,7 @@ sources upgraded to the documented basis (comment/wording-only, no behavior chan
 - **Residuals (accepted, ADR-007 D3):** same-named deeper directory in target position still denies; cp with a target-directory flag family form (-t/-T/--target-directory/--no-target-directory, incl. prefixes) still denies a protected path in source position (fail-closed, base-consistent; same for the PowerShell copy family); attached `-tDIR` form ALLOWs (pre-existing word-boundary gap, old rule also ALLOW); multi-line command strings ALLOW the write (patterns stored one per line; jq-present machines truncate at line 1 — residual bites jq-absent only); bare dir target without trailing slash (incl. flag form) still ALLOWs (pre-existing); `cpi` alias forms ALLOW (pre-existing gap, old rule also ALLOW — tracked in proposed L-19); quoted `>` text, input redirects, echoed-`cp`-word text, and broken single-operand cp with trailing redirect still deny (over-denial, base-consistent). **ACCEPTED residual (human decision 2026-12-22):** the PowerShell `cp`-alias prefix forms (`cp -D…`/`cp -De…`) ALLOW — real writes only via embedded PowerShell (they error in the guarded Git Bash), ambiguous with the pinned GNU `cp -d` read under case-insensitive matching; the old rule denied them textually, so the acceptance is an explicit base-regression acceptance (both reviewers measured the trade-off as forced; code-reviewer round 4 verdict: APPROVE conditional on this acceptance — recorded 2026-12-22, pins added).
 - **Rollout note:** rendered hooks are project-owned — already-rendered projects (including this repo's live `.vibe/`) keep the old over-denying rule until re-rendered or hand-edited; refreshing this repo's `.vibe/` needs explicit human authorization.
 - **Review rounds:** security-auditor round 1 — REQUEST CHANGES (HIGH: cp target-directory flag forms bypassed the last-operand rule; MEDIUM: trailing flags/redirects/comments/newlines defeated the tail anchor; LOWs recorded above as proposed L-17/L-18/L-19 + sample collision note) → round-2 fixes → round 2 verified CLOSED. Code-reviewer round 1 — REQUEST CHANGES (Required: option-abbreviation bypass `cp --t …`/`Copy-Item -D …`) → round-3 fixes (flag rules split per verb family with prefix coverage) → reviewer round 2 re-verify. Security-auditor round 3 + code-reviewer round 3 — REQUEST CHANGES (HIGH: PowerShell alias forms `copy -Destination …`/`cp -Destination …`/`copy -D …` reopened by the round-3 verb narrowing, live-pwsh real writes) → round-4 fixes (B1 verb restored to cp|copy + literal -destination; B2 anchor widened to `\<copy\>`) → round 4: security-auditor verified all alias shapes closed except the proposed cp -D… residual, zero NEW=DENY/OLD=ALLOW across ~150 probes/round; code-reviewer round 4 verdict **APPROVE, conditional on the human recording acceptance of the cp -D… residual before merge — acceptance recorded 2026-12-22 (see "Human decisions — slice 8 residual + slice 10 scheduling" below)**, pins added. Comment-hunter pass done: contradictions fixed (stale B1-verb narration replaced, cp -D… t-ending carve-out propagated to all scoped files, round-attribution numbering removed from code comments, bare-dir gap added to runtime-environments.md, ADR-007 status condition + authoritative-template note added, -tv/-vt pair note added, vector count corrected); its MUST-KILL code refactors (named rule builders, extraction refactor) rejected as out-of-scope drive-by refactors of four-round-verified code, and convention-required residual documentation in template headers retained per ADR-006 D4.
-- **Session incident (reported to human):** mid-session the tracked file `docs/plans/bash-surface-audit-fix/debian-verification-session-prompt.md` vanished from the worktree (cause undetermined — no deletion command in any retained session record; the auditor's round-2 timeline self-exclusion holds). Restored byte-identical from HEAD (`git restore --worktree`); full tree integrity re-verified via `git status` + complete diff review before commit; explicit staging used; no recurrence after restore.
+- **Session incident (reported to human):** mid-session the tracked file `docs/plans/bash-project-surface/bash-surface-audit-fix/debian-verification-session-prompt.md` vanished from the worktree (cause undetermined — no deletion command in any retained session record; the auditor's round-2 timeline self-exclusion holds). Restored byte-identical from HEAD (`git restore --worktree`); full tree integrity re-verified via `git status` + complete diff review before commit; explicit staging used; no recurrence after restore.
 
 ## Human decisions — slice 8 residual + slice 10 scheduling, 2026-12-22
 
@@ -1540,5 +1540,5 @@ jq-install transition note); earlier slice sections retain their own records.
 
 ## Documentation currency follow-up (append, 2026-12-22, human direction)
 
-- Human directed an in-place refresh of three doc spots after slice 11 (commit `6e16dc6`): (1) the plan doc's Status header (docs/plans/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md) — was "Slice 7 is the next task", now records slices 0–11 done + the post-slice-11 queue; (2) the consolidated status table above — L-17/L-18/L-19 rows updated to their slice-11 outcomes, L-26/L-27 rows added, verification-of-record updated to HEAD `6e16dc6` (the append-only rule is waived for this table by this direction; all earlier appends remain untouched); (3) ADR-005 D1's `sqsafe` bullet amended inline (TAB + six names) with the Consequences addendum reworded to match. This supersedes the slice-11 status line above that said the D1 bullet was "left untouched as the historical decision record".
+- Human directed an in-place refresh of three doc spots after slice 11 (commit `6e16dc6`): (1) the plan doc's Status header (docs/plans/bash-project-surface/bash-surface-audit-fix/bash-project-surface-audit-fix-prompt.md) — was "Slice 7 is the next task", now records slices 0–11 done + the post-slice-11 queue; (2) the consolidated status table above — L-17/L-18/L-19 rows updated to their slice-11 outcomes, L-26/L-27 rows added, verification-of-record updated to HEAD `6e16dc6` (the append-only rule is waived for this table by this direction; all earlier appends remain untouched); (3) ADR-005 D1's `sqsafe` bullet amended inline (TAB + six names) with the Consequences addendum reworded to match. This supersedes the slice-11 status line above that said the D1 bullet was "left untouched as the historical decision record".
 - The delta is docs-only (docs/plans/, docs/analyses/, docs/adr/); no test reads these files' content (verified by grep over test/ — docs appear only in comments and string literals), and rendering does not read docs/ (the install map covers templates/ + stack/ only), so the slice-11 gate set stands.

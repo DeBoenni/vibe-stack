@@ -30,7 +30,7 @@ bash-variant rule from [ADR-002](../adr/ADR-002-bash-project-surface.md) stays.
       is absent) behave as documented on a minimal image — test: fresh container without `jq`.
 - [ ] awk behavior on the target distro matches what the scripts assume (mawk is the
       Debian/Ubuntu default; see the follow-up plan's mawk findings) — test: the two-file
-      `awk -f` smoke test from [plans/bash-modernization-followup](../plans/bash-modernization-followup/plan.md).
+      `awk -f` smoke test from [plans/bash-project-surface/bash-modernization-followup](../plans/bash-project-surface/bash-modernization-followup/plan.md).
 
 ## MVP Scope
 
