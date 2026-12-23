@@ -360,12 +360,43 @@ one session. All human decisions are recorded in section 12; no open questions r
 
 ### Phase 3: D3 spawn reduction
 
-- [ ] Task 3.1: builtin `regex_escape`, builtin stdin read, drop the `head` spawns; verify no
+- [x] Task 3.1: builtin `regex_escape`, builtin stdin read, drop the `head` spawns; verify no
   S2 leftovers in hot paths.
   - Acceptance: one hook run spawns at most the jq call plus git where needed; grep audit of
     the hook hot paths shows no `cat`, `head`, `sed`.
   - Dependencies: Task 2.2. Files: `stack/hooks/lib.sh`, `templates/hooks/*.sh.template`.
     Scope: M.
+  - Implementation note (2026-12-23): every external spawn except jq/git/bash eliminated from
+    the hook hot paths — builtin `regex_escape` (parameter expansion, backslash first so the
+    introduced backslashes are not re-escaped; byte-identical output pinned against the sed
+    form on a 22-input battery), `${BASH_SOURCE[0]%/*}` replaces the `dirname` spawn in all
+    7 hook source lines (hooks are always invoked as `bash .vibe/hooks/<Name>.sh` per
+    hooks.toml.template, so the path carries a slash; a slash-less invocation degrades to the
+    documented fail-open), `IFS= read -r -d ''` replaces `payload=$(cat)` in the three
+    non-parsing hooks and the two `$(cat <<'EOF')` heredocs in the guard templates (with a
+    one-trailing-newline strip; when a rendered placeholder leaves a trailing empty line one
+    extra newline remains, which the downstream empty-line skip guards absorb — behavior
+    equivalent, pinned by the guard suite), and `mapfile` replaces
+    `grep -c`/`head -n 50` in Session-Context. The no-jq runtime probe in
+    test/templates.tests.ps1 was simplified accordingly (the hook needs no external commands
+    on the no-jq path since this task, so the dirname stub and precondition clause became
+    vestigial and were removed). AGENTS.md hook dependency line updated (hooks need
+    bash >= 5.2, jq and git; everything else is bash builtins). Failing-first: suite red on
+    exactly the new structural audit pin (137 passed / 1 failed, listing all 15 spawn sites)
+    before the implementation; the two parity pins (regex_escape battery, Session-Context
+    50-entry truncation) are green before and after by design. Green after: 138/0,
+    fresh-render guard suite 24/0.
+  - Review round on the Task 3.1 diff: code-reviewer REQUEST CHANGES (2 required doc-drift
+    fixes — the runtime-environments.md source-line snippet and the stale no-jq test
+    comment — both fixed; optionals taken: audit patterns widened to $()/backtick/command
+    forms, the regex_escape battery extended to all 15 escaped characters with
+    line-anchored assertions, a porcelain-invariant comment added); security-auditor PASS
+    (1 LOW: a slash-less hand-invocation now fails open where the dirname form worked —
+    accepted as a documented residual outside the supported invocation contract, recorded
+    in docs/runtime-environments.md; 3 INFO: heredoc trailing-newline shape inert, stale
+    comment fixed, audit pin widened; regex_escape byte-parity independently fuzz-verified
+    on 51,000 inputs); comment-hunter 5 flags (1 stale comment, 4 phrase trims — all
+    applied; the failing-first narration keeps were convention-keeps per section 13).
 - [ ] Task 3.2: re-measure one hook run (target under 100 ms, median of 5 runs per the
   benchmark checklist) and record the result in `docs/analyses/`.
   - Dependencies: Task 3.1. Files: `docs/analyses/` (new record). Scope: S.

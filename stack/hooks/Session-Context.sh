@@ -3,9 +3,9 @@
 # new session, so agents (and humans) start from `git status` without asking.
 # Payload contract: JSON on stdin; exit 0 + structured JSON on stdout = act on it.
 # Runs under bash (see docs/adr/ADR-002).
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
-payload=$(cat)   # the session_start payload is not needed
+IFS= read -r -d '' payload || true   # read the stdin payload (the harness writes it); the session_start payload itself is not needed
 
 # L-15: distinguish "not a git repo" from a clean tree — outside a work tree the git
 # errors were swallowed and the hook reported "branch: \n(clean working tree)".
@@ -23,9 +23,12 @@ if [[ -z $branch ]]; then
 fi
 status=$(git status --porcelain 2>/dev/null)
 if [[ -n $status ]]; then
-    count=$(grep -c . <<< "$status")
+    # porcelain lines always carry a 2-char XY prefix, so no line is empty and the
+    # mapfile line count is exact
+    mapfile -t statusLines <<< "$status"
+    count=${#statusLines[@]}
     if [[ $count -gt 50 ]]; then
-        status=$(printf '%s\n' "$status" | head -n 50)
+        status=$(printf '%s\n' "${statusLines[@]:0:50}")
         status="$status
 ... ($count entries total)"
     fi

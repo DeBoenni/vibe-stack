@@ -79,9 +79,9 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 - Regexes are ERE only: case-insensitive via `grep -i` or `[[ =~ ]]`, word boundaries `\<` `\>`
   (`\b` is not portable). Hooks fail open: answer via exit code + stdout JSON; jq is required
   (ADR-008 D1) and bash >= 5.2 (ADR-008 D3).
-- No runtime downloads or installs: hooks need bash >= 5.2, jq, sed, grep, coreutils and git;
-  the render engine keeps awk (ADR-003); repo tooling needs pwsh 7+ (preinstalled on
-  GitHub-hosted runners). The test suite is dependency-free (no Pester).
+- No runtime downloads or installs: hooks need bash >= 5.2, jq and git (all other work is
+  bash builtins); the render engine keeps awk (ADR-003); repo tooling needs pwsh 7+
+  (preinstalled on GitHub-hosted runners). The test suite is dependency-free (no Pester).
 - After editing anything under `stack/`, regenerate the manifest with
   `pwsh -NoProfile -File test/regenerate-manifest.ps1` and run the suite.
 - Docs in English; design decisions become ADRs under `docs/adr/`; plans under `docs/plans/`.
