@@ -12,7 +12,7 @@ slices 8/10/11, so it is a ballpark, not a controlled comparison.
 
 ## Results
 
-| Metric | Before | After (HEAD `7e97d1c`) | Delta |
+| Metric | Before | After (HEAD `62da99d`) | Delta |
 |---|---|---|---|
 | Hook-surface bash lines (`stack/hooks/*.sh` + `templates/hooks/*.sh.template`) | 842 (branch base `c857b7f`) | 556 | −286 (−34%) |
 | `stack/hooks/lib.sh` lines | 341 | 177 | −164 (−48%) |
@@ -42,7 +42,7 @@ Per-file line counts (before → after): `Session-Context.sh` 39 → 42, `lib.sh
   remains that record's 195.7 → 131.2 ms; 126 vs 131.2 ms on byte-identical hook code is
   within the recorded cross-session drift. Correctness spot-checked once (not per timed
   run): the allow payload produces no deny and the deny payload produces exactly one deny,
-  so the timed runs do real parse + match work. Phase 4 provably did not touch the measured hook: `git diff 41374f9..7e97d1c --
+  so the timed runs do real parse + match work. Phase 4 provably did not touch the measured hook: `git diff 42b26f2..62da99d --
   stack/hooks templates/hooks` shows only the two deleted templates and
   `hooks.toml.template`; `Guard-Shell-Command.sh.template` and `lib.sh` are byte-identical
   to the Task 3.2 post side (131.2 ms median there; the 126 vs 131 ms difference is

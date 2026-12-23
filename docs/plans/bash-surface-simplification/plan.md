@@ -2,10 +2,13 @@
 
 > **Status: implemented (2026-12-23), revision 4 (2026-12-23).** All tasks ticked; every
 > blocked item carries a recorded reason inline. Implemented on branch
-> `feat/bash-surface-simplification` (base `c857b7f`): commits `6ff6691` (Task 4.1 record),
-> `e29cb58` (Phase 0), `f75431e` (Phase 1), `8f04d02` (Phase 2), `eb65606` (review closure),
-> `02cf349` (Task 3.1), `41374f9` (Task 3.2), `7e97d1c` (Phase 4: D6/D8 deletions + D7 keep
-> record), plus the Task 5.1 metrics record. Revision 4 records the executed state: hooks
+> `feat/bash-surface-simplification` (base `c857b7f`): commits `62f6cbe` (Task 4.1 record),
+> `d7db509` (Phase 0), `96fd4cc` (Phase 1), `7e737a2` (Phase 2), `de41b1d` (review closure),
+> `d09c6da` (Task 3.1), `42b26f2` (Task 3.2), `62da99d` (Phase 4: D6/D8 deletions + D7 keep
+> record), plus the Task 5.1 metrics record and the PII-scrub reference update. History note
+> (2026-12-23): the local branch history was scrubbed to remove a Windows user path and a
+> session ID from the Task 4.1 verification record (user request); every commit hash above
+> changed accordingly and all in-doc references were updated. Revision 4 records the executed state: hooks
 > 7 → 5, hook-surface bash −34%, one JSON implementation, one hook run 195.7 ms (pre-Task-3.1,
 > same timing primitives, cross-session) → 126 ms median, full suite 127/0 green, fresh-render
 > guard suite 20/0. Remaining gaps, all recorded inline: the Debian (mawk) verification run
@@ -760,7 +763,7 @@ before committing:
 | SA LOW: "identical method"/"controlled comparison" overstates drift control (single-side cross-session vs the reference's interleaved A/B) | reworded in all locations: same timing primitives, drift control NOT replicated, the drift-controlled comparison attributed to the Task 3.2 record (195.7 → 131.2 ms); 126 vs 131.2 ms on byte-identical code recorded as cross-session drift |
 | SA INFO: blanket "all timings median of 5" vs single-run before-cells | intro scoped to after-column; before-cells annotated "(single run)" / "(single contaminated run)" / "(single prior solo record)" |
 | SA INFO: Checkpoint 2 lacked the Debian-blocked annotation the other checkpoints carry | annotation added |
-| SA pre-existing observation: the Task 4.1 verification record (commit 6ff6691, not in this diff) contains a Windows user path and session ID | deferred — historical verification record, append-only rule; flagged for the human |
+| SA pre-existing observation: the Task 4.1 verification record (commit 62f6cbe, not in this diff) contained a Windows user path and session ID | RESOLVED 2026-12-23 (user request): scrubbed from the working tree and the local branch history (range-limited filter-branch; merge base with main preserved); commit hashes changed and all in-doc references updated — see the header history note |
 | CH: Revision-3 history narration in the status header | sentence deleted (decisions live at their canonical site, section 12); header keeps current status + provenance |
 | CH: suite-grew + jq-cost rationale told 3x (metrics Honest notes, Task 5.1 record, Checkpoint 5) | plan passages trimmed to headline numbers + pointer; canonical site = metrics record Honest notes |
 | CH: limiter decomposition told 3x; ~44 vs ~50 ms script-work residual could read as contradictory across the two records | decomposition kept once (metrics Method bullet) with an explicit cross-reference explaining the residual as cross-session drift; plan record drops to a pointer; Honest notes 3 reduced to one line |
