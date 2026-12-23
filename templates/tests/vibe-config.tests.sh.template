@@ -21,8 +21,6 @@
 # default: DENY_SHELL_SAMPLES = ref:defaults.json#deny_shell_samples
 # default: DENY_SHELL_RAW_SAMPLES = ref:defaults.json#deny_shell_raw_samples
 # default: ALLOW_SHELL_SAMPLES = ref:defaults.json#allow_shell_samples
-# default: DENY_SPAWN_SAMPLES = ref:defaults.json#deny_spawn_samples
-# default: ALLOW_SPAWN_SAMPLES = ref:defaults.json#allow_spawn_samples
 # default: DENY_PUSH_SAMPLES = ref:defaults.json#deny_push_samples
 # default: FORBIDDEN_STAGED_FILE = ref:defaults.json#forbidden_staged_file
 # default: FORBIDDEN_STAGED_FILE_NONASCII = ref:defaults.json#forbidden_staged_file_nonascii
@@ -159,14 +157,6 @@ allow_shell=$(cat <<'EOF'
 {{ALLOW_SHELL_SAMPLES}}
 EOF
 )
-deny_spawn=$(cat <<'EOF'
-{{DENY_SPAWN_SAMPLES}}
-EOF
-)
-allow_spawn=$(cat <<'EOF'
-{{ALLOW_SPAWN_SAMPLES}}
-EOF
-)
 deny_push=$(cat <<'EOF'
 {{DENY_PUSH_SAMPLES}}
 EOF
@@ -207,22 +197,6 @@ run_shell_raw_samples() { # <hook> <samples: raw JSON string tokens per line>
 assert_eq 'deny_shell_raw_samples renders at least one sample' "1" "$([ -n "$deny_shell_raw" ] && echo 1 || echo 0)"
 res=$(run_shell_raw_samples Guard-Shell-Command.sh "$deny_shell_raw")
 assert_eq 'guard-shell denies raw \u-escape payloads' "$(printf '%s\n' "$deny_shell_raw" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
-
-run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
-    local _hook=$1 _samples=$2
-    while IFS= read -r sample; do
-        [[ -n $sample ]] || continue
-        payload="{\"tool_input\":$sample}"
-        out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
-        if is_deny "$out"; then echo D; else echo A; fi
-    done < <(printf '%s\n' "$_samples")
-}
-assert_eq 'deny_spawn_samples renders at least one sample' "1" "$([ -n "$deny_spawn" ] && echo 1 || echo 0)"
-res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$deny_spawn")
-assert_eq 'validate-subagent-spawn denies unknown config_name and short messages' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
-assert_eq 'allow_spawn_samples renders at least one sample' "1" "$([ -n "$allow_spawn" ] && echo 1 || echo 0)"
-res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$allow_spawn")
-assert_eq 'validate-subagent-spawn allows a well-formed persona spawn' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
 
 assert_eq 'deny_push_samples renders at least one sample' "1" "$([ -n "$deny_push" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Git-Commit.sh "$deny_push" D)

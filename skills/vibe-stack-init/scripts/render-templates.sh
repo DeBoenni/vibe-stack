@@ -486,11 +486,10 @@ AWK_EOF
 cat > "$work/validate.awk" <<'AWK_EOF'
 function classof(name) {
     if (name == "DEFAULT_BRANCH") return "refname"
-    if (name == "SPAWN_MIN_MESSAGE_LENGTH") return "integer"
     if (name == "HOOK_TIMEOUTS") return "number"
     if (name == "COMMIT_POLICY") return "enum"
-    if (name == "FIXTURE_DIR_LIST" || name == "PROTECTED_DIR_LIST" || name == "PERSONA_NAME_LIST" || name == "EPHEMERAL_DIRS" || name == "FORBIDDEN_STAGED_FILE" || name == "FORBIDDEN_STAGED_FILE_NONASCII") return "sqsafe"
-    if (name == "MERGE_POLICY" || name == "TEST_PERSONA" || name == "REVIEW_PERSONA_MATCH" || name == "DISPLAY_NAME" || name == "INTERROGATOR_MODEL" || name == "INTERROGATOR_THINKING" || name == "ALLOWED_WRITE_PATHS") return "dqsafe"
+    if (name == "FIXTURE_DIR_LIST" || name == "PROTECTED_DIR_LIST" || name == "EPHEMERAL_DIRS" || name == "FORBIDDEN_STAGED_FILE" || name == "FORBIDDEN_STAGED_FILE_NONASCII") return "sqsafe"
+    if (name == "MERGE_POLICY" || name == "TEST_PERSONA" || name == "DISPLAY_NAME" || name == "INTERROGATOR_MODEL" || name == "INTERROGATOR_THINKING" || name == "ALLOWED_WRITE_PATHS") return "dqsafe"
     return "raw"
 }
 function fail(name, reason) {
@@ -516,7 +515,6 @@ function fail(name, reason) {
     if (index(val, "{{") > 0 || index(val, "}}") > 0) fail(name, "must not contain {{ or }} (placeholder chaining)")
     cls = classof(name)
     if (cls == "refname" && val !~ /^[A-Za-z0-9._\/-]+$/) fail(name, "refname characters only, no shell metacharacters")
-    if (cls == "integer" && val !~ /^[0-9]+$/) fail(name, "integer required")
     if (cls == "number" && val !~ /^[0-9]+(\.[0-9]+)?$/) fail(name, "number required")
     if (cls == "enum" && val !~ /^(pr-human-approval|agent-commits-per-slice|human-commits-only)$/) fail(name, "unknown commit policy")
     # L-17: TAB is rejected too — a decoded TAB in PROTECTED_DIR_LIST lands in the
@@ -532,7 +530,7 @@ function fail(name, reason) {
     # "EOF\r" would become a bare EOF line after validation; rejecting \r for these
     # names is harmless (a raw rule line with CR is anomalous; they also render into
     # markdown prose where \r is preserved but meaningless).
-    if (name == "FORBIDDEN_PATTERN_LIST" || name == "FORBIDDEN_COMMAND_RULES" || name == "DENY_SHELL_SAMPLES" || name == "DENY_SHELL_RAW_SAMPLES" || name == "ALLOW_SHELL_SAMPLES" || name == "DENY_SPAWN_SAMPLES" || name == "ALLOW_SPAWN_SAMPLES" || name == "DENY_PUSH_SAMPLES") {
+    if (name == "FORBIDDEN_PATTERN_LIST" || name == "FORBIDDEN_COMMAND_RULES" || name == "DENY_SHELL_SAMPLES" || name == "DENY_SHELL_RAW_SAMPLES" || name == "ALLOW_SHELL_SAMPLES" || name == "DENY_PUSH_SAMPLES") {
         if (index(val, "\r") > 0) fail(name, "carriage return not allowed in this value (.sh render strips it)")
         if (val ~ /(^|\n)EOF(\n|$)/) fail(name, "must not contain a line equal to the heredoc delimiter EOF")
     }
@@ -710,7 +708,7 @@ done < "$work/plan.tsv"
 # Batch strategy: collect all render jobs into jobs.tsv, render them in ONE awk
 # process, then run the bash -n guard over the staged .sh files. Everything is
 # staged at its FINAL relative path under $stage/ so the write phase is a single
-# tar pipe instead of ~138 per-file mkdir+cp spawns.
+# tar pipe instead of one mkdir+cp spawn per file.
 : > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/seen.txt"
 : > "$work/unresolved.txt"
@@ -868,8 +866,9 @@ fi
 
 # ---- write ------------------------------------------------------------------
 # All render and copy outputs are already staged at their final relative paths
-# under $stage/. Write the whole tree in ONE tar pipe instead of ~138 per-file
-# mkdir+cp spawns (~10.4s → ~0.1s for 138 files on Windows/MSYS). Keep entries
+# under $stage/. Write the whole tree in ONE tar pipe instead of one mkdir+cp spawn
+# per file (~10.4s → ~0.1s for the full map on Windows/MSYS, measured at 138 files).
+# Keep entries
 # are never staged, so they are never written. Fall back to the per-file loop
 # when tar is unavailable.
 written=0

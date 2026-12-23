@@ -30,13 +30,13 @@ proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
 bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun
-# exit 0, JSON {"ok":true,"dryRun":true,"written":0,...} with all 49 placeholders listed
+# exit 0, JSON {"ok":true,"dryRun":true,"written":0,...} with all 48 placeholders listed
 
 # real render with defaults only:
 bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json
-# exit 0, JSON {"ok":true,"written":138,...} → AGENTS.md, CONSTRAINTS.md,
+# exit 0, JSON {"ok":true,"written":136,...} → AGENTS.md, CONSTRAINTS.md,
 #   .vibe/{skills,agents,references,hooks.toml,hooks,manifest.json}, test/vibe-config.tests.sh
 
 grep -rP '\{\{[A-Z0-9_]+\}\}' "$proj"   # no matches: nothing unresolved
@@ -132,8 +132,8 @@ Examples (triggers abridged from the skills' own frontmatter in `stack/skills/`)
   `explore` subagent covers searches ("find all callers of X"). The decision table for subagent
   vs. separate session vs. main session lives in `.vibe/references/delegation-workflow.md`. See
   [personas.md](personas.md) for the full catalog.
-- The `validate-subagent-spawn` hook (`pre_tool` on `agents_spawn`) allows only `explore`/persona
-  config names and requires every spawn message to state task + expected report.
+- Every spawn message states task + expected report (minimum 40 characters) — a prose rule in
+  AGENTS.md (rationale: `.vibe/references/delegation-workflow.md`).
 - Hooks in `.vibe/hooks.toml` speak JSON-on-stdin → answer via exit code + stdout
   (`{"decision":"deny","reason":…}`) and fail open unless `strict = true`. What you see per session:
   - `session-context` (`session_start`): injects branch + `git status` into every new session.
@@ -142,8 +142,8 @@ Examples (triggers abridged from the skills' own frontmatter in `stack/skills/`)
     `Tool '…' was denied by hook '…': <reason>` (deny smoke-tested in scenario 3).
   - `run-fast-checks` (`post_tool` on `write_file`/`edit`): runs the project's fast checks after
     every edit.
-  - `run-tests-after-test-engineer` / `review-verdict-notice` (`post_agent`, matched on the
-    persona): run the test suite / surface the verdict after a persona turn.
+  - `run-tests-after-test-engineer` (`post_agent`, matched on the persona): runs the test
+    suite after a test-engineer turn.
 
 ### 8. Knowledge flow and shipping in an initialized project
 

@@ -30,7 +30,7 @@ vibe-stack/
   docs/  (27 files)
   skills/  (6 files)
   stack/  (111 files)
-  templates/  (28 files)
+  templates/  (26 files)
   test/  (6 files)
   references/  (gitignored vendored source material - read-only)
 ```
@@ -144,18 +144,17 @@ the rest is used on demand:
 - **Delegation and sessions** — child agent / persona subagent for subtasks, searches and
   reviews inside the current session; `start_session` (attached, `new_worktree`) for
   independent parts that need their own branch/PR; small coherent changes stay in the main
-  session. Decision table and pitfalls: `.vibe/references/delegation-workflow.md`.
+  session. Every spawn message states the task and the expected report (minimum 40
+  characters). Decision table and pitfalls: `.vibe/references/delegation-workflow.md`.
 - **`.vibe/hooks.toml`** + **`.vibe/hooks/`** — project hooks, written in bash and run as
   `bash .vibe/hooks/<Name>.sh` (fresh process per event, JSON payload on stdin, answer via exit
   code + stdout, fail open on error). Prerequisite: bash where Vibe runs sessions —
   Git Bash on Windows (ships with Git for Windows), bash on Linux/macOS:
   `session-context` (session_start: branch + `git status` into new sessions),
-  `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices),
-  `validate-subagent-spawn` (pre_tool on `agents_spawn`: only defined config names, every
-  spawn states task + expected report), `run-fast-checks` (post_tool on edits: the fast-check
-  command, see `CONSTRAINTS.md`), `run-tests-after-test-engineer` and
-  `review-verdict-notice` (post_agent). All hook behavior is covered by the vibe-config
-  guard tests.
+  `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices), `run-fast-checks`
+  (post_tool on edits: the fast-check command, see `CONSTRAINTS.md`) and
+  `run-tests-after-test-engineer` (post_agent). All hook behavior is covered by the
+  vibe-config guard tests.
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →
   graph/decision docs → source + tests → analyses on failure), `security-checklist.md`,
   `testing-patterns.md`, `definition-of-done.md`, `delegation-workflow.md`,

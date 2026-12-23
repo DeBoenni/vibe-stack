@@ -33,8 +33,7 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
 4. **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) — contract: JSON payload on stdin,
    answer via exit code + stdout, fresh process per event, fail-open on error. The hooks:
    `session-context` (session_start), `guard-shell` + `guard-git-commit-push` (pre_tool, deny
-   matrix), `validate-subagent-spawn` (pre_tool on `agents_spawn`), `post_agent` hooks for review
-   verdicts and test runs.
+   matrix), `run-fast-checks` (post_tool on edits), `run-tests-after-test-engineer` (post_agent).
 
 ## Delegation model
 
@@ -42,7 +41,8 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
   answer stays in the main context.
 - **Judgment work:** TOML personas (code-reviewer, security-auditor, test-engineer,
   delegate-worker, comment-hunter, interrogator — see [personas.md](personas.md)) as
-  spawn-by-name subagents; every spawn message states task + expected report (enforced by hook).
+  spawn-by-name subagents; every spawn message states task + expected report (a prose rule in
+  AGENTS.md).
 - **Independent work:** its own session (`start_session`, `new_worktree`) with its own branch/PR;
   small changes stay in the main session. Decision table in `delegation-workflow.md`.
 

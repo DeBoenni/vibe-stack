@@ -22,8 +22,8 @@ re-adds an opted-out persona.
 
 - Spawn by config name (`agents_spawn({ config_name: "code-reviewer" })`); the built-in
   read-only `explore` child covers pure searches.
-- The `validate-subagent-spawn` hook (`pre_tool` on `agents_spawn`) allows only `explore` plus the
-  persona config names, and requires every spawn message to state **task + expected report**.
+- Every spawn message states **task + expected report** (minimum 40 characters) — a prose rule
+  in AGENTS.md (rationale: `.vibe/references/delegation-workflow.md`).
 - Every persona carries the "load first" knowledge-map preamble and the "never spawn other
   personas" rule.
 - Report-only personas disable `write_file`/`edit` and pin shell tools to `permission = "ask"`;
