@@ -81,7 +81,7 @@ proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
 bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun    # validate only
 bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
-    -Map skills/vibe-stack-init/references/install-map.json          # writes 138 files
+    -Map skills/vibe-stack-init/references/install-map.json          # writes 136 files
 
 echo '{"tool_input":{"command":"git push --force origin main"}}' | bash "$proj/.vibe/hooks/Guard-Shell-Command.sh"
 # → {"decision":"deny","reason":"force push is not allowed in this project"}
@@ -138,7 +138,7 @@ vibe-stack/
 │   ├── manifest.json.template # -> .vibe/manifest.json in the project
 │   ├── personas/              # <name>.md.template + <name>.toml.template (6 personas)
 │   ├── references/            # ai-workflow, delegation-workflow, definition-of-done, security-checklist, testing-patterns
-│   ├── hooks/                 # hooks.toml + guard/notice/fast-check hook scripts (bash)
+│   ├── hooks/                 # hooks.toml + 4 hook scripts (guard-shell, guard-git, fast-checks, test-run; bash)
 │   └── tests/                 # vibe-config.tests.sh.template (guard tests for the initialized project)
 ├── skills/                    # the meta skills for Vibe: vibe-stack-init (interview + render), vibe-stack-update (manifest diff)
 │   ├── vibe-stack-init/

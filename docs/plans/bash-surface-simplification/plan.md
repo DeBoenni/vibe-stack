@@ -470,7 +470,7 @@ one session. All human decisions are recorded in section 12; no open questions r
     `git status --porcelain` (up to 50 entries) — content native context does not provide.
     Consequence: **D7 stays** — `stack/hooks/Session-Context.sh` is kept; the target hook
     count is 7 → 5 (D6 + D8), not 4. Recorded again at Task 4.3.
-- [ ] Task 4.2 (D6, decision 5): delete Validate-Subagent-Spawn, gated on the Task 4.1(a)(b)
+- [x] Task 4.2 (D6, decision 5): delete Validate-Subagent-Spawn, gated on the Task 4.1(a)(b)
   result; move the message-length rule to `templates/agents-md.template` prose.
   - Acceptance: hook entry removed from `templates/hooks/hooks.toml.template`, template
     deleted, message-length rule present in `templates/agents-md.template`, its tests
@@ -478,20 +478,66 @@ one session. All human decisions are recorded in section 12; no open questions r
   - Dependencies: Task 4.1, Task 0.1. Files: `templates/hooks/Validate-Subagent-Spawn.sh.template`,
     `templates/hooks/hooks.toml.template`, `templates/agents-md.template`,
     `test/templates.tests.ps1`. Scope: M.
-- [ ] Task 4.3 (D7): delete `stack/hooks/Session-Context.sh` and its hooks.toml entry if
+
+  **Implementation record (2026-12-23):** gate PASSED (Task 4.1(a)(b) above). Deleted
+  `templates/hooks/Validate-Subagent-Spawn.sh.template` and its `[[hooks]]` block; the
+  message-length rule (task + expected report, minimum 40 characters) moved to
+  `templates/agents-md.template` prose (Delegation and sessions bullet) and to
+  `templates/references/delegation-workflow.md.template` (Spawn contract paragraph in the
+  Decision rule section — the canonical rule + rationale site per the Phase-4 comment-hunter
+  round). Also removed: the install-map entries, the `deny_spawn_samples` /
+  `allow_spawn_samples` defaults, the `PERSONA_NAME_LIST` / `SPAWN_MIN_MESSAGE_LENGTH`
+  validate.awk type-map entries (the integer class died with SPAWN_MIN_MESSAGE_LENGTH), the
+  spawn-sample tests in `templates/tests/vibe-config.tests.sh.template`, and the spawn-hook
+  tests in `test/templates.tests.ps1`. Two fail-open pins (garbage-wrapped payload,
+  malformed payload) were RE-POINTED from the spawn hook to Guard-Shell-Command so the
+  shared json_load strict-parser contract stays pinned for the surviving hooks; the
+  spawn-specific deny behaviors (unknown/empty/non-string config_name, short message) died
+  with the hook. Failing-first: with the templates deleted but the tests still present the
+  suite went red 91 passed / 40 failed (every full-map render failed on the missing
+  template); green 120/0 after the test updates.
+  Evidence-gap acceptance (Phase-4 security review, LOW-4): native rejection of a
+  present-but-empty / non-string `config_name` is schema-claimed (`minLength: 1`), not
+  runtime-probed. Worst case is treatment as a generic spawn — which the old hook also
+  allowed when `config_name` was absent — so the impact is nil; accepted without a further
+  probe (a probe would require neutralizing the live dogfood hook, which is out of agent
+  scope per human decision 2026-12-23).
+- [x] Task 4.3 (D7): delete `stack/hooks/Session-Context.sh` and its hooks.toml entry if
   Task 4.1(c) says native context covers branch plus status; otherwise keep the hook and
   record why in this plan.
   - Acceptance: decision recorded with evidence; if deleted, hook file, hooks.toml entry, and
     Session-Context tests removed; suite green.
   - Dependencies: Task 4.1. Files: `stack/hooks/Session-Context.sh`,
     `templates/hooks/hooks.toml.template`, `test/templates.tests.ps1`. Scope: S.
-- [ ] Task 4.4 (D8, decision 4): drop Review-Verdict-Notice.
+
+  **Implementation record (2026-12-23): KEEP — no deletion.** Task 4.1(c) measured that
+  native `include_project_context` injects current branch + main branch + recent commits
+  ONLY — no working-tree status (evidence: the Task 4.1 verification record above).
+  `stack/hooks/Session-Context.sh` stays with its hooks.toml entry and its tests untouched.
+  Hook count target confirmed as 7 → 5 (D6 + D8), not 4.
+- [x] Task 4.4 (D8, decision 4): drop Review-Verdict-Notice.
   - Acceptance: template, hooks.toml entry, and its tests removed; suite green.
   - Dependencies: Task 0.1. Files: `templates/hooks/Review-Verdict-Notice.sh.template`,
     `templates/hooks/hooks.toml.template`, `test/templates.tests.ps1`. Scope: S.
+
+  **Implementation record (2026-12-23):** deleted
+  `templates/hooks/Review-Verdict-Notice.sh.template`, its `[[hooks]]` block and the
+  `REVIEW_PERSONA_MATCH` placeholder (comment default in hooks.toml.template + dqsafe entry
+  in the render engine's validate.awk); removed its L-8 coverage test and its entry in the
+  json_load-once structural-pin loop. Verdicts stay visible in the transcript (human
+  decision 4). Living docs updated to the 5-hook reality: AGENTS.md,
+  docs/ai-assistant-system.md, docs/how-vibe-stack-works.md, docs/personas.md,
+  docs/usage-examples.md, docs/template-spec.md, docs/ai-system-visualization-i18n.html.
+  Historical docs (ADRs, analyses, other plans, CHANGELOG) untouched per the append-only
+  rule; the dogfood `.vibe/` copies and `test/vibe-config.tests.sh` remain stale by human
+  decision 2026-12-23 (refresh is human-initiated).
 - Checkpoint 4: hook count reduced from 7 to 5, or 4 if Task 4.1(c) allows D7; suite green on
   Windows and Debian; rendered guard suite green; no guard coverage lost that native config
-  does not provably cover.
+  does not provably cover. — **Met on Windows, Debian blocked**: hook count 7 → 5 (D7 kept
+  per Task 4.1(c)); suite green on Windows; rendered guard suite green on a fresh render;
+  the two re-pointed fail-open pins keep the json_load contract covered for the surviving
+  hooks, and the deleted spawn allowlist is provably covered natively (Task 4.1(a)(b)).
+  Debian (mawk) run still outstanding — no Linux host in session (standing gap, section 11).
 
 ### Phase 5: measure the result
 
@@ -551,6 +597,11 @@ results can still block individual deletions (D6, D7) per the risk table in sect
    later if missed. Executed in Task 4.4.
 5. D6 shape: delete Validate-Subagent-Spawn entirely; the message-length rule moves to
    `templates/agents-md.template` prose. Gated on Task 4.1(a)(b). Executed in Task 4.2.
+   Note (Phase-4 security review, LOW-1, accepted): the 40-character floor is now
+   prose-only — no native or hook-based enforcement re-checks it. This is a delegation-
+   discipline control, not a security boundary (the guard-shell/guard-git deny matrices are
+   untouched); recorded here so a future auditor does not re-litigate it as an accidental
+   gap.
 6. Version bump: minor with a migrations note in `stack/manifest.json`, no migration needed
    (no deployed projects per ADR-002 D4). Executed in Task 0.1.
 7. Sequencing: confirmed. Implementation starts on a new branch off
@@ -640,3 +691,32 @@ applied; the persona noted no re-run was needed for the mechanical fix. Final ev
 repo suite 135 passed / 0 failed (129 at handoff + 6 new tests), fresh-render guard suite
 24/0, manifest regenerated, standalone probes re-verified every new behavior including the
 decided silent paths.
+
+### Round 3 — reviewers on the Phase-4 diff (Tasks 4.2/4.3/4.4, 2026-12-23)
+
+code-reviewer: REQUEST CHANGES (1 required, 3 optional, 1 nit). security-auditor: APPROVE
+(4 LOW, 2 INFO). comment-hunter: NOT CLEAN (14 findings, 0 MUST KILL). All addressed
+before committing:
+
+| Finding | Disposition |
+|---|---|
+| CR required: the re-pointed garbage-wrap pin wrapped an allow-listed command (`git status`), so a lenient-parser regression would stay green — the pin was vacuous | payload now wraps a deny-worthy command; the comment states the discriminating power explicitly (strict jq fails open silent = green; a lenient brace-matching parser denies = red) |
+| CR optional / CH stale: SKILL.md interview Q11 still referenced "the spawn validator" | clause deleted (no hook consumes PERSONA_NAMES; hooks use TEST_PERSONA) |
+| CR optional: README.md layout comment said "guard/notice/fast-check" | updated to the 4 surviving hook scripts |
+| CR optional: "writes 138 files" / "~138 per-file spawns" counts drifted (render now writes 136) | README updated to 136; render-templates.sh comments made count-agnostic (measurement kept as "measured at 138 files") |
+| CR nit / SA LOW-3 / CH stale: SKILL.md "enum/integer shaped" — the integer class died with SPAWN_MIN_MESSAGE_LENGTH | reworded to "enum/number shaped" |
+| SA LOW-1: the 40-char spawn floor is now prose-only (enforcement loss, accepted decision 5) | accepted; note appended to section 12 decision 5 so a future auditor does not re-litigate it as an accidental gap |
+| SA LOW-2: ADR-005 still described the removed integer class and three validated names | addendum appended to ADR-005 (append-only per the historical-doc rule; the D1/D4 bullets keep their pre-Phase-4 text, the addendum is the current truth) |
+| SA LOW-4: native rejection of empty/non-string config_name is schema-claimed, not runtime-probed | accepted without a probe, recorded in the Task 4.2 implementation record (worst case = generic spawn, which the old hook also allowed; a probe would require neutralizing the live dogfood hook — out of agent scope per human decision 2026-12-23) |
+| SA INFO-1: the empty-stdin fail-open instance pin was lost with the spawn tests | restored as an assertion inside the re-pointed guard-shell malformed-payload test (same json_load return-1 path) |
+| SA INFO-2: dogfood `.vibe/` staleness | no action — human decision 2026-12-23 (refresh is human-initiated) |
+| CH (a): "Re-pointed from the deleted spawn hook (Phase 4, D6)" narration in the two re-pointed test comments | lines deleted; comments rewritten to behavior (contract + discriminating power); the re-point origin stays recorded here and in the Task 4.2 record |
+| CH (a): the spawn-contract paragraph sat under the Enforcement heading while stating it is not hook-enforced | reworded to behavior and moved to the Decision rule section of delegation-workflow.md.template (canonical rule + rationale site) |
+| CH (b): rule + rationale duplicated at docs/personas.md, docs/how-vibe-stack-works.md, docs/usage-examples.md | trimmed to rule + pointer; the full rationale lives only at the canonical site (delegation-workflow.md.template) |
+| CH (d) stale leftovers: ai-assistant-system.md "(enforced by hook)"; template-spec.md class list still listing `integer`; how-vibe-stack-works.md "6 hook scripts"; AGENTS.md "templates/ (28 files)"; usage-examples.md "written: 138" / "49 placeholders" | all fixed; the usage-examples numbers re-measured (DryRun lists 48 placeholders; full render writes 136 files; templates/ now 26 files) |
+| CH base-state problems (3, pre-existing at base, not caused by this diff): measurement-history lines in test comments, the L-8 "previously" comment, usage-examples suite-count drift | deferred — out of this diff's scope; the measured-evidence lines are kept per the test-file convention (pre-fix evidence inline, established in rounds 1-2) |
+| Observed pre-existing drift: AGENTS.md layout says "docs/ (27 files)", actual 35 | deferred — informational count, predates this diff; the guard tests enforce paths, not counts |
+
+Post-fix verification: templates.tests.ps1 120/0, skills.tests.ps1 4/0 (single-file runs),
+then the full suite and fresh-render guard suite re-run on the final tree (results in the
+commit message).

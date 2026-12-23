@@ -88,7 +88,7 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set;
     e.g. lint + typecheck + floor-guard against the default branch; must not contain single
     quotes — it is rendered into a single-quoted bash assignment)
-11. Which personas to install? (`PERSONA_NAMES` — default all six: code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator. The choice is recorded in the rendered files and project manifest, so `vibe-stack-update` never re-adds an opted-out persona; the spawn validator and hooks render from this)
+11. Which personas to install? (`PERSONA_NAMES` — default all six: code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator. The choice is recorded in the rendered files and project manifest, so `vibe-stack-update` never re-adds an opted-out persona)
 12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
 
 ## 3. Repo analysis (fill the rest automatically)
@@ -114,7 +114,7 @@ comment defaults, or `references/defaults.json` — the engine aborts otherwise 
 missing names; fix and re-run.
 
 The engine validates values.json entries at render time (ADR-005): values that land in shell,
-TOML or JSON contexts must be metacharacter-free or enum/integer shaped (e.g. `DEFAULT_BRANCH`
+TOML or JSON contexts must be metacharacter-free or enum/number shaped (e.g. `DEFAULT_BRANCH`
 is a refname charset, `COMMIT_POLICY` an enum), no value may contain `{{` or `}}`, and
 free-form commands (`TEST_COMMAND`, `FAST_CHECK_COMMAND`) may contain quotes — they are
 escaped losslessly at substitution. Stack-authored TOML config lines (`PERSONA_SCOPE`,
