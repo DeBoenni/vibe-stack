@@ -333,3 +333,18 @@ committed before-numbers for the Phase 1–3 after-claims.
   refspec-less pushes 9.5 s, L-8 Run-Fast-Checks coverage 8.0 s, M-11 rm root-delete
   8.0 s, L-8 Run-Tests-After coverage 5.5 s, stack-root exit-2 5.3 s, M-1 force-push
   bypasses 5.0 s.
+- Floor guard wired into `run-fast-checks` (decision 4, own commit): new
+  `.vibe/hooks/floor-guard.mjs` (reference implementation from `floor-guard.md`,
+  contract identical — exit 0/1/2, stack-adapted patterns, `.constraintsignore`
+  support) plus wiring in `.vibe/hooks/Run-Fast-Checks.sh` that runs independently
+  of `FAST_CHECK_COMMAND` (exit 2 warns loudly and never reads as clean; node
+  absent warns). Base is `dev`, this repo's integration branch — `main` is the
+  init stub (all 129 commits live on dev), so diffing against main would rescan
+  the whole project history on every edit; this deviates from the reference doc's
+  "default branch from AGENTS.md" guidance and is flagged for the review.
+  Pins added to the guard suite (template + dogfooded, existence-guarded so
+  rendered projects without the file see a skip note): Part 1 wiring pin + 5
+  Part 2c behavioral pins — guard suite 26 → 32 tests. Dogfood-only wiring:
+  shipping it in `templates/hooks/Run-Fast-Checks.sh.template` + the install map
+  (which would make node a soft per-edit dependency of every rendered project)
+  is recorded as an open question for the Phase 3 review.
