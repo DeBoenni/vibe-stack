@@ -1,3 +1,4 @@
 # ignore references directory
 /references/
 /graphify-out/
+/.audit/
