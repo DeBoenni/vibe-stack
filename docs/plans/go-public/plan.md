@@ -77,7 +77,9 @@ tree, and why Gate 4 rewrites author emails before the first public push.
    reporting) and `.github/workflows/ci.yml` (ubuntu-latest + pwsh, runs `test/run-tests.ps1`)
    **before the visibility flip**; defer issue/PR templates and `CONTRIBUTING.md` until external
    contributors actually show up.
-7. **Gate 6:** create the main release per §2, tag `vX.Y.Z`.
+7. **Gate 6:** create the main release per §2, tag `vX.Y.Z`; attach the minimal release zip per
+   `docs/release-package.md` (CI workflow once `.github/` exists per Gate 5, manual
+   `git archive` before that).
 8. **Gate 7:** GitHub repo settings: description + topics (vibe, mistral-vibe, agent-skills,
    ai-assistant), default branch = main, protect main (no force-push; PRs for changes if a team
    forms), enable secret scanning, push protection, Dependabot; Wiki/Discussions off unless wanted.
@@ -110,3 +112,7 @@ and force-push, then contact GitHub support to purge cached views.
    not a gate in the sequence.
 7. **Gate 5 split (2026-12-24):** `SECURITY.md` + CI workflow land before the public flip;
    issue/PR templates and `CONTRIBUTING.md` wait until community engagement justifies them.
+8. **Distribution = release zip (2026-12-24):** the repo tree stays as-is (`docs/`, `test/`
+   included); users who want only the usable product install `vibe-stack-<version>.zip` from the
+   GitHub release into `~/.vibe/plugins/vibe-stack` (see `docs/release-package.md`). Cloning the
+   repo remains a valid install path.
