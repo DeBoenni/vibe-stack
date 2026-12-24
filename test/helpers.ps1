@@ -1,22 +1,17 @@
 # test/helpers.ps1 — shared framework and helpers for the vibe-stack test suite.
-# Dot-sourced by test/run-tests.ps1 (serial mode) and test/run-one.ps1 (parallel
-# mode, one process per group file) BEFORE any *.tests.ps1 file, so every test
-# file sees the same functions and variables. Group files rely on dynamic
-# scoping: variables they set at top level ($tmp2, $s6c, the fixture map paths)
-# resolve inside Test-Case bodies and these helpers exactly as they did in the
-# pre-split templates.tests.ps1 — keep the names identical when editing.
-#
-# Encoding: UTF-8 console output in every mode, so redirected output is
-# byte-stable across serial and parallel runs. ASCII output is byte-identical
-# to the pre-helpers runner; non-ASCII now round-trips as UTF-8 instead of
-# legacy-codepage mojibake.
+# Dot-sourced by run-tests.ps1 (serial) and run-one.ps1 (parallel) before any
+# *.tests.ps1 file. Group files rely on dynamic scoping: variables they set at top
+# level ($tmp2, $s6c, the fixture map paths) must keep these exact names or the
+# test bodies and the helpers below silently stop resolving them.
+# Console output is UTF-8 in every mode so redirected output is byte-stable across
+# serial and parallel runs (ASCII is byte-identical to the pre-helpers runner).
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $script:repoRoot = Split-Path -Parent $PSScriptRoot
 $script:pass = 0
 $script:fail = 0
 $script:failures = [System.Collections.Generic.List[string]]::new()
-$script:TimingEnabled = $false   # the runner sets this from its -Timing switch
+$script:TimingEnabled = $false
 $script:timings = [System.Collections.Generic.List[object]]::new()
 
 function Test-Case([string]$Name, [scriptblock]$Body) {
@@ -53,8 +48,6 @@ function Assert-Equal([object]$Expected, [object]$Actual, [string]$Message) {
 function Assert-FileExists([string]$Path) {
     Assert-True (Test-Path -LiteralPath $Path) "expected file to exist: $Path"
 }
-
-# ---- shared helpers extracted verbatim from templates.tests.ps1 -----------------
 
 function Assert-TomlSubsetValid([string]$Path) {
     $inMultiline = $false
@@ -148,11 +141,9 @@ $engine = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/render-templates.
 $map = Join-Path $stackRoot 'skills/vibe-stack-init/references/install-map.json'
 
 function New-TestWorkspace {
-    # Own GUID temp dir plus the five map fixtures the group files used to share
-    # (mini map + four reduced maps). Returns the dir; the caller assigns $tmp2
-    # and the fixture variables (names unchanged from the pre-split file):
+    # Own GUID temp dir plus the five map fixtures. Returns the dir; callers assign:
     #   $tmp2 = New-TestWorkspace
-    #   $miniMap = Join-Path $tmp2 'mini-map.json'   ... etc.
+    #   $miniMap = Join-Path $tmp2 'mini-map.json'   (etc. per fixture file name)
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-group-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $dir | Out-Null
 
@@ -196,10 +187,8 @@ function New-TestWorkspace {
     return $dir
 }
 
-# s6c helpers (extracted verbatim from the slice-6c block of templates.tests.ps1).
-# They close over $s6c, $stackRoot, $engine, $map and $script:Bash via dynamic
-# scoping — a group file that uses them sets its own $s6c (GUID dir) at top level
-# and removes it in its finally, exactly like the pre-split nested try/finally.
+# s6c helpers: they close over $s6c, $stackRoot, $engine, $map and $script:Bash via
+# dynamic scoping — a group file using them sets its own $s6c (GUID dir) at top level.
 function Write-S6cText([string]$Path, [string]$Content) {
     # Byte-precise write: [System.IO.File]::WriteAllText performs no newline translation
     # (Set-Content would write CRLF on Windows, which would corrupt the raw-byte vectors).

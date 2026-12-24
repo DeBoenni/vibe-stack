@@ -1,15 +1,11 @@
 #Requires -Version 7.0
 # test/run-one.ps1 — runs ONE test group file in its own process (parallel mode).
 # Usage: pwsh -NoProfile -File test/run-one.ps1 <groupFileName> [-Timing] -MetaFile <path>
-#
-# stdout carries only the human test output (PASS/FAIL lines from Test-Case) — the
-# parent prints it verbatim, so it stays byte-faithful. Machine data (per-test
-# timings, pass/fail counts, failure records) goes to the -MetaFile as JSON lines
-# (UTF-8), so it can never collide with human output or leaked stderr.
-# Exit 0 = all tests in this group passed; 1 = any failure. A group file that
-# fails to load (parse error, top-level throw, missing helpers) terminates via
-# $ErrorActionPreference='Stop' with exit 1 and NO meta file — the parent treats
-# a missing result record as a failed group, never as a silent pass.
+# stdout carries only the human test output; machine data (timings, counts, failure
+# records) goes to the -MetaFile as JSON lines so it cannot collide with human output.
+# Exit 0 = all tests in this group passed; 1 = any failure. A group file that fails
+# to load exits 1 via $ErrorActionPreference='Stop' with NO meta file — the parent
+# treats a missing result record as a failed group, never a silent pass.
 param(
     [Parameter(Position = 0, Mandatory = $true)][string]$GroupFile,
     [switch]$Timing,
