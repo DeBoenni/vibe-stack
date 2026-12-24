@@ -1,10 +1,12 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: draft, revision 2 (2026-12-24).** Revision 1 proposed three phases
+> **Status: draft, revision 3 (2026-12-24).** Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
-> (section 5); paradigm 6 deferred, 1 and 5 are environment options. Awaiting the
-> human's implementation go-ahead (section 8).
+> (section 5); paradigm 6 deferred, 1 and 5 are environment options. Human decisions
+> locked in section 8: implement Phases 0–3 on this branch and stop after Phase 3
+> for review, then decide on Phase 4; throttle fixed at 4; per-edit check is
+> structural-only; floor-guard wiring lands as its own change in Phase 0.
 > Branch `feat/test-suite-performance` (base: local `dev` @ `cde2c8c`), worktree
 > `~/.vibe/worktrees/vibe-stack-08bec661d6a3/test-suite-performance`.
 > Supersedes the performance chapter of
@@ -91,7 +93,7 @@ claim uses medians of 5** (`benchmark-checklist`); Phase 0 re-baselines.
 
 | # | Option | Estimated win | Risk | Verdict (revision 2) |
 |---|---|---|---|---|
-| A | Parallelize the sample hook invocations inside the rendered guard-suite template (background jobs + `wait`) | Guard suite Part 2 6.8 s → ~2–3 s; lowers the 3 whale tests and pre-PR guard runs | `templates/` change; output shape/exit codes must stay identical; golden-diff verified | **Phase 4 (optional)** |
+| A | Parallelize the sample hook invocations inside the rendered guard-suite template (background jobs + `wait`) | Guard suite Part 2 6.8 s → ~2–3 s; lowers the 3 whale tests and pre-PR guard runs | `templates/` change; output shape/exit codes must stay identical; golden-diff verified | **Phase 4 (decision point after Phase 3)** |
 | B | Parallelize the pwsh runner | Suite → est. 30–60 s | Thread jobs need a registration-mode refactor and per-job handling of the shared `$tmp` render | **Replaced by B′**: process-level group split (paradigm 3), Phase 2 |
 | B′ | Split `templates.tests.ps1` into ~6 self-contained group files + shared `test/helpers.ps1`; runner spawns one `pwsh` process per group file in parallel | Suite 175–212 s → est. 45–60 s (floor = whale group 41.5 s; ~20 s after Phase 4) | Mechanical split of a 3247-line file; group maintenance | **Phase 2** |
 | C | Render cache keyed by (map + values + engine) hash, pristine copy-on-use | Est. 40–60 s | Tests mutate rendered trees; cache must stay pristine | **Deferred** — Phase 3 (engine fixed cost) gets most of the win more safely |
@@ -108,21 +110,29 @@ before/after **medians of 5** per `benchmark-checklist`, and the Definition of D
 (`.vibe/references/definition-of-done.md`). No phase weakens or skips any existing
 check; checks are only *scheduled* differently (Phase 1) or made cheaper (2, 3).
 
-**Phase 0 — re-baseline + permanent opt-in timing.**
+**Locked scope (decision 1, section 8): Phases 0–3 in order on
+`feat/test-suite-performance`; stop after Phase 3 for review, then decide whether
+to continue with Phase 4.**
+
+**Phase 0 — re-baseline + permanent opt-in timing + floor-guard wiring.**
 Add a `-Timing` switch to `test/run-tests.ps1` (per-test stopwatch, top-N summary
 at end; default output unchanged so hook-emitted transcripts stay stable).
 Re-baseline suite and guard suite as medians of 5 on this branch's base.
+As its own change (own commit — decision 4): wire `floor-guard.mjs` into the
+`run-fast-checks` hook so the CONSTRAINTS.md floor guard actually runs per edit;
+today it is referenced only by its own reference doc (section 3, finding 6).
 
 **Phase 1 — tiered checks (paradigm 2): per-edit structural mode.**
 1. Add a `--structural` mode to `templates/tests/vibe-config.tests.sh.template`
    that runs Part 1 only (~0.1 s measured) and exits; default full runs keep the
    exact output contract (PASS/FAIL lines, counts, exit codes). Verify with a
    golden diff of full-run output and the L-7 red pins.
-2. Project decision (dogfooded values, human-owned rendered files): set this
-   repo's `FAST_CHECK_COMMAND` to `bash test/vibe-config.tests.sh --structural`
-   and retarget `run-tests-after-test-engineer`'s `TEST_COMMAND` to the same
-   fast tier. The full suite remains the pre-PR gate per the DoD, and CI
-   (go-public Gate 5, ubuntu) becomes the automated merge gate.
+2. Confirmed project decision (decision 3, section 8; dogfooded values,
+   human-owned rendered files): set this repo's `FAST_CHECK_COMMAND` to
+   `bash test/vibe-config.tests.sh --structural` and retarget
+   `run-tests-after-test-engineer`'s `TEST_COMMAND` to the same fast tier. The
+   full suite remains the pre-PR gate per the DoD, and CI (go-public Gate 5,
+   ubuntu) becomes the automated merge gate.
 3. Result: per-edit wait 6.8–17 s → **< 1 s**; per-test-engineer-turn wait → fast
    tier; full suite runs before PR, not after every edit.
 
@@ -135,8 +145,9 @@ Re-baseline suite and guard suite as medians of 5 on this branch's base.
    control-flow + adopt/analyze; the first ~13 tests that share the `$tmp` full
    default render — kept in one file sharing one render, as today).
 2. Runner change: by default, spawn one `pwsh -NoProfile -File test/run-one.ps1
-   <group>` process per group file in parallel (throttle default 4), collect
-   outputs and exit codes, print results in fixed file order; `-Serial` keeps the
+   <group>` process per group file in parallel (throttle fixed at 4 — decision 2,
+   section 8), collect outputs and exit codes, print results in fixed file order;
+   `-Serial` keeps the
    current dot-source behavior and replays failures per file (flake detection).
    Process isolation removes all shared-state concerns: every process gets its
    own GUID temp dirs.
@@ -158,11 +169,12 @@ must stay byte-identical, proven by the 30+ validation-matrix tests plus a
 golden diff of a full render (exit codes 0/1/2/143 paths are pinned by tests).
 Result: with Phase 2, suite est. **30–40 s**.
 
-**Phase 4 (optional) — parallel guard-suite Part 2 (old Phase 1, option A).**
+**Phase 4 (decision point after Phase 3 — decision 1, section 8) — parallel
+guard-suite Part 2 (old Phase 1, option A).**
 Run the sample hook invocations in the rendered guard-suite template as
 background jobs + `wait` (Part 2 6.8 s → ~2–3 s), lowering the whale group floor
-(Phase 2) and pre-PR guard-suite time. Only if measurements after Phases 2–3
-still show the whales dominating.
+(Phase 2) and pre-PR guard-suite time. Decide after the Phase 3 review: proceed
+only if the Phase 2–3 measurements still show the whales dominating.
 
 **Deferred**: paradigm 6 (sourceable engine — revisit only if validation-matrix
 tests still dominate after Phases 2–3), render cache (old Phase 3), WSL/Linux
@@ -178,8 +190,8 @@ run would also close the standing Debian/mawk verification gate).
 - **Parallel interference**: all test temp dirs are GUID-unique per process;
   git operations run in each test's own temp repo. Mitigation: `-Serial`
   per-file replay of failures; treat pass-serial/fail-parallel as a bug, not a
-  flake. Throttle default 4 (not ProcessorCount) to avoid AV thrash on Windows —
-  confirm with medians.
+  flake. Throttle fixed at 4 (decision 2, section 8) to avoid AV thrash on
+  Windows; revisit only if medians show it has become the floor.
 - **Shared `$tmp` dependency**: the ~13 tests reading the default full render
   stay in one group file (one shared render), exactly as today.
 - **Group-split maintenance**: new tests must be added to the right group file;
@@ -208,18 +220,18 @@ run would also close the standing Debian/mawk verification gate).
 - Environment changes (WSL, AV exclusions, RAM disk) — out of scope for this
   branch; recorded in section 9 as options to measure separately.
 
-## 8. Open questions for the human
+## 8. Decisions (locked 2026-12-24, human)
 
-1. **Go-ahead**: implement Phases 0–3 (+ optional 4) in that order on
-   `feat/test-suite-performance`?
-2. Parallel throttle default: fixed 4 (recommended for Windows AV) vs
-   `[Environment]::ProcessorCount` cap 8?
-3. Phase 1 retargets the dogfooded `FAST_CHECK_COMMAND` / post_agent
-   `TEST_COMMAND` in this repo's own `.vibe/` — confirm you want the repo's
-   per-edit check to be structural-only (full suite stays the pre-PR gate)?
-4. Separate finding: `floor-guard.mjs` is not wired into any hook today — wire
-   it into `run-fast-checks` (so the floor guard actually runs per edit) as part
-   of Phase 1, or as its own change?
+1. **Scope**: implement Phases 0–3 in that order on `feat/test-suite-performance`;
+   stop after finishing Phase 3 for review, then decide whether to continue with
+   Phase 4.
+2. **Parallel throttle**: fixed at 4 (not `[Environment]::ProcessorCount`).
+3. **Per-edit check**: yes — the repo's per-edit check is structural-only
+   (`FAST_CHECK_COMMAND` = `bash test/vibe-config.tests.sh --structural`, and the
+   post_agent `TEST_COMMAND` retargeted likewise); the full suite stays the
+   pre-PR gate.
+4. **Floor guard**: wire `floor-guard.mjs` into `run-fast-checks` as its own change
+   (own commit) in Phase 0 — not bundled with the tiering change.
 
 ## 9. Research addendum — other ways of thinking (2026-12-24)
 
