@@ -35,7 +35,7 @@ untracked rows at the bottom.
 | `README.md`, `LICENSE`, `CHANGELOG.md`, `plugin.json`, `.gitignore`, `.gitattributes` | yes | | release metadata + Agent Plugins 1.0 manifest (install = clone into `~/.vibe/plugins/vibe-stack`) |
 | `stack/`, `templates/`, `skills/`, `test/` | yes | | the product + its guard tests |
 | `docs/` — all of it, incl. `adr/`, `plans/`, `analyses/` and this plan | yes, after the FillPDF scrub (decision 2) | | documentation + historical records; README/docs links stay valid |
-| `.github/` (CI, issue/PR templates), `CONTRIBUTING.md`, `SECURITY.md` | yes — **add before public** | | OSS hygiene |
+| `.github/` (CI workflow, issue/PR templates), `CONTRIBUTING.md`, `SECURITY.md` | yes — `SECURITY.md` + CI workflow **before public** (Gate 5); issue/PR templates + `CONTRIBUTING.md` deferred | | OSS hygiene |
 | `references/` | | `/references/` gitignored | FillPDF export + upstream packs — local only, on every machine |
 | `graphify-out/`, `*.log`, scratch | | **add to `.gitignore`** | session artifacts |
 
@@ -73,8 +73,10 @@ tree, and why Gate 4 rewrites author emails before the first public push.
    GitHub settings; optionally rewrite history with `git filter-repo` to replace
    `<author.mail>` (cheap now at 46 commits — do it **before** the first public
    push if wanted, it is impossible-ish afterwards).
-6. **Gate 5:** add community files on a release branch: `.github/workflows/ci.yml` (ubuntu-latest +
-   pwsh, runs `test/run-tests.ps1`), issue/PR templates, `CONTRIBUTING.md`, `SECURITY.md`.
+6. **Gate 5:** community files, split (decision 7): land `SECURITY.md` (private vulnerability
+   reporting) and `.github/workflows/ci.yml` (ubuntu-latest + pwsh, runs `test/run-tests.ps1`)
+   **before the visibility flip**; defer issue/PR templates and `CONTRIBUTING.md` until external
+   contributors actually show up.
 7. **Gate 6:** create the main release per §2, tag `vX.Y.Z`.
 8. **Gate 7:** GitHub repo settings: description + topics (vibe, mistral-vibe, agent-skills,
    ai-assistant), default branch = main, protect main (no force-push; PRs for changes if a team
@@ -83,7 +85,6 @@ tree, and why Gate 4 rewrites author emails before the first public push.
    unauthenticated `api.github.com/repos/DeBoenni/vibe-stack` returns 200, fresh clone works,
    `git ls-tree -r main --name-only` contains no `references/`.
 10. **Gate 9:** push `main`, `dev` and all tags to the public remote (dev is public by decision 3).
-11. **Gate 10:** announce (user's call: README badge, community posts).
 
 ## 4. Rollback
 
@@ -105,3 +106,7 @@ and force-push, then contact GitHub support to purge cached views.
    the first public push; noreply also set for all future commits (Gate 4).
 5. **First public version:** 1.0.0, released only after Gate 1 (FillPDF + other real projects
    pass init/update/guard tests on dev). 0.4.0 stays internal on dev.
+6. **Gate 10 dropped (2026-12-24):** announcement is ad hoc (README badge, community posts),
+   not a gate in the sequence.
+7. **Gate 5 split (2026-12-24):** `SECURITY.md` + CI workflow land before the public flip;
+   issue/PR templates and `CONTRIBUTING.md` wait until community engagement justifies them.
