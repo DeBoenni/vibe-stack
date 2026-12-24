@@ -1,6 +1,9 @@
 # Plan: repo-root-aware protected-dir target resolution
 
-> **Status: DRAFT (2026-12-24) — not started, no tasks ticked.** Base: HEAD `b0cddc8`.
+> **Status: DRAFT (2026-12-24) — decisions D1–D7 locked by the human (section 6); not
+> started, no tasks ticked.** Base: HEAD `b0cddc8`. **Implementation must run on a new
+> feature branch off `dev`** (human addition, 2026-12-24; one feature branch per change,
+> PR + human approval into `main`).
 > Companion analysis: [analyses/protected-dir-root-aware-matching.md](../../../analyses/protected-dir-root-aware-matching.md)
 > (measured baseline, options, findings F1–F7 — read it first).
 > Decision record: amendment of [ADR-007](../../../adr/ADR-007-protected-dir-write-targets.md)
@@ -30,8 +33,8 @@ based, not dir-resolution based).
   until re-rendered (docs/analyses/bash-project-surface-audit.md, slice-8 rollout note).
 - Simplification (0.6.0) delivered: jq-only JSON, hooks 7→5, 126 ms median hook run,
   hot-path spawns eliminated. This plan edits the same guard templates as the proposed
-  L-20..L-25 rm-hardening slice — **sequencing must be confirmed with the human**
-  (simplification plan section 2 coordination note).
+  L-20..L-25 rm-hardening slice — **sequencing locked (D6): this plan lands before
+  L-20..L-25**, whose audit findings still need review and decision.
 - Dogfood `.vibe/` is current at 0.6.0 (commit `b0cddc8`), so the live hook exhibits the
   residual today (measured 2026-12-24, analysis section 2).
 
@@ -43,29 +46,29 @@ reads ALLOW. Perf baseline: 126 ms median per hook run (simplification Task 5.1 
 Windows + Git Bash, medians of 5 per the benchmark checklist). Re-measure both at
 implementation start; the probe scripts are reproducible from analysis section 2.
 
-## 4. Decisions to lock (proposed — human locks these before Phase 1)
+## 4. Decisions — locked by the human 2026-12-24 (answers in section 6)
 
-- **D1 — Fail direction on un-normalizable targets:** deny (fail-closed, ADR-007
-  preference) vs allow. *Proposal: deny.*
-- **D2 — Symlink-intermediate residual (F7):** accept as ALLOW with a recorded human
-  decision (cp -D… precedent), or fund filesystem resolution (D5 cost). *Proposal:
-  accept, record.*
-- **D3 — Perf budget:** maximum acceptable hook-run median after the change (baseline
-  126 ms). *Proposal: no regression beyond measurement noise; any spawn increase needs
-  benchmark-checklist evidence.*
+- **D1 — Fail direction on un-normalizable targets:** **deny** (fail-closed, ADR-007
+  preference). *Locked: proposal accepted.*
+- **D2 — Symlink-intermediate residual (F7):** **accept as ALLOW with a recorded human
+  decision** (cp -D… precedent); filesystem resolution not funded. *Locked: accept and
+  record.*
+- **D3 — Perf budget:** **no regression beyond measurement noise** vs the 126 ms median
+  baseline; any spawn increase needs benchmark-checklist evidence. *Locked: proposal
+  accepted.*
 - **D4 — Helper placement:** normalization helper in generic `stack/hooks/lib.sh`
   (reaches initialized projects via `vibe-stack-update`; old rendered hooks guard with
-  `declare -F` and keep the pre-fix shape, M-1 `normalize_cmd` precedent) vs
-  template-inline (reaches projects only via re-render). *Proposal: lib.sh + `declare -F`
-  guard.* Note: a lib.sh edit is a `stack/` edit → `pwsh -NoProfile -File
-  test/regenerate-manifest.ps1` + full suite required (AGENTS.md conventions).
-- **D5 — Hardening option:** adopt the batched `realpath -m` pass (analysis option E)
-  only if Phase 0 measures it inside the D3 budget. *Proposal: measure, then decide.*
-- **D6 — Sequencing:** before or after the L-20..L-25 rm-hardening slice. *Proposal:
-  human confirms; both edit `templates/hooks/Guard-Shell-Command.sh.template`.*
-- **D7 — Rollout:** authorize re-rendering this repo's dogfood `.vibe/` after the
-  template lands (project-owned files; explicit human authorization required per the
-  slice-8 rollout note). *Proposal: yes, as a separate committed step.*
+  `declare -F` and keep the pre-fix shape, M-1 `normalize_cmd` precedent).
+  *Locked: proposal accepted.* Note: a lib.sh edit is a `stack/` edit → `pwsh
+  -NoProfile -File test/regenerate-manifest.ps1` + full suite required (AGENTS.md
+  conventions).
+- **D5 — Hardening option:** **measure** the batched `realpath -m` pass (analysis option
+  E) in Phase 0, adopt only if inside the D3 budget. *Locked: measure, then decide.*
+- **D6 — Sequencing:** **this plan lands before the L-20..L-25 rm-hardening slice**
+  (human: those audit findings still need to be reviewed and decided upon). *Locked.*
+- **D7 — Rollout:** **authorized** — re-render this repo's dogfood `.vibe/` after the
+  template lands (project-owned files), as a separate committed step. *Locked: human
+  authorization given 2026-12-24.*
 
 ## 5. Tasks
 
@@ -81,8 +84,9 @@ implementation start; the probe scripts are reproducible from analysis section 2
 - [ ] 0.2 Implement candidate C (bash-builtin dot-segment collapse + prefix compare
   against `$PWD`, case-folded on Windows) in the proto script; run the matrix; record
   DENY/ALLOW per vector for old vs candidate.
-- [ ] 0.3 Measure candidate E (batched `realpath -m`) if D5 is funded; record spawn count
-  and hook-run median vs the 126 ms baseline (medians of 5, benchmark-checklist).
+- [ ] 0.3 Measure candidate E (batched `realpath -m`) per D5 (measure, then decide);
+  record spawn count and hook-run median vs the 126 ms baseline (medians of 5,
+  benchmark-checklist).
 - [ ] 0.4 **Go/no-go:** zero NEW=ALLOW on root-protected writes across all spellings;
   deeper same-named writes ALLOW in every verb class; every remaining ALLOW on a
   protected write is listed as a proposed residual for human acceptance (D1/D2). No-go →
@@ -158,7 +162,7 @@ implementation start; the probe scripts are reproducible from analysis section 2
   separately.
 - [ ] 7.4 Human review via PR (never push to main).
 
-## 6. Open questions for the human (lock before Phase 1)
+## 6. Questions for the human — answered 2026-12-24, locked before Phase 1
 
 1. D1 fail direction on un-normalizable targets?
 2. D2 symlink residual: accept-and-record or fund resolution?
@@ -167,6 +171,16 @@ implementation start; the probe scripts are reproducible from analysis section 2
 5. D5 fund the batched-realpath hardening measurement?
 6. D6 sequencing vs the L-20..L-25 slice?
 7. D7 dogfood re-render authorization?
+
+**Answers**
+
+1. Let's go with the proposal
+2. Accept and record
+3. Let's go with the proposal
+4. Add the helper to the lib.sh and so on, in line with your proposal.
+5. Measure and then decide
+6. Before L-20..L-25, as these audit findings still need to be reviewed and decided upon.
+7. I authorize the re-render, as a seperate commited step.
 
 ## 7. Verification commands
 
