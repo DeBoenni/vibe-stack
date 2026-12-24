@@ -9,9 +9,9 @@
 # The command that runs the project's test suite (detected from the repo during init;
 # the default is a visible stub until configured). Must not contain single quotes —
 # it is rendered into a single-quoted bash assignment below.
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
-payload=$(cat)
+IFS= read -r -d '' payload || true   # read the stdin payload (the harness writes it); the payload itself is unused here
 TEST_COMMAND='pwsh -NoProfile -File test/run-tests.ps1'
 
 out=$(bash -c "$TEST_COMMAND" 2>&1)

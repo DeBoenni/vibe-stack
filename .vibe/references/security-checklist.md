@@ -1,8 +1,8 @@
 # Security checklist
 
 Quick reference for securing this project. Use it alongside the `security-and-hardening` skill.
-Fill in the threat model from the interview (`- JSON payloads piped into the hooks on stdin (tool_input.command, spawn messages) — parsed by
-  the jq-optional bash/awk parser in `.vibe/hooks/lib.sh`
+Fill in the threat model from the interview (`- JSON payloads piped into the hooks on stdin (tool_input.command) — parsed by the jq-only
+  `json_load` parser in `.vibe/hooks/lib.sh` (jq required since ADR-008)
 - The render engine's init inputs: the values file, install-map.json and defaults.json —
   placeholder values are substituted into shell scripts and hooks, so TEST_COMMAND and
   FAST_CHECK_COMMAND must never contain single quotes
@@ -15,8 +15,8 @@ generic frame.
 
 Trust boundaries — where untrusted data enters:
 
-- JSON payloads piped into the hooks on stdin (tool_input.command, spawn messages) — parsed by
-  the jq-optional bash/awk parser in `.vibe/hooks/lib.sh`
+- JSON payloads piped into the hooks on stdin (tool_input.command) — parsed by the jq-only
+  `json_load` parser in `.vibe/hooks/lib.sh` (jq required since ADR-008)
 - The render engine's init inputs: the values file, install-map.json and defaults.json —
   placeholder values are substituted into shell scripts and hooks, so TEST_COMMAND and
   FAST_CHECK_COMMAND must never contain single quotes
@@ -72,8 +72,8 @@ Resolve first, then decide — and treat the result as a candidate, not as autho
 
 ## Dependency security
 
-- Zero runtime dependencies for the stack: bash, awk, sed, grep, coreutils, git; jq optional
-  (bash/awk fallback built in)
+- No runtime downloads or installs: hooks need bash >= 5.2, jq and git (all other work is bash
+  builtins); the render engine keeps awk (ADR-003)
 - Repo tooling needs pwsh 7+ only; the test suite has no module dependencies (no Pester)
 - `references/` content is vendored source material, not a dependency; nothing is downloaded,
   installed or updated at runtime — that stays with the user

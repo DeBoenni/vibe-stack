@@ -2,7 +2,818 @@
   "$comment": "Project manifest written by vibe-stack-init. class 'generic' files come byte-identical from the stack and are the only ones vibe-stack-update may overwrite; class 'template' files were rendered per project and are never overwritten. sha256 is of the file as installed.",
   "stack": {
     "name": "vibe-stack",
-    "version": "0.5.1"
+    "version": "0.6.0"
   },
-  "files": [{"path":".vibe/references/performance-checklist.md","source":"stack/references/performance-checklist.md","sha256":"1cea06b91bbe3195962c404ac4986bbc2f7312437a87c3944da64b6edf848bd0","class":"generic"},{"path":".vibe/hooks/Validate-Subagent-Spawn.sh","source":"templates/hooks/Validate-Subagent-Spawn.sh.template","sha256":"718672bdc93933c3009d4e072594f0db703fb75da8d7d63a66ec3d95a4c78771","class":"template"},{"path":".vibe/agents/interrogator.toml","source":"templates/personas/interrogator.toml.template","sha256":"b52cae4c40f60540be76da6db3a7c8ccc9d2577858540e6bc1542881b88ffa91","class":"template"},{"path":".vibe/agents/security-auditor.toml","source":"templates/personas/security-auditor.toml.template","sha256":"45261411fe59a8522ab895f8654ed627d832dae6c52ec58d582e289f082ef5cc","class":"template"},{"path":".vibe/references/accessibility-checklist.md","source":"stack/references/accessibility-checklist.md","sha256":"811eff89f328f96aef62597963f989c2f767138a12c7d83becc6eaf8408f7fe9","class":"generic"},{"path":".vibe/hooks/Run-Tests-After-Test-Engineer.sh","source":"templates/hooks/Run-Tests-After-Test-Engineer.sh.template","sha256":"2f63db8538e0cd814a8d7bc14312b90ff66e3c915f73e89f161104c4a7a8d7bd","class":"template"},{"path":".vibe/references/ai-workflow.md","source":"templates/references/ai-workflow.md.template","sha256":"985c04eda7397d5a93292f5b5f1c15ab396321f8e4e515e672f4bd9bc3e84604","class":"template"},{"path":".vibe/agents/test-engineer.md","source":"templates/personas/test-engineer.md.template","sha256":"41d45481a3e0e304510b5138fbc4ca1d2b9ec1351b856ba7ffc642352a9a24dd","class":"template"},{"path":".vibe/references/observability-checklist.md","source":"stack/references/observability-checklist.md","sha256":"4674b1a41f58b560b5cf3cc8f5c1f85e142724bfad86c754abfe60742633fb4c","class":"generic"},{"path":".vibe/hooks/Run-Fast-Checks.sh","source":"templates/hooks/Run-Fast-Checks.sh.template","sha256":"309a12cd2121e60e03a456badea1d50eaebecae2315fe57fa7546fa82359bc96","class":"template"},{"path":".vibe/references/delegation-workflow.md","source":"templates/references/delegation-workflow.md.template","sha256":"50b49b567e67fd9c38ffab5fe22958278cff4c6a28b421cae5d4e14655546ceb","class":"template"},{"path":".vibe/agents/test-engineer.toml","source":"templates/personas/test-engineer.toml.template","sha256":"ca4ecb4b04be734d8a8b4256feeef7a21345699ad1d5814ac181703effa9389e","class":"template"},{"path":".vibe/hooks/Review-Verdict-Notice.sh","source":"templates/hooks/Review-Verdict-Notice.sh.template","sha256":"7770333959e383eb8929d7ea0964176615a1edd9527e302ac2b908fcf011a1f9","class":"template"},{"path":".vibe/references/definition-of-done.md","source":"templates/references/definition-of-done.md.template","sha256":"6dbe4f528e698d3346d14a42bf49e8bec392d1236f6c1ecc3a45d3255741f71f","class":"template"},{"path":".vibe/agents/delegate-worker.md","source":"templates/personas/delegate-worker.md.template","sha256":"9fea5971883913729a2891f497bb963be006b382b240d145f981d5f12da7356e","class":"template"},{"path":"test/vibe-config.tests.sh","source":"templates/tests/vibe-config.tests.sh.template","sha256":"9459489c92150f7c4b211a91a2e45f08a3d8011536653a41ab4322e71d07da08","class":"template"},{"path":".vibe/references/security-checklist.md","source":"templates/references/security-checklist.md.template","sha256":"6e0c7718a220dbef751f048ae818b8bff637c8c0a00252e62f65696ed267a4a3","class":"template"},{"path":".vibe/skills/architect/SKILL.md","source":"stack/skills/architect/SKILL.md","sha256":"b1185c97db7db3dfe27f495d07bdc6927d44e3152e81dd8d07f02e1b13c076f3","class":"generic"},{"path":".vibe/skills/arena/SKILL.md","source":"stack/skills/arena/SKILL.md","sha256":"2ff67ac49c808e7a0461b81b77f684514d8f374412af74547f9a39cde875e089","class":"generic"},{"path":".vibe/skills/benchmark-checklist/SKILL.md","source":"stack/skills/benchmark-checklist/SKILL.md","sha256":"2a239deb4ae7e95b01dc601ef6faea469a4be8c8d766e62198fb84882b039366","class":"generic"},{"path":".vibe/skills/blast-radius/SKILL.md","source":"stack/skills/blast-radius/SKILL.md","sha256":"4d8d0a21d5af2f4d98ba54f3b274fb07f32d7834ce13e872f271b2fa526ad15e","class":"generic"},{"path":".vibe/skills/code-review-and-quality/SKILL.md","source":"stack/skills/code-review-and-quality/SKILL.md","sha256":"90a26d078fcc4b00bbf1ea8e2a492b410a246d8bd155cebd0319782911bf3cb9","class":"generic"},{"path":".vibe/skills/code-simplification/SKILL.md","source":"stack/skills/code-simplification/SKILL.md","sha256":"b96917a30d9e17d64eebdf901b38a480e91d60c3f3d0e04901a82135975d7081","class":"generic"},{"path":".vibe/skills/constraint-driven-development/SKILL.md","source":"stack/skills/constraint-driven-development/SKILL.md","sha256":"2edf9d77fe4508362fb3e824ee753872ea8e82d6153e39b580681cf2f46cc0cd","class":"generic"},{"path":".vibe/skills/constraint-driven-development/references/floor-guard.md","source":"stack/skills/constraint-driven-development/references/floor-guard.md","sha256":"3fbb0cf132765c5ecac77fdc0c54d02d8581fc11956e7e38e8254261e638b8c2","class":"generic"},{"path":".vibe/skills/constraint-driven-development/scripts/quality-gate.mjs","source":"stack/skills/constraint-driven-development/scripts/quality-gate.mjs","sha256":"3f705da41bb11b915af08827a0ac545accab39aaefa70416b9a7ebe8e34c6fce","class":"generic"},{"path":".vibe/skills/context-engineering/SKILL.md","source":"stack/skills/context-engineering/SKILL.md","sha256":"06d48ebc4be575f12449f176e9277c6b50dac619c2fd2e5d69ffee1a2f176252","class":"generic"},{"path":".vibe/skills/correct/SKILL.md","source":"stack/skills/correct/SKILL.md","sha256":"ada27291a57cbe5899a0d881fdb32b04d80abe81d1c71c1a90d827c766d8e424","class":"generic"},{"path":".vibe/skills/create-formal-verification-skill/SKILL.md","source":"stack/skills/create-formal-verification-skill/SKILL.md","sha256":"cc36bde29311c4019131e37e078474b2654cc4727f42c75d5f5c5aca2d750844","class":"generic"},{"path":".vibe/skills/create-verification-skill/SKILL.md","source":"stack/skills/create-verification-skill/SKILL.md","sha256":"7da453d921fff424f1fa7467221ccee3384170f99d45beb8c70e42ef36d6fa84","class":"generic"},{"path":".vibe/skills/create-verification-skill/references/feature-map-example/README.md","source":"stack/skills/create-verification-skill/references/feature-map-example/README.md","sha256":"371d4991fe782c58d7cd19dbd676621e1f1f25121da947518703cf10a0726d3c","class":"generic"},{"path":".vibe/skills/create-verification-skill/references/feature-map-example/create-note.md","source":"stack/skills/create-verification-skill/references/feature-map-example/create-note.md","sha256":"7da6b0680c87cbf6022dba6d48a407cdef552e6f9393657c5f6821a12aa18f0d","class":"generic"},{"path":".vibe/skills/create-verification-skill/references/feature-map-example/search.md","source":"stack/skills/create-verification-skill/references/feature-map-example/search.md","sha256":"714c28a3c32479cf209d02166c294caee6e3444a6f3c08f528cedecb19b93922","class":"generic"},{"path":".vibe/skills/debugging-and-error-recovery/SKILL.md","source":"stack/skills/debugging-and-error-recovery/SKILL.md","sha256":"fde4969dcd7473d32b694b090ce58766a4e6356557f6cc2640638b9305ba13fa","class":"generic"},{"path":".vibe/skills/deprecation-and-migration/SKILL.md","source":"stack/skills/deprecation-and-migration/SKILL.md","sha256":"81634a2b1557ddb2ed421f3518da1fa677da5af4225c26a0ce9efbee4b52f7f9","class":"generic"},{"path":".vibe/skills/documentation-and-adrs/SKILL.md","source":"stack/skills/documentation-and-adrs/SKILL.md","sha256":"514d5e0461dea6a62aca268ebf52d2654f43aac05e35210722acda8be44740d8","class":"generic"},{"path":".vibe/skills/doubt-driven-development/SKILL.md","source":"stack/skills/doubt-driven-development/SKILL.md","sha256":"408a19bf9554c90de8de03fe66fd522439f1c71eab3ef2cf6c49c5840b0ab3ec","class":"generic"},{"path":".vibe/skills/figure-it-out/SKILL.md","source":"stack/skills/figure-it-out/SKILL.md","sha256":"d1f040e881079ce80f59e661cb0af350a0de8496d4ea2eac1eac2fb609d2a6b4","class":"generic"},{"path":".vibe/skills/git-workflow-and-versioning/SKILL.md","source":"stack/skills/git-workflow-and-versioning/SKILL.md","sha256":"d1faf1bae8fb5bca1c0e79689cad88a728be377bcd80b4a8525ce89995eb58a7","class":"generic"},{"path":".vibe/skills/how/SKILL.md","source":"stack/skills/how/SKILL.md","sha256":"7509188e3f6b945aafde8ae42733a2c654bb5c931357c78bdb22393de3d1f39d","class":"generic"},{"path":".vibe/skills/idea-refine/SKILL.md","source":"stack/skills/idea-refine/SKILL.md","sha256":"fb0ea4aecc6f762e8a34e40eab9042510f8471dad2bba0c23c6cb19b5743275a","class":"generic"},{"path":".vibe/skills/idea-refine/examples.md","source":"stack/skills/idea-refine/examples.md","sha256":"afe1f85d222da11c06672e55ba73c8df7f04f03f3aafc361b0de1872f38fddf9","class":"generic"},{"path":".vibe/skills/idea-refine/frameworks.md","source":"stack/skills/idea-refine/frameworks.md","sha256":"fd804967ecdd64f2f71f29dd719cad0125a8a3522d62297cf6a0a5fb02f6bcdc","class":"generic"},{"path":".vibe/skills/idea-refine/refinement-criteria.md","source":"stack/skills/idea-refine/refinement-criteria.md","sha256":"3509788260754d528f439aeedcd3acea3d2bf3df05e07c78415da8601efd943c","class":"generic"},{"path":".vibe/skills/idea-refine/scripts/idea-refine.sh","source":"stack/skills/idea-refine/scripts/idea-refine.sh","sha256":"6e9c78cd0f5ef567da72ce700ba0a36150a2c7915efa3ad040e44342eb8af5fd","class":"generic"},{"path":".vibe/skills/in-your-own-words/SKILL.md","source":"stack/skills/in-your-own-words/SKILL.md","sha256":"d1fb8be24df294a643542a0ed4badd21f2bda8908deacf12a97ad2e10990ef72","class":"generic"},{"path":".vibe/skills/incremental-implementation/SKILL.md","source":"stack/skills/incremental-implementation/SKILL.md","sha256":"ba778835184df2e6c7637a0e31d2ce8714a2f83478a277b242116983d7721000","class":"generic"},{"path":".vibe/skills/interrogate/SKILL.md","source":"stack/skills/interrogate/SKILL.md","sha256":"a4a9eb12f8e344a91d3cf4e8ed52b0fd45a59dd28bbeb454458cd71eb1d503a2","class":"generic"},{"path":".vibe/skills/interview-me/SKILL.md","source":"stack/skills/interview-me/SKILL.md","sha256":"2511888029865b93fc7da0d6d07045be66103b8bd7e992494aaa5b8b7b3be7b9","class":"generic"},{"path":".vibe/skills/maintain-formal-verification-skill/SKILL.md","source":"stack/skills/maintain-formal-verification-skill/SKILL.md","sha256":"84f2ed47bd12bd0242070b2c29544cf1ce786ef577080b03b6969fe18a0fad2a","class":"generic"},{"path":".vibe/skills/maintain-verification-skill/SKILL.md","source":"stack/skills/maintain-verification-skill/SKILL.md","sha256":"e5f177d072df75783591572368d1cb86ce99fbbceb91a832814761cce6715232","class":"generic"},{"path":".vibe/skills/no-comments/SKILL.md","source":"stack/skills/no-comments/SKILL.md","sha256":"071c740888deca7b4e83b620f9cc7e73b54d541bdecb8a7092ec7555e9c2b928","class":"generic"},{"path":".vibe/skills/no-prose/SKILL.md","source":"stack/skills/no-prose/SKILL.md","sha256":"3f3a790caba7f0a40d63bcf73bf718521858fbe72d2e38b91b658fae9630e70d","class":"generic"},{"path":".vibe/skills/observability-and-instrumentation/SKILL.md","source":"stack/skills/observability-and-instrumentation/SKILL.md","sha256":"099c25cfd04fa70dff756800aa8a4eb52ae6bc1f48f0ef0aa902fa305bad9399","class":"generic"},{"path":".vibe/skills/planning-and-task-breakdown/SKILL.md","source":"stack/skills/planning-and-task-breakdown/SKILL.md","sha256":"f5b153b3cadcebb2d86b0db061602b04b230ef17d5ec4c5f20d51239d0698e04","class":"generic"},{"path":".vibe/skills/principle-attack-the-premise/SKILL.md","source":"stack/skills/principle-attack-the-premise/SKILL.md","sha256":"cf9c04797189d5ded547fdf30f9d28a33f333907402f6444489c8056dc34b45a","class":"generic"},{"path":".vibe/skills/principle-boundary-discipline/SKILL.md","source":"stack/skills/principle-boundary-discipline/SKILL.md","sha256":"c4345c4219c8c0277edd9c2166a3ea5a9ed55bb2f52ef8ece0ad6847b4a2dd27","class":"generic"},{"path":".vibe/skills/principle-build-the-lever/SKILL.md","source":"stack/skills/principle-build-the-lever/SKILL.md","sha256":"ab831172cc46d4cfda2cc72a1c347344cdf319eccb196440449b10e0bcdf86ac","class":"generic"},{"path":".vibe/skills/principle-encode-lessons-in-structure/SKILL.md","source":"stack/skills/principle-encode-lessons-in-structure/SKILL.md","sha256":"53592c539a7c8b3364b56b29a01822578735970f72ab54b2fd48635b91e9f922","class":"generic"},{"path":".vibe/skills/principle-exhaust-the-design-space/SKILL.md","source":"stack/skills/principle-exhaust-the-design-space/SKILL.md","sha256":"1497f1e7f294efff71b88237b1470c07b24d0e4c0c347cba68b9c9407f6d59ea","class":"generic"},{"path":".vibe/skills/principle-experience-first/SKILL.md","source":"stack/skills/principle-experience-first/SKILL.md","sha256":"4b2a949f4135e975bb557ca7ffe43941948d31921be58e37b7bdb243080eb6a1","class":"generic"},{"path":".vibe/skills/principle-explain-the-number/SKILL.md","source":"stack/skills/principle-explain-the-number/SKILL.md","sha256":"b1a42967bdd6d4a5b2b62db43f1c60d7745ad1b37c2c6f0e010be267ab4253a1","class":"generic"},{"path":".vibe/skills/principle-fix-root-causes/SKILL.md","source":"stack/skills/principle-fix-root-causes/SKILL.md","sha256":"24020a59201883006b53ccdcdb546e8e764e3c7f3294d7e195c064ea3328ec09","class":"generic"},{"path":".vibe/skills/principle-foundational-thinking/SKILL.md","source":"stack/skills/principle-foundational-thinking/SKILL.md","sha256":"d646cffa7f84c410bc8172f7fdd9aef8c7a33d25cff44dda8fa515ee27600bd7","class":"generic"},{"path":".vibe/skills/principle-guard-the-context-window/SKILL.md","source":"stack/skills/principle-guard-the-context-window/SKILL.md","sha256":"30ec7704aa0431659148d0252e7821a6d96296ef2b09b76e44c63f7dc1fbd6f6","class":"generic"},{"path":".vibe/skills/principle-laziness-protocol/SKILL.md","source":"stack/skills/principle-laziness-protocol/SKILL.md","sha256":"d54d00373d2014bbb3e8f83bb5fc350b45acd2113a0e07fa1f267061c79998fc","class":"generic"},{"path":".vibe/skills/principle-make-operations-idempotent/SKILL.md","source":"stack/skills/principle-make-operations-idempotent/SKILL.md","sha256":"8c155aba5fe2856c1f3059ff14fc19dc0da196bc0d818545fadc9acefc066a70","class":"generic"},{"path":".vibe/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md","source":"stack/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md","sha256":"3036b887c9f926b0e55d1e9ba45feeef8372ea38b353f49ee67cbf7d7346515e","class":"generic"},{"path":".vibe/skills/principle-minimize-reader-load/SKILL.md","source":"stack/skills/principle-minimize-reader-load/SKILL.md","sha256":"87e62a55537e72038826a913c0c13c70f33f9b3a39ec445ac1cc381ed808c1cf","class":"generic"},{"path":".vibe/skills/principle-model-the-domain/SKILL.md","source":"stack/skills/principle-model-the-domain/SKILL.md","sha256":"2203940a3d8033fd485f338a54a9557fdc148f22e74da1af38bcd7ca9b5b8583","class":"generic"},{"path":".vibe/skills/principle-never-block-on-the-human/SKILL.md","source":"stack/skills/principle-never-block-on-the-human/SKILL.md","sha256":"07e974e05819c7c2175eebab20fcaa10301be5cbdd1417bd735bab2159a98ef3","class":"generic"},{"path":".vibe/skills/principle-outcome-oriented-execution/SKILL.md","source":"stack/skills/principle-outcome-oriented-execution/SKILL.md","sha256":"97b0fb8b641058f6bc0dda67fdc71700347e5ce48d590960f2fbbfa69433fe51","class":"generic"},{"path":".vibe/skills/principle-prove-it-works/SKILL.md","source":"stack/skills/principle-prove-it-works/SKILL.md","sha256":"f30495cd10508e2de9493990ba1de768f6b7b0866be73d71afc80d527788f37a","class":"generic"},{"path":".vibe/skills/principle-redesign-from-first-principles/SKILL.md","source":"stack/skills/principle-redesign-from-first-principles/SKILL.md","sha256":"a1bcc498e895d3c12a6aac661b236c6c4ed51d2a98f131c08af97ad0a501ef66","class":"generic"},{"path":".vibe/skills/principle-separate-before-serializing-shared-state/SKILL.md","source":"stack/skills/principle-separate-before-serializing-shared-state/SKILL.md","sha256":"49c408cdcce0a69a08c8a0460207bc89b2afdffc73b68cdafacf4172a7412849","class":"generic"},{"path":".vibe/skills/principle-sequence-verifiable-units/SKILL.md","source":"stack/skills/principle-sequence-verifiable-units/SKILL.md","sha256":"6d6ed3d3a964e7be3885595e195bf10440f2649637eb94fc86a453b017abbaa2","class":"generic"},{"path":".vibe/skills/principle-subtract-before-you-add/SKILL.md","source":"stack/skills/principle-subtract-before-you-add/SKILL.md","sha256":"b1282102e002758818bf107f1469e18b25ce02aa43c1e68d5850a98a45f0c34f","class":"generic"},{"path":".vibe/skills/principle-test-behavior-not-implementation/SKILL.md","source":"stack/skills/principle-test-behavior-not-implementation/SKILL.md","sha256":"ed836a84650f762bf1b1fe2743702f77a19d0085f95cde5e28eb447b0470b149","class":"generic"},{"path":".vibe/skills/principle-type-system-discipline/SKILL.md","source":"stack/skills/principle-type-system-discipline/SKILL.md","sha256":"288b98161142fbad92dad97f968864dbbe777859ffcf520f7106ee3493ee3389","class":"generic"},{"path":".vibe/skills/recall/SKILL.md","source":"stack/skills/recall/SKILL.md","sha256":"2642bccc98490195ffc42cbc0ab86e1343baa3377936feec2560cdb46215859b","class":"generic"},{"path":".vibe/skills/reflect/SKILL.md","source":"stack/skills/reflect/SKILL.md","sha256":"85f50f3a6f4594f3cc1027f0f99ed18c50a375caab40d4a8bc58aa803169476e","class":"generic"},{"path":".vibe/skills/reframe/SKILL.md","source":"stack/skills/reframe/SKILL.md","sha256":"c556aaca21acb844ed48259e367172855868a57c193fe0c2ed08ad8bb3af18d4","class":"generic"},{"path":".vibe/skills/security-and-hardening/SKILL.md","source":"stack/skills/security-and-hardening/SKILL.md","sha256":"86492527a3c4eace6a7ba5e6f449fd042a31e533d2b6d9f2e32ec126ff4f852d","class":"generic"},{"path":".vibe/skills/security-and-hardening/references/hardening-patterns.md","source":"stack/skills/security-and-hardening/references/hardening-patterns.md","sha256":"f3b0aa87fe10b885764d0c10c6851b11f67ca6959c487af89910e1fbaeffea10","class":"generic"},{"path":".vibe/skills/sharpen/SKILL.md","source":"stack/skills/sharpen/SKILL.md","sha256":"d01e4e0362b58b2a0006dfb75245069c7e8421dcba997543458cc574bc31ef32","class":"generic"},{"path":".vibe/skills/shipping-and-launch/SKILL.md","source":"stack/skills/shipping-and-launch/SKILL.md","sha256":"fc94207466c0c836416c90a066f3a02ca1aa9fd8d7da5c322203b884cc8dc84a","class":"generic"},{"path":".vibe/skills/show-me-your-work/SKILL.md","source":"stack/skills/show-me-your-work/SKILL.md","sha256":"e3a16758c0b711433c25121b80ead32165d71927d5b1b2e925a5a8e4cab62a51","class":"generic"},{"path":".vibe/skills/show-me-your-work/references/decision-log-template.tsv","source":"stack/skills/show-me-your-work/references/decision-log-template.tsv","sha256":"e41f14876ec851a603b03a168c4ce63b46c4cd2588b8e4668a8c988d9b37ffa5","class":"generic"},{"path":".vibe/skills/show-me-your-work/scripts/log.sh","source":"stack/skills/show-me-your-work/scripts/log.sh","sha256":"656e374989f1da4121fdb30be07f59650ccff0b6e86d611ecf43803d0e00663c","class":"generic"},{"path":".vibe/skills/source-driven-development/SKILL.md","source":"stack/skills/source-driven-development/SKILL.md","sha256":"22fd3106cd8c597ee7281f1149e015fc4ad394bc122ad61b3328376ecff04853","class":"generic"},{"path":".vibe/skills/spec-driven-development/SKILL.md","source":"stack/skills/spec-driven-development/SKILL.md","sha256":"2e7dfef2bcdc5e985e797e435c5a3114d3c4ce9200abf4090c43f0685551f616","class":"generic"},{"path":".vibe/skills/swarm/SKILL.md","source":"stack/skills/swarm/SKILL.md","sha256":"b99acaa8f577b98de7db5d17e7ad44919c874048d61cb052c3b8ecee39263bd9","class":"generic"},{"path":".vibe/skills/teach/SKILL.md","source":"stack/skills/teach/SKILL.md","sha256":"b59d5fa816460ddcc403bbcb0a0e83b5e2263a689ee08004700f70dc4add4cce","class":"generic"},{"path":".vibe/skills/technical-writing/SKILL.md","source":"stack/skills/technical-writing/SKILL.md","sha256":"c4ae8b8f6ca006060790ef9cdedded3ef44e3f9773c27eef5e0a3cc00668232d","class":"generic"},{"path":".vibe/skills/test-driven-development/SKILL.md","source":"stack/skills/test-driven-development/SKILL.md","sha256":"550f853fda98ba73b79a61f660c75e43a1b867f09d7a4203be40500f5716840d","class":"generic"},{"path":".vibe/skills/typescript-best-practices/SKILL.md","source":"stack/skills/typescript-best-practices/SKILL.md","sha256":"75b12005a9a74f6681f5099c4f8afc332dbde4d5fc0531f0c26c92d24e98a1b6","class":"generic"},{"path":".vibe/skills/typescript-best-practices/references/patterns.md","source":"stack/skills/typescript-best-practices/references/patterns.md","sha256":"c294fe8143f0eff1188243f3eee8aa4d5009fd286557e9126dc660560f19d24f","class":"generic"},{"path":".vibe/skills/unslop/SKILL.md","source":"stack/skills/unslop/SKILL.md","sha256":"1d10c090362e49b13e7709eb33af2eb3b3b6a171fd3bd59a5c7760de8b17fe35","class":"generic"},{"path":".vibe/skills/using-vibe-stack-skills/SKILL.md","source":"stack/skills/using-vibe-stack-skills/SKILL.md","sha256":"cd29c8b2e9772977c0930b351642a0eaadd843b206616483e437efdcce9d7dd3","class":"generic"},{"path":".vibe/skills/vibe-mode/SKILL.md","source":"stack/skills/vibe-mode/SKILL.md","sha256":"24676d7738d48c0e1b5981d1808a5793ded23cc78f9cdae42d62dc032d2b4c61","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/authoring-a-skill.md","source":"stack/skills/vibe-mode/playbooks/authoring-a-skill.md","sha256":"d6ac7cf42dba6b241ab97cb2cccf862425030d6481316304eedd4d0dd2f52b77","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/autonomous-run.md","source":"stack/skills/vibe-mode/playbooks/autonomous-run.md","sha256":"cdd1fbd46c0f855fd61fa56f6241cbc1b413b4909c81e7a0acf21d44e030db5d","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/babysit.md","source":"stack/skills/vibe-mode/playbooks/babysit.md","sha256":"56ef122f9cf5f694c1167ba0edcdc411a2b0616be2400ae7c8cdea80b76e84fd","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/bug-fix.md","source":"stack/skills/vibe-mode/playbooks/bug-fix.md","sha256":"b28e999083d8cf37a8421df5221517f18099350795a3c39c067984132c68c25b","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/eval.md","source":"stack/skills/vibe-mode/playbooks/eval.md","sha256":"dafb166b4a98e33505bf82e5be780d6af502d8edb0e8f13554033b12e9e81786","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/feature.md","source":"stack/skills/vibe-mode/playbooks/feature.md","sha256":"de3f65650aa4248d900bdec9a22281412da3d7835052137b83f05aba390e2be7","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/hillclimb.md","source":"stack/skills/vibe-mode/playbooks/hillclimb.md","sha256":"f82a57484a9d1e0956abe00762ca47dcf1005db4de3db34c2f20e79249970954","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/investigation.md","source":"stack/skills/vibe-mode/playbooks/investigation.md","sha256":"d63719a7d2b8ce1dbda3bd066e6ad820f5225a2b838bc694f032d845069d5477","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/multi-phase-plan.md","source":"stack/skills/vibe-mode/playbooks/multi-phase-plan.md","sha256":"085504ccfc723d16db89aa6d4043d8b66997014b9287d1e35b75fb5cf3fef775","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/opening-a-pr.md","source":"stack/skills/vibe-mode/playbooks/opening-a-pr.md","sha256":"8f9f81442fb7ddebe617aec68cbbc8c9920ad0321d546cf96bf0c617e6d69024","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/pause-safely.md","source":"stack/skills/vibe-mode/playbooks/pause-safely.md","sha256":"5db7ed9af053b316156708ce43d40a2d179835c36c7ff7751bc8f14bdb0f94e5","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/perf-issue.md","source":"stack/skills/vibe-mode/playbooks/perf-issue.md","sha256":"e127ad50eb922da61384399051093cb83f0f631e59d73245d2b26babe74158d1","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/prototype.md","source":"stack/skills/vibe-mode/playbooks/prototype.md","sha256":"dbf83038b71968304f860f2717ca36f573f13f1278a43c5662b6bf6678d07eb6","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/refactoring.md","source":"stack/skills/vibe-mode/playbooks/refactoring.md","sha256":"317d07ea267f608f51ab43eacc48ecb353d4767e4b5c352d2315f4155ebc34da","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/runtime-forensics.md","source":"stack/skills/vibe-mode/playbooks/runtime-forensics.md","sha256":"2b1e834d3e40c498947b2bba1cdfc0599cb9e5a3396dd1199442dd533adc335b","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/session-pickup.md","source":"stack/skills/vibe-mode/playbooks/session-pickup.md","sha256":"6201b00672acaf71685bc9bdd27a61c0d43cc773b86aacf63dab6476e34c4b62","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/shipping.md","source":"stack/skills/vibe-mode/playbooks/shipping.md","sha256":"922c87b8639fd7351f40027266cc511ce17f29563e05fee2f36fe7c39b6c9f9a","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/trace-forensics.md","source":"stack/skills/vibe-mode/playbooks/trace-forensics.md","sha256":"4157ef723805187bc9429db931ded2c0544be55475985dd503bc310a426e1b7d","class":"generic"},{"path":".vibe/skills/vibe-mode/playbooks/visual-parity.md","source":"stack/skills/vibe-mode/playbooks/visual-parity.md","sha256":"96314c2738f35be8035519fe39636d23c9d85a7da773b592fb34aef0ba3871a2","class":"generic"},{"path":".vibe/skills/vibe-mode/worker.md","source":"stack/skills/vibe-mode/worker.md","sha256":"2be87af7b36e855e12a82b7ed5b74bd0534fb48eb19eb5428767ec85500a0ba8","class":"generic"},{"path":".vibe/skills/why/SKILL.md","source":"stack/skills/why/SKILL.md","sha256":"0ff6fc8b173a48fb68c86e807f8c29f390c69825e0904eca884174ada05ae018","class":"generic"},{"path":".vibe/references/testing-patterns.md","source":"templates/references/testing-patterns.md.template","sha256":"cbabb4223f3b049b4fe2496ccf2c5d0dfe8876867fee79bf789ed8194e8ccfdb","class":"template"},{"path":".vibe/hooks/Session-Context.sh","source":"stack/hooks/Session-Context.sh","sha256":"7dab53cff5509ba6cec166d8e46a32e8e137c21081f5eead3ad577c45e9b47e5","class":"generic"},{"path":"AGENTS.md","source":"templates/agents-md.template","sha256":"7bac35fa9890b41071114add48e1fd9b64331eaf7486d2d9dd5cc730589bd902","class":"template"},{"path":"CONSTRAINTS.md","source":"templates/constraints-md.template","sha256":"3c0a6e4c11b8551bb81e3a9a7f1b0fdee8565078277ef441ce00ea9f9311d7c8","class":"template"},{"path":".vibe/agents/delegate-worker.toml","source":"templates/personas/delegate-worker.toml.template","sha256":"2317809446dd67d548d76dd255b036325f73515f2052627005d4d864dea01ac5","class":"template"},{"path":".vibe/hooks.toml","source":"templates/hooks/hooks.toml.template","sha256":"66bd53a7df2deb96fbd53177551131207c125c03181deaf9fb9310ddaf44bf07","class":"template"},{"path":".vibe/agents/comment-hunter.md","source":"templates/personas/comment-hunter.md.template","sha256":"7f485c659754a0f157debecec4b42c72d20749cd619cb847976946fae58136a6","class":"template"},{"path":".vibe/agents/code-reviewer.md","source":"templates/personas/code-reviewer.md.template","sha256":"7fa83f084615c597dd676694000da734815f0fd4a7a03cc25b47c07bc836fcf5","class":"template"},{"path":".vibe/hooks/lib.sh","source":"stack/hooks/lib.sh","sha256":"454ee08f6c14ab6ef659c73c0298f158f39744def813b3e56cdcc147576b8132","class":"generic"},{"path":".vibe/hooks/Guard-Shell-Command.sh","source":"templates/hooks/Guard-Shell-Command.sh.template","sha256":"74f8a6ac304ceb04a55338b611783f9d073861903f9f64235c62962f838772cb","class":"template"},{"path":".vibe/agents/comment-hunter.toml","source":"templates/personas/comment-hunter.toml.template","sha256":"dccbfcb16b8c8b663b3e236546a93d908cd0c8581ab5e4b200eb63747166a790","class":"template"},{"path":".vibe/agents/code-reviewer.toml","source":"templates/personas/code-reviewer.toml.template","sha256":"b4d15fbcd7751b6b230faf1b68f2ff1bd8f86e0ae883580b3d819c83c6ea59c0","class":"template"},{"path":".vibe/references/session-handoff-template.md","source":"stack/references/session-handoff-template.md","sha256":"da2ddd8ee1202390544afba0ff83053aa085212bcc81972b98dd7fa444cb5891","class":"generic"},{"path":".vibe/hooks/Guard-Git-Commit.sh","source":"templates/hooks/Guard-Git-Commit.sh.template","sha256":"ebacae54722b6a1c1779fffedba73af1a7191ae9ec901126f1a1da00a7314c02","class":"template"},{"path":".vibe/agents/interrogator.md","source":"templates/personas/interrogator.md.template","sha256":"b3406fadcd3041e8ae7df36999250770ce9513919d2bc38a02431159ca972e4a","class":"template"},{"path":".vibe/agents/security-auditor.md","source":"templates/personas/security-auditor.md.template","sha256":"14d12423aba1465a72212a259848e21ee951f5cbfe6a020ba9f49bbe2ad05742","class":"template"}]
+  "files": [
+    {
+      "path": ".vibe/references/observability-checklist.md",
+      "source": "stack/references/observability-checklist.md",
+      "sha256": "61701f6ce4ad950b0dc91ad9e13073289626154cf68043dc57d2e37e7243b756",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/hooks/Run-Tests-After-Test-Engineer.sh",
+      "source": "templates/hooks/Run-Tests-After-Test-Engineer.sh.template",
+      "sha256": "a4542824bf98bc7feefc93e7c71c8f31fc2ace83a2c63a6465d9ea175f58f294",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/interrogator.toml",
+      "source": "templates/personas/interrogator.toml.template",
+      "sha256": "b52cae4c40f60540be76da6db3a7c8ccc9d2577858540e6bc1542881b88ffa91",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/security-auditor.toml",
+      "source": "templates/personas/security-auditor.toml.template",
+      "sha256": "45261411fe59a8522ab895f8654ed627d832dae6c52ec58d582e289f082ef5cc",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks/Run-Fast-Checks.sh",
+      "source": "templates/hooks/Run-Fast-Checks.sh.template",
+      "sha256": "ae338f693e3e937e51ea310e289894a60c1d0a32ef7bf5bc699032e6fa2e5166",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/references/ai-workflow.md",
+      "source": "templates/references/ai-workflow.md.template",
+      "sha256": "985c04eda7397d5a93292f5b5f1c15ab396321f8e4e515e672f4bd9bc3e84604",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/test-engineer.md",
+      "source": "templates/personas/test-engineer.md.template",
+      "sha256": "41d45481a3e0e304510b5138fbc4ca1d2b9ec1351b856ba7ffc642352a9a24dd",
+      "class": "template"
+    },
+    {
+      "path": "test/vibe-config.tests.sh",
+      "source": "templates/tests/vibe-config.tests.sh.template",
+      "sha256": "ae93353484ebdba514bf3664d9454a9d52fd494f51891d016d63da538af44618",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/references/delegation-workflow.md",
+      "source": "templates/references/delegation-workflow.md.template",
+      "sha256": "4c444f7bf2b44aa1659783168b2f51d5bcf6bb431817b4513250b3af46cc8b44",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/test-engineer.toml",
+      "source": "templates/personas/test-engineer.toml.template",
+      "sha256": "ca4ecb4b04be734d8a8b4256feeef7a21345699ad1d5814ac181703effa9389e",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/skills/architect/SKILL.md",
+      "source": "stack/skills/architect/SKILL.md",
+      "sha256": "a4506e20995250bedf135611edaecfcd7ef63090e22850ae7718f41dc43d983a",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/arena/SKILL.md",
+      "source": "stack/skills/arena/SKILL.md",
+      "sha256": "4e9f0477007611c4cd93b5d8d4d6ca402c1b2c60f92d1758f4a1364a7d43a6fb",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/benchmark-checklist/SKILL.md",
+      "source": "stack/skills/benchmark-checklist/SKILL.md",
+      "sha256": "90fac160b767743c04a31e031f2831865580685bcdfb8d23c928b199d3b0edb9",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/blast-radius/SKILL.md",
+      "source": "stack/skills/blast-radius/SKILL.md",
+      "sha256": "8e97f7b01b562244f11b837d3058ac3677dda835d1c1526e413e2b275a727ffb",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/code-review-and-quality/SKILL.md",
+      "source": "stack/skills/code-review-and-quality/SKILL.md",
+      "sha256": "e319a820ebaf0bc89b03fc37e9b765de8ef98766d0600f06bd2079dba4eccbcf",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/code-simplification/SKILL.md",
+      "source": "stack/skills/code-simplification/SKILL.md",
+      "sha256": "cce7af5b09e4029cdef18a6d942eba46b08d20dca0ddf7b27b25d020f170d7b0",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/constraint-driven-development/SKILL.md",
+      "source": "stack/skills/constraint-driven-development/SKILL.md",
+      "sha256": "06845e37c67e79a72dcc505a8aba8f7eabd9a8a50cba9db6b1aa982606b7b10f",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/constraint-driven-development/references/floor-guard.md",
+      "source": "stack/skills/constraint-driven-development/references/floor-guard.md",
+      "sha256": "59a5772bdacaf1eaadc15f6b80229d8dddb78fbffb045d9a99d543117290e8ca",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/constraint-driven-development/scripts/quality-gate.mjs",
+      "source": "stack/skills/constraint-driven-development/scripts/quality-gate.mjs",
+      "sha256": "460decdd1365c8bedb2538e9e4b7b248693bd78ea662268b314df4f5907d5fc2",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/context-engineering/SKILL.md",
+      "source": "stack/skills/context-engineering/SKILL.md",
+      "sha256": "dc9f70f82364c2436f73944e23e9536b9a0f8cc4735e3efd2d77d52b4460d171",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/correct/SKILL.md",
+      "source": "stack/skills/correct/SKILL.md",
+      "sha256": "3515ef4dfee8efb6169c080e758af9adacebe16e7193d5f2212e626123807e08",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/create-formal-verification-skill/SKILL.md",
+      "source": "stack/skills/create-formal-verification-skill/SKILL.md",
+      "sha256": "de60fcb37fde6c92510171e12f086c5bec54427b5ce361b4175e96251a42cf79",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/create-verification-skill/SKILL.md",
+      "source": "stack/skills/create-verification-skill/SKILL.md",
+      "sha256": "c2525413094da3d9f93c90ac18505021d6e1d886738c4eaa01f654c73d1eb0af",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/create-verification-skill/references/feature-map-example/README.md",
+      "source": "stack/skills/create-verification-skill/references/feature-map-example/README.md",
+      "sha256": "73a8cc06f5d1838ea1c57547c964739c93f69de6b1d6791d331e8329eb1363c7",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/create-verification-skill/references/feature-map-example/create-note.md",
+      "source": "stack/skills/create-verification-skill/references/feature-map-example/create-note.md",
+      "sha256": "ca9f056137ad8eba17b8c9dfce06d3d6793667663f65ab781c13f670a5ca5d0c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/create-verification-skill/references/feature-map-example/search.md",
+      "source": "stack/skills/create-verification-skill/references/feature-map-example/search.md",
+      "sha256": "22e071b7750d52d597c52ddb4c9d2e48365fd9f5f26b45f3a54a5928b5a5487b",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/debugging-and-error-recovery/SKILL.md",
+      "source": "stack/skills/debugging-and-error-recovery/SKILL.md",
+      "sha256": "09e2c1443e1c71ab1afc3c4c906515dc97d982f1c1a2f1e77036acd6bc5c27e9",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/deprecation-and-migration/SKILL.md",
+      "source": "stack/skills/deprecation-and-migration/SKILL.md",
+      "sha256": "88f0f111c9d73fa2967481acbb1e845845e9b65cd34dfe89160c45dabc5a93f9",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/documentation-and-adrs/SKILL.md",
+      "source": "stack/skills/documentation-and-adrs/SKILL.md",
+      "sha256": "0dbca33246f812b77049ebb283f114912f44428bf51b7e76601dabdfeecb88df",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/doubt-driven-development/SKILL.md",
+      "source": "stack/skills/doubt-driven-development/SKILL.md",
+      "sha256": "5b0babc103665e104f898341c989dbc519cf29004e9a8db2cefbbe8db398522a",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/figure-it-out/SKILL.md",
+      "source": "stack/skills/figure-it-out/SKILL.md",
+      "sha256": "4bf1d64b34eda711973e332b7910379dffc7a58ffa9d92eee9c489082d018e37",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/git-workflow-and-versioning/SKILL.md",
+      "source": "stack/skills/git-workflow-and-versioning/SKILL.md",
+      "sha256": "e8bca56eae6fb71cf3cf46cad1145b72cd46d9a82a54dfe2bdb4a92ff0e81516",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/how/SKILL.md",
+      "source": "stack/skills/how/SKILL.md",
+      "sha256": "2641591e284694df2af085b2a851c2aa392df5b9a59ba5d9130134e1831b9f62",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/idea-refine/SKILL.md",
+      "source": "stack/skills/idea-refine/SKILL.md",
+      "sha256": "dbf6f3b53400250bc55e2ffdc00940d4f64a2ecffa96aaee03acd4882e96470b",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/idea-refine/examples.md",
+      "source": "stack/skills/idea-refine/examples.md",
+      "sha256": "8fdcf75613438a708586640fab675e1b1d4769e99143b4272311b9bfe92f9724",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/idea-refine/frameworks.md",
+      "source": "stack/skills/idea-refine/frameworks.md",
+      "sha256": "161ebc18fdf2d996bc62a87a2d747cf1bf53548354f8925de25c732c27f00309",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/idea-refine/refinement-criteria.md",
+      "source": "stack/skills/idea-refine/refinement-criteria.md",
+      "sha256": "1ca2973a4d01b5cb37ab7ddb2eff77fa4e792634a33d0ce44961c068fc88d51a",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/idea-refine/scripts/idea-refine.sh",
+      "source": "stack/skills/idea-refine/scripts/idea-refine.sh",
+      "sha256": "6e9c78cd0f5ef567da72ce700ba0a36150a2c7915efa3ad040e44342eb8af5fd",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/in-your-own-words/SKILL.md",
+      "source": "stack/skills/in-your-own-words/SKILL.md",
+      "sha256": "53491a4d318b4d4dcedf8348c75f241480899cc7debb7c6443c46330ec713e75",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/incremental-implementation/SKILL.md",
+      "source": "stack/skills/incremental-implementation/SKILL.md",
+      "sha256": "0f611e145ca82f1667453be1a9d394b6f680ae06f6e3f67b7dcc1a0171fe2801",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/interrogate/SKILL.md",
+      "source": "stack/skills/interrogate/SKILL.md",
+      "sha256": "4f63b87e9d907d7506cb2c61df736c715f520dee0eaf7c33020a52602ef4c3b0",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/interview-me/SKILL.md",
+      "source": "stack/skills/interview-me/SKILL.md",
+      "sha256": "f7ed60787e6e65c900b36d8afb18ee4b25126f873cee1eec7730566381ef2272",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/maintain-formal-verification-skill/SKILL.md",
+      "source": "stack/skills/maintain-formal-verification-skill/SKILL.md",
+      "sha256": "275bb406281309696fcdb30d261436e273dcde7f33afdbc25a52a8f9b5406843",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/maintain-verification-skill/SKILL.md",
+      "source": "stack/skills/maintain-verification-skill/SKILL.md",
+      "sha256": "d3fd00e02b3417879af2b673a978ce2fff3aaa8ef08d1fece3635e2c50f52f99",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/no-comments/SKILL.md",
+      "source": "stack/skills/no-comments/SKILL.md",
+      "sha256": "096d8f02d9cbc13983950a227e7a1ec879e96de411f9196a20fcb95aaab18eb1",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/no-prose/SKILL.md",
+      "source": "stack/skills/no-prose/SKILL.md",
+      "sha256": "930f2e922ba9a67daa10172ed609eb1b5538c34112ece1b611b716de4a8cb547",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/observability-and-instrumentation/SKILL.md",
+      "source": "stack/skills/observability-and-instrumentation/SKILL.md",
+      "sha256": "a120ebc1166075815a5498fbde5fabbc2cee1d1adfbb4a2143de4af6b0a463d5",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/planning-and-task-breakdown/SKILL.md",
+      "source": "stack/skills/planning-and-task-breakdown/SKILL.md",
+      "sha256": "cd7e9605006b9a566cf43613aa97bdc51680962e1a72d976fa8c8f4e61a7776f",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-attack-the-premise/SKILL.md",
+      "source": "stack/skills/principle-attack-the-premise/SKILL.md",
+      "sha256": "761024a26ce97aa9d4c46647782c8fe852eadb7ef0c9a431d93ac74515340b62",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-boundary-discipline/SKILL.md",
+      "source": "stack/skills/principle-boundary-discipline/SKILL.md",
+      "sha256": "24084192288cad748db09422cc14e6e0f1fb8ae10980762e7bc5ab8e60e35425",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-build-the-lever/SKILL.md",
+      "source": "stack/skills/principle-build-the-lever/SKILL.md",
+      "sha256": "0c37e71945f0dfcd0c4517f262102402a1be84b27d2c32e29713ecbeb37a3b8c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "source": "stack/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "sha256": "d10983ec0f3637b6e114ed25dc0f6720a40f302e2165223a17ee2372b46afc68",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-exhaust-the-design-space/SKILL.md",
+      "source": "stack/skills/principle-exhaust-the-design-space/SKILL.md",
+      "sha256": "d39814747a6770075e9e950094c1704104aa61b0c26fc2075feb2c8bade700e9",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-experience-first/SKILL.md",
+      "source": "stack/skills/principle-experience-first/SKILL.md",
+      "sha256": "3013367ce42fabb55799ffbcc51ad20b2ae7ec1b898bad4ac4ceaa2f093edbe1",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-explain-the-number/SKILL.md",
+      "source": "stack/skills/principle-explain-the-number/SKILL.md",
+      "sha256": "d1c818924bb9de68e0e7e342349bb0b0de0273576341a64c7c88a2a5c9225f65",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-fix-root-causes/SKILL.md",
+      "source": "stack/skills/principle-fix-root-causes/SKILL.md",
+      "sha256": "2bb6dd9bd6afccd92637cb75a741d9947b74256cf45ec2cbb85d2deb316d0fa0",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-foundational-thinking/SKILL.md",
+      "source": "stack/skills/principle-foundational-thinking/SKILL.md",
+      "sha256": "188e69ee3296cffd11727859dd97b3a8eb44b94758d338c9cf67ee3562a9a5ab",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-guard-the-context-window/SKILL.md",
+      "source": "stack/skills/principle-guard-the-context-window/SKILL.md",
+      "sha256": "478752e80498d65c173f52c95db65322bbc98fb31139e406e160e54a5a11aa2b",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-laziness-protocol/SKILL.md",
+      "source": "stack/skills/principle-laziness-protocol/SKILL.md",
+      "sha256": "44ec0cc302105cff3da36e1d192aba697a5dffd6c42ec3bf37df447b8a960960",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-make-operations-idempotent/SKILL.md",
+      "source": "stack/skills/principle-make-operations-idempotent/SKILL.md",
+      "sha256": "34b1bda3af25110e605180b33969d7b3325c5d4b058f8c46e71c335091c9a657",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "source": "stack/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "sha256": "25c0840e4f9fef35fd1ede4292b95a4b79c61bbaab31131e1de2afa1a7319bfa",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-minimize-reader-load/SKILL.md",
+      "source": "stack/skills/principle-minimize-reader-load/SKILL.md",
+      "sha256": "9377c44dc5de552a0ac97f5d103f8a15c5eec3b3e25b901bf774febe3ce7ee43",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-model-the-domain/SKILL.md",
+      "source": "stack/skills/principle-model-the-domain/SKILL.md",
+      "sha256": "99eb491337572d91ebff90b8ae1fff44a7252eaaeb2601810cbe4c3208f8bcea",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-never-block-on-the-human/SKILL.md",
+      "source": "stack/skills/principle-never-block-on-the-human/SKILL.md",
+      "sha256": "a279317c80badbdf548c5b422ad04c01238bb80b7b771a14dc6841282e3afc9a",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-outcome-oriented-execution/SKILL.md",
+      "source": "stack/skills/principle-outcome-oriented-execution/SKILL.md",
+      "sha256": "922ade1be5f671575b3c93367c3d08c9dbb2f7444a42bacbfb834656724d61ac",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-prove-it-works/SKILL.md",
+      "source": "stack/skills/principle-prove-it-works/SKILL.md",
+      "sha256": "9e98946591ea63763d4fca5b095654bb067f37d8b5691835d1d031f8ff3c0f60",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-redesign-from-first-principles/SKILL.md",
+      "source": "stack/skills/principle-redesign-from-first-principles/SKILL.md",
+      "sha256": "527e7bb93c596a629be7fef6edfb26ff8828c514a9ad8d729b09ae2f0024a420",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "source": "stack/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "sha256": "62222707f2a8bef68ddb9fa540cab4fb6c562087999797cc299e44c2f1a3c4f2",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-sequence-verifiable-units/SKILL.md",
+      "source": "stack/skills/principle-sequence-verifiable-units/SKILL.md",
+      "sha256": "953ee6e690792930a03c1148a752729e232ddd88320536a6af2ef9fee0dab642",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-subtract-before-you-add/SKILL.md",
+      "source": "stack/skills/principle-subtract-before-you-add/SKILL.md",
+      "sha256": "a273e3955fc39223088149d7a1a955b5d44e143fd1d9d4c8e4945353b8b81344",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "source": "stack/skills/principle-test-behavior-not-implementation/SKILL.md",
+      "sha256": "1a21cc45de1abb1d16e7b8c2d1e4775afa41d4d0d370ad05fc3424f5a0597bcd",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/principle-type-system-discipline/SKILL.md",
+      "source": "stack/skills/principle-type-system-discipline/SKILL.md",
+      "sha256": "36d08db9e66e1a59db47f1d4a2c3b97981302a65a9107d6a69b22d9ef31530a9",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/recall/SKILL.md",
+      "source": "stack/skills/recall/SKILL.md",
+      "sha256": "e95020db3301bbb81a10dc0006547f37b035c3f5dbe80b39967aec1b554f7f46",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/reflect/SKILL.md",
+      "source": "stack/skills/reflect/SKILL.md",
+      "sha256": "796e1bd028c7c2cbea3d4de2a6e1017a51f5a5ea2985b2958f9dc106e0101268",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/reframe/SKILL.md",
+      "source": "stack/skills/reframe/SKILL.md",
+      "sha256": "eaad472883e4da25dc623ddfc8029fb179bc9658b6e2ab9c48053ae2f4f17c00",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/security-and-hardening/SKILL.md",
+      "source": "stack/skills/security-and-hardening/SKILL.md",
+      "sha256": "14c5372b6d2840107160fac11300f2d509bb19b7f55dea6d49d27c26b83efe8f",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/security-and-hardening/references/hardening-patterns.md",
+      "source": "stack/skills/security-and-hardening/references/hardening-patterns.md",
+      "sha256": "39bb525c10345f33a25ceeee91916d27c37372f018bacb8873c169e5b4fc11c5",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/sharpen/SKILL.md",
+      "source": "stack/skills/sharpen/SKILL.md",
+      "sha256": "8ebff5f27f8b1b2aa885973e3df8a5a26bd381ee32410771307929d26e8bbe27",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/shipping-and-launch/SKILL.md",
+      "source": "stack/skills/shipping-and-launch/SKILL.md",
+      "sha256": "ec9a1f2f5cb07d502ad20b0d6d35985e9f314dd66bf660e87d1c0b334345df2d",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/show-me-your-work/SKILL.md",
+      "source": "stack/skills/show-me-your-work/SKILL.md",
+      "sha256": "d59e9814988e8f6296e3a1f8a7539bf8716504602a4e390cba391dc66a8199d2",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/show-me-your-work/references/decision-log-template.tsv",
+      "source": "stack/skills/show-me-your-work/references/decision-log-template.tsv",
+      "sha256": "6779378006a2f5225e8c06deb84f1d913fb532041ebbb6e50d94600bfe3f4b76",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/show-me-your-work/scripts/log.sh",
+      "source": "stack/skills/show-me-your-work/scripts/log.sh",
+      "sha256": "656e374989f1da4121fdb30be07f59650ccff0b6e86d611ecf43803d0e00663c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/source-driven-development/SKILL.md",
+      "source": "stack/skills/source-driven-development/SKILL.md",
+      "sha256": "df38a852658679a67c7a9e4840160570c95094a13a63307e834045ddbf8aa287",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/spec-driven-development/SKILL.md",
+      "source": "stack/skills/spec-driven-development/SKILL.md",
+      "sha256": "9e022322014b2b4455431c8d4f63cca563ef955c68f725c80c5a0e318d99598b",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/swarm/SKILL.md",
+      "source": "stack/skills/swarm/SKILL.md",
+      "sha256": "9bd4bd8ff411a48dfb314a08d5aab6671ee6c5cbf11c1377ce343e6993bdd526",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/teach/SKILL.md",
+      "source": "stack/skills/teach/SKILL.md",
+      "sha256": "2fe836b7f8534b21d4ea4559a11ca6063e7d34bd2540bc5f4b992e0decbc72cf",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/technical-writing/SKILL.md",
+      "source": "stack/skills/technical-writing/SKILL.md",
+      "sha256": "c27c90aa89e91b50d15a399ca26a2f9ab2aba5f999afa67dee1fb7bb0c412a6c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/test-driven-development/SKILL.md",
+      "source": "stack/skills/test-driven-development/SKILL.md",
+      "sha256": "ec93a0635dcadd6d39ad2154043192577dee555436b886f21481a3b2f2244e1e",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/typescript-best-practices/SKILL.md",
+      "source": "stack/skills/typescript-best-practices/SKILL.md",
+      "sha256": "6868ad877ee15898fa4cf64dde4c800051a50f80efaf9f7005e3cb3f8560f8f7",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/typescript-best-practices/references/patterns.md",
+      "source": "stack/skills/typescript-best-practices/references/patterns.md",
+      "sha256": "12e70c9419a8b3f5d6a1ab80e272c1f00a43ac0b3bbf72d68199033570e5de77",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/unslop/SKILL.md",
+      "source": "stack/skills/unslop/SKILL.md",
+      "sha256": "9c0399ffe9081b5f415234bb94990f48f3b83e80935e1fe337ab929a49800818",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/using-vibe-stack-skills/SKILL.md",
+      "source": "stack/skills/using-vibe-stack-skills/SKILL.md",
+      "sha256": "25b0942045dca9e5fe4c266fa2ac5247ec2d209e7a4f3ef933b15b7a4dedb626",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/SKILL.md",
+      "source": "stack/skills/vibe-mode/SKILL.md",
+      "sha256": "1e7e90ff2c0d288bec61713ee3e447ac0028ff4c5d1290c107b5218a82d7718f",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/authoring-a-skill.md",
+      "source": "stack/skills/vibe-mode/playbooks/authoring-a-skill.md",
+      "sha256": "ed34e784f8f654b3b9dd0f0f8f284c411bead79a4628a887e6a42f62238aef77",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/autonomous-run.md",
+      "source": "stack/skills/vibe-mode/playbooks/autonomous-run.md",
+      "sha256": "62482339ba771b8570de57a9dcd6435585c54acc21b1795f0a3af6eefb950076",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/babysit.md",
+      "source": "stack/skills/vibe-mode/playbooks/babysit.md",
+      "sha256": "d4f4e131a74ce9cd9abdfeebd1bbe00c079642fb96c491507829eee119a7b4f1",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/bug-fix.md",
+      "source": "stack/skills/vibe-mode/playbooks/bug-fix.md",
+      "sha256": "dce73ba56f27f1cd41adbd72e02ee30b21f82346773c14d85835db65925d3217",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/eval.md",
+      "source": "stack/skills/vibe-mode/playbooks/eval.md",
+      "sha256": "f2343d14dc61749c005c7e98480b1bb1377ab736630da923b8a61e01070b795e",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/feature.md",
+      "source": "stack/skills/vibe-mode/playbooks/feature.md",
+      "sha256": "9b5e7ca73016610d7e65ee70572bd753c194e3ea23d6d630b2df30a9b4e027a0",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/hillclimb.md",
+      "source": "stack/skills/vibe-mode/playbooks/hillclimb.md",
+      "sha256": "df8715b3f7bd172ece1da2daa233a3a7310740f3f53900736dd842d4e8809cf5",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/investigation.md",
+      "source": "stack/skills/vibe-mode/playbooks/investigation.md",
+      "sha256": "2570e358574532aba6313a02bb732c48d29149957888423c9e33c833a70af3b8",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/multi-phase-plan.md",
+      "source": "stack/skills/vibe-mode/playbooks/multi-phase-plan.md",
+      "sha256": "949f146bc0e0bbd013c21c727f7047bc6f082c17fc0ca5ddb908d93e8d8b20f0",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/opening-a-pr.md",
+      "source": "stack/skills/vibe-mode/playbooks/opening-a-pr.md",
+      "sha256": "016cb047803695167452cccdc6c987054f1dcf55bac696f10c5368270f7e061c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/pause-safely.md",
+      "source": "stack/skills/vibe-mode/playbooks/pause-safely.md",
+      "sha256": "5bf011378f37c7a53fc6221399ed648ab693bf4f3d7745e58ee98e64538b0dfc",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/perf-issue.md",
+      "source": "stack/skills/vibe-mode/playbooks/perf-issue.md",
+      "sha256": "c6c9b85cd73c2a90f02bf85c95e1e111b43538822bac5d545c3d4a627c93952e",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/prototype.md",
+      "source": "stack/skills/vibe-mode/playbooks/prototype.md",
+      "sha256": "6eaf42bda86dc6d5a52c2e93942c34cdcbdd72798300abedf8f6edb7edf6ac37",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/refactoring.md",
+      "source": "stack/skills/vibe-mode/playbooks/refactoring.md",
+      "sha256": "4a10975204eba79f0cef1a21780b9161e7f00955eb49a7fe489151044facc35c",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/runtime-forensics.md",
+      "source": "stack/skills/vibe-mode/playbooks/runtime-forensics.md",
+      "sha256": "0e4097dc28d6370ccb6f819434e91038357d5f73098e77421c97008bd38db69a",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/session-pickup.md",
+      "source": "stack/skills/vibe-mode/playbooks/session-pickup.md",
+      "sha256": "77fb04759d4c0d13510fa2507c0c75bcca7af534b8f34d6986349a2e8c457ce7",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/shipping.md",
+      "source": "stack/skills/vibe-mode/playbooks/shipping.md",
+      "sha256": "8d57f077324331302c42d558fa02a2c9d17bb862d4b8a8ee0c0c0105cf8d7631",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/trace-forensics.md",
+      "source": "stack/skills/vibe-mode/playbooks/trace-forensics.md",
+      "sha256": "eb11d0b02426557312aa4f19ab91498ecdda659970161a43530122e23a63f882",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/playbooks/visual-parity.md",
+      "source": "stack/skills/vibe-mode/playbooks/visual-parity.md",
+      "sha256": "d34a96f61532f131dc4b48a397cca4f97651adbb2d32f2c7a3ac4ed55ad37e55",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/vibe-mode/worker.md",
+      "source": "stack/skills/vibe-mode/worker.md",
+      "sha256": "50335ca02857ee0172ff289ce6178366c590b5eff7c994d62711768296299b3e",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/skills/why/SKILL.md",
+      "source": "stack/skills/why/SKILL.md",
+      "sha256": "e8b4e1b1afb387a485941f994f4ed5b567be63bd4791fd569467a5c4159578f5",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/references/definition-of-done.md",
+      "source": "templates/references/definition-of-done.md.template",
+      "sha256": "6dbe4f528e698d3346d14a42bf49e8bec392d1236f6c1ecc3a45d3255741f71f",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/delegate-worker.md",
+      "source": "templates/personas/delegate-worker.md.template",
+      "sha256": "9fea5971883913729a2891f497bb963be006b382b240d145f981d5f12da7356e",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks/Session-Context.sh",
+      "source": "stack/hooks/Session-Context.sh",
+      "sha256": "0da8db3d0f340def47bd9d8bbfdbe56eaf43e67298b417281edafd59a105d4dd",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/references/security-checklist.md",
+      "source": "templates/references/security-checklist.md.template",
+      "sha256": "180307f3bd0fc7ed2613063cfad3574f7769c1c0d9a903ac0af95e706436b0c6",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks/lib.sh",
+      "source": "stack/hooks/lib.sh",
+      "sha256": "b713e3a27fa50520df9003ede4712dd10f8fa2ca2a64ee390a11428ec4b144a2",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/references/testing-patterns.md",
+      "source": "templates/references/testing-patterns.md.template",
+      "sha256": "cbabb4223f3b049b4fe2496ccf2c5d0dfe8876867fee79bf789ed8194e8ccfdb",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/references/session-handoff-template.md",
+      "source": "stack/references/session-handoff-template.md",
+      "sha256": "81464eed88897a14c7f733495167ae44618e9f51fe5c9e997020447ed3446c96",
+      "class": "generic"
+    },
+    {
+      "path": "AGENTS.md",
+      "source": "templates/agents-md.template",
+      "sha256": "e3417dbd76a028c70f6a78e23b12135b84185cdb8ae0186499f2b6897ba03766",
+      "class": "template"
+    },
+    {
+      "path": "CONSTRAINTS.md",
+      "source": "templates/constraints-md.template",
+      "sha256": "3c0a6e4c11b8551bb81e3a9a7f1b0fdee8565078277ef441ce00ea9f9311d7c8",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/delegate-worker.toml",
+      "source": "templates/personas/delegate-worker.toml.template",
+      "sha256": "2317809446dd67d548d76dd255b036325f73515f2052627005d4d864dea01ac5",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks.toml",
+      "source": "templates/hooks/hooks.toml.template",
+      "sha256": "25d606e9a0e525a2b3212398e00b276b5f1bf5c79b2321c41dd89617566769ff",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/comment-hunter.md",
+      "source": "templates/personas/comment-hunter.md.template",
+      "sha256": "7f485c659754a0f157debecec4b42c72d20749cd619cb847976946fae58136a6",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/code-reviewer.md",
+      "source": "templates/personas/code-reviewer.md.template",
+      "sha256": "7fa83f084615c597dd676694000da734815f0fd4a7a03cc25b47c07bc836fcf5",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/references/performance-checklist.md",
+      "source": "stack/references/performance-checklist.md",
+      "sha256": "e98362784c742c585ee536d6ea1eda95cbe0c948acedbf011719c1e6c5713217",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/hooks/Guard-Shell-Command.sh",
+      "source": "templates/hooks/Guard-Shell-Command.sh.template",
+      "sha256": "14162e39b71e2159d54cfaf7301cca5f6a878b42b5895ce4f8397a6a9443bcc4",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/comment-hunter.toml",
+      "source": "templates/personas/comment-hunter.toml.template",
+      "sha256": "dccbfcb16b8c8b663b3e236546a93d908cd0c8581ab5e4b200eb63747166a790",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/code-reviewer.toml",
+      "source": "templates/personas/code-reviewer.toml.template",
+      "sha256": "b4d15fbcd7751b6b230faf1b68f2ff1bd8f86e0ae883580b3d819c83c6ea59c0",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/references/accessibility-checklist.md",
+      "source": "stack/references/accessibility-checklist.md",
+      "sha256": "32683832c268860c5f5f95ce1689addf02d8399484742e98e4ad4d0e985d0d10",
+      "class": "generic"
+    },
+    {
+      "path": ".vibe/hooks/Guard-Git-Commit.sh",
+      "source": "templates/hooks/Guard-Git-Commit.sh.template",
+      "sha256": "cfa3605ecc2ea1df888c477e46a9ba0ca55e2fc1a0d3429e8c9d09f4eca9597a",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/interrogator.md",
+      "source": "templates/personas/interrogator.md.template",
+      "sha256": "b3406fadcd3041e8ae7df36999250770ce9513919d2bc38a02431159ca972e4a",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/agents/security-auditor.md",
+      "source": "templates/personas/security-auditor.md.template",
+      "sha256": "183c1d63009b3f3ced5f7375397265ee102cfb7f74d9d0b5c4c3c2da839ba26c",
+      "class": "template"
+    }
+  ]
 }

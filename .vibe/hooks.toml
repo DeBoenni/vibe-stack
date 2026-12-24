@@ -30,14 +30,6 @@ description = "Run the test suite after a test-engineer subagent turn and report
 command = "bash .vibe/hooks/Run-Tests-After-Test-Engineer.sh"
 timeout = 600.0
 
-# After every reviewer/auditor subagent turn, make a blocking verdict visible at a glance.
-[[hooks]]
-name = "review-verdict-notice"
-type = "post_agent"
-match = "re:(code-reviewer|security-auditor)"
-description = "Surface REQUEST CHANGES / CRITICAL verdicts of review reports as a system message."
-command = "bash .vibe/hooks/Review-Verdict-Notice.sh"
-
 # After every file edit, run the project's fast checks (types/lint/floor guard) and surface
 # failures — constraint-driven-development escalation level 2.
 [[hooks]]
@@ -57,15 +49,6 @@ type = "pre_tool"
 match = "re:bash|git_bash|process_start"
 description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.sh)."
 command = "bash .vibe/hooks/Guard-Shell-Command.sh"
-
-# Delegation guard: only defined subagents may be spawned by config name, and every
-# spawn must state task + expected report (see .vibe/references/delegation-workflow.md).
-[[hooks]]
-name = "validate-subagent-spawn"
-type = "pre_tool"
-match = "agents_spawn"
-description = "Allow only explore/persona config_names and require a task+report spawn message."
-command = "bash .vibe/hooks/Validate-Subagent-Spawn.sh"
 
 # Git guard: no commits staging forbidden paths, and no pushes to the default branch
 # (pull request + human approval, per AGENTS.md / Definition of Done).
