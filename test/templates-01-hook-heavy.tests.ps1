@@ -1,0 +1,329 @@
+# Group file split from templates.tests.ps1 (round-2 plan phase 2, process-per-group
+# parallelism). Test blocks are verbatim; the framework and shared helpers live in
+# test/helpers.ps1 (dot-sourced by the runner before this file). Tests in this file:
+#   #19, #62, #63, #64
+
+$tmp2 = New-TestWorkspace
+$reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
+$reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
+
+try {
+    Test-Case 'slice 8: protected-dir rule matches the write target, not any path (read ALLOW, write DENY)' {
+        # Audit slice-1 residual, fix slice 8 (status + measured red-green evidence:
+        # docs/analyses/bash-project-surface-audit.md "Fix status — slice 8"; design
+        # record: docs/adr/ADR-007-protected-dir-write-targets.md). Pre-fix the
+        # protected-dir rule text-matched ANY write-verb command whose string
+        # contained the protected path anywhere — source or target — denying
+        # legitimate reads from skills/vibe-stack-init/references/ and commands that
+        # merely mentioned the path (reproduced live on this branch: a cp read from
+        # skills/vibe-stack-init/references/ into /tmp was denied). The fix under
+        # test: the rule matches the write TARGET per verb class — cp/copy last
+        # operand of the segment (tail anchor ignores trailing flags, redirections,
+        # comments) plus target-directory flag rules split per verb family (GNU cp:
+        # -t / bundled short flags ending in t / --target-directory and its
+        # prefixes / literal -destination for the PS cp alias, verb cp|copy;
+        # PowerShell copy family: -Destination and its prefixes, anchored \<copy\>
+        # covering the copy alias and Copy-Item) — so cp's own -d (no-dereference)
+        # read stays ALLOW while PowerShell alias writes DENY; mv/delete verbs and
+        # tee/set-content/...: any operand; echo: redirection target only. Four
+        # review rounds (security-auditor + code-reviewer) verified the vectors
+        # below; the cp -D… PS-alias prefix forms are an ACCEPTED residual
+        # (human decision 2026-12-22, ADR-007 D3) — reachable only via embedded
+        # PowerShell and ambiguous with the pinned GNU cp -d read under
+        # case-insensitive matching.
+        $proj = Join-Path $tmp2 's8-protected-target'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 's8-protected-values.json'
+        @{ PROTECTED_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $denyCmds = @(
+            'cp /tmp/probe.json references/probe.json',
+            'cp /tmp/probe.json references/probe.json && echo done',
+            'cp /tmp/probe.json references/',
+            'cp /tmp/probe.json references/probe.json -v',
+            'cp /tmp/probe.json references/probe.json 2>&1',
+            'cp /tmp/probe.json references/probe.json > /tmp/log',
+            'cp /tmp/probe.json references/probe.json # comment',
+            'cp -t references/ /tmp/probe.json',
+            'cp --target-directory=references/ /tmp/probe.json',
+            'cp -vt references/ /tmp/probe.json',
+            'cp --t references/ /tmp/probe.json',
+            'cp --target references/ /tmp/probe.json',
+            'Copy-Item -Destination references/probe.json /tmp/probe.json',
+            'Copy-Item -D references/probe.json /tmp/probe.json',
+            'copy -Destination references/probe.json /tmp/probe.json',
+            'copy -D references/probe.json /tmp/probe.json',
+            'copy -t references/ /tmp/probe.json',
+            'cp -Destination references/probe.json /tmp/probe.json',
+            'powershell -Command "copy -Destination references/probe.json /tmp/probe.json"',
+            'mv /tmp/probe.json references/probe.json',
+            'mv references/probe.json /tmp/probe.json',
+            'rm references/probe.json',
+            'rm -rf references/probe.json',
+            'echo probe > references/probe.md',
+            'echo probe >> references/probe.md',
+            'tee references/probe.md'
+        )
+        foreach ($cmd in $denyCmds) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        # Note the -tv/-vt pair (GNU getopt bundling, verified against real cp):
+        # -tv makes -t's argument the literal "v" (references/ becomes a source →
+        # read → ALLOW, pinned below); -vt lets -t consume the next argv
+        # (references/ is the target → write → DENY, pinned in $denyCmds).
+        $allowCmds = @(
+            'cp skills/vibe-stack-init/references/defaults.json /tmp/probe.json',
+            'cp references/defaults.json /tmp/probe.json',
+            'cp references/a.json /tmp/b.json && echo done',
+            'cp references/probe.json -v /tmp/probe.json',
+            'cp references/probe.json /tmp/probe.json > /tmp/log',
+            'cp /tmp/probe.json references/probe.json -v /tmp/other.json',
+            'cp --verbose references/probe.json /tmp/probe.json',
+            'cp -d references/probe.json /tmp/probe.json',
+            'cp -tv references/ /tmp/probe.json',
+            'Copy-Item references/probe.json -Destination /tmp/probe.json',
+            'echo "vendored material lives in references/" > /tmp/notes.md',
+            'echo references/probe.md',
+            'cat references/defaults.json',
+            'grep foo references/x | tee /tmp/out',
+            'cp /tmp/probe.json /tmp/out.json',
+            'git status'
+        )
+        foreach ($cmd in $allowCmds) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+        # Documented-residual pins (ADR-007 D3): these ALLOW on purpose — a future
+        # "fix" must not silently change the documented contract. Bare-dir target
+        # (pre-existing gap: the patterns require a slash after the dir name), attached
+        # -tDIR (pre-existing word-boundary gap: \<DIR needs a non-word char before
+        # DIR; the old rule had the same gap), cpi alias forms (pre-existing gap:
+        # the old rule's verb list never included cpi; measured OLD=ALLOW), and the
+        # cp -D… PS-alias prefix forms (residual ACCEPTED by human decision
+        # 2026-12-22, ADR-007 D3: real writes only via embedded PowerShell,
+        # ambiguous with the pinned GNU cp -d read under case-insensitive matching;
+        # t-ending prefixes like cp -Dest accidentally DENY, fail-closed).
+        foreach ($cmd in @('cp /tmp/probe.json references', 'cp -treferences/ /tmp/probe.json', 'cpi -Destination references/probe.json /tmp/probe.json', 'cpi -D references/probe.json /tmp/probe.json', 'cp -D references/probe.json /tmp/probe.json', 'cp -De references/probe.json /tmp/probe.json')) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "documented residual must stay ALLOW: '$cmd', got: $o"
+        }
+        # Multi-line residual (ADR-007 D3): patterns are stored one per line and cannot
+        # contain a literal newline. json_load truncates the decoded command at the
+        # first line (the pre-ADR-008 jq-path behavior, kept for deny-matrix parity),
+        # so the line-1 write still DENies; a jq-less runtime fails open before any
+        # rule runs (ADR-008 D2), so the old awk-path multi-line residual is moot.
+        # The payload carries a literal \n so JSON decodes it to a real newline.
+        $mlCmd = 'cp /tmp/probe.json references/probe.json\necho done'
+        $payload = '{"tool_input":{"command":"' + ($mlCmd -replace '"', '\"') + '"}}'
+        $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+        Assert-True ($o -match '"decision"\s*:\s*"deny"') "json_load truncates at line 1 — the line-1 write must DENY, got: $o"
+    }
+
+    Test-Case 'slice 10 M-9: guard-shell force-push rule is separator-safe' {
+        # M-9 (docs/analyses/bash-project-surface-audit.md): the force-push rule's .*
+        # between push and the force flag crossed ; / && / | separators, denying benign
+        # compounds whose later segment merely mentions --force (measured pre-fix:
+        # 'git push origin feature-x && echo --force' -> DENY). Fix under test: the gap
+        # is bounded like Guard-Git-Commit's push rule ([^|;&]*). Newline does NOT bound
+        # the gap — patterns are stored one per line in the hook's $rules string, so a
+        # literal newline cannot appear in a pattern, and excluding [[:cntrl:]] would
+        # open a tab-separated bypass — json_load truncates the command at the first
+        # line on every machine now (jq-only parsing, ADR-008 D1); a jq-less runtime
+        # fails open before any rule runs (ADR-008 D2), so the old jq-absent-only
+        # over-deny residual is moot.
+        $proj = Join-Path $tmp2 'm9-shell-separators'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'git push --force origin main',
+            'git push -f origin main',
+            "git push --''force origin main",
+            'git push --""force origin main',
+            'git -C sub push --force origin main',
+            'git --git-dir=x push --force origin main',
+            'git push origin feature-x && git push --force origin main'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'git push origin feature-x && echo --force',
+            'git push origin feature-x; echo --force',
+            'git push origin feature-x | grep --force',
+            'git push origin feature-x && echo done',
+            'git -C push --force status'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign compound must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'slice 10 M-10: guard-git-commit denies refspec-less pushes' {
+        # M-10 (audit doc; scope decided by human 2026-12-22): bare 'git push' and
+        # 'git push <remote>' with no refspec push to the upstream — on the default
+        # branch with an upstream that is the default branch, bypassing the
+        # push-to-default rule (measured pre-fix: 'git push' -> ALLOW). Fix under
+        # test: a new rule denies a push SEGMENT (bounded by | ; & or a newline) that
+        # carries at most one non-flag word. It matches against the command plus a
+        # newline sentinel: on MSYS2/newlib a \> word boundary matching at
+        # end-of-string cannot be followed by a $ assertion (measured on this host),
+        # and the sentinel makes the segment bound match a real byte on every regex
+        # engine. The word count excludes flag arguments of the argument-taking
+        # push options (-o/--push-option/--receive-pack/--exec/--recurse-submodules,
+        # mandatory-argument pairs), redirection tokens (2>/dev/null, 2>&1, >log)
+        # and #-comments (# joins the segment bound class) — measured bypasses of
+        # the first version ('git push -o ci.skip origin', 'git push origin # note',
+        # 'git push origin 2>/dev/null' each executed a real refspec-less push while
+        # every guard allowed). Accepted consequences (documented in the hook):
+        # single-operand refspec-only pushes ('git push <branch>') and flag-only
+        # forms like 'git push --tags' deny (textually indistinguishable from the
+        # decided deny scope); 'git push --repo=<remote> <refspec>' denies (--repo
+        # counts as a plain flag; its space form allows correctly); commands merely
+        # mentioning 'git push' deny whenever the text after 'push' up to the next
+        # segment bound forms at most one operand word — including most quoted
+        # mentions; only a quote immediately adjacent after 'push' blocks the match
+        # (mention class, fail-closed, same as the existing rules; human decision
+        # 2026-12-22).
+        $proj = Join-Path $tmp2 'm10-git-norefspec'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapGit) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Git-Commit.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'git push',
+            'git push origin',
+            'git -C sub push',
+            'git -C sub push origin',
+            'git push --force',
+            'git push --force origin',
+            'git push --all',
+            'git push -o ci.skip origin',
+            'git push --receive-pack /tmp/rp origin',
+            'git push --recurse-submodules check origin',
+            'git push origin # note',
+            'git push origin 2>/dev/null',
+            'git push origin 2>&1 | tee /tmp/pushlog',
+            'git push --repo origin',
+            'git push "origin"',
+            'git commit -m "fix git push docs"',
+            'echo "git push now"',
+            # regression pin for the PRE-EXISTING push-to-default rule (two operands,
+            # so the M-10 rule itself allows this; the older rule denies it)
+            'git push origin main'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'git push origin feature-x',
+            'git -C sub push origin feature-x',
+            'git push -u origin feature-x',
+            'git push --delete origin feature-x',
+            'git push origin feature-x 2>&1 | tee /tmp/log',
+            'git push -o ci.skip origin feature-x',
+            'git push origin feature-x # ship it',
+            'git push --repo origin feature-x',
+            'echo "git push"',
+            'git -C push status',
+            'git -C push origin main',
+            'git status'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+        # multi-line probes: the JSON wire form carries the newline as \n; json_load
+        # truncates the value at the first line on every machine (jq-only parsing,
+        # ADR-008 D1), so the line-1 segment is what every rule sees.
+        foreach ($cmd in @("git push`necho hi", "git push origin`necho hi")) {
+            $jsonCmd = $cmd -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n'
+            $payload = '{"tool_input":{"command":"' + $jsonCmd + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for multi-line '$cmd', got: $o"
+        }
+        foreach ($cmd in @("git push origin feature-x`necho hi")) {
+            $jsonCmd = $cmd -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n'
+            $payload = '{"tool_input":{"command":"' + $jsonCmd + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign multi-line command must pass: '$cmd', got: $o"
+        }
+    }
+
+    Test-Case 'slice 10 M-11: guard-shell rm root-delete covers multi-char dot targets' {
+        # M-11 (audit doc; scope confirmed by human 2026-12-22): the target
+        # alternation matched a single trailing character class, so multi-char dot
+        # targets slipped through (measured pre-fix: rm -rf ./, ./* , ./.git, .., ../,
+        # ../.. -> ALLOW while . / ~ -> DENY; '..' deletes the parent directory).
+        # Fix under test: the alternation consumes whole target words — bare . and
+        # .., all ./- and ../-prefixed targets, dot-globs (.* ..*), /* , ~ plus ~/
+        # and ~/*, and multi-slash roots (//+). Approved consequence: 'rm -rf ./build'
+        # denies (workaround: drop the ./ prefix; 'rm -rf build/' stays allowed).
+        # Out of scope, recorded as proposed L-20/L-21 in the audit doc: long-option
+        # flag clusters ('rm --recursive --force .') and trailing tokens
+        # ('rm -rf . # comment') still allow.
+        $proj = Join-Path $tmp2 'm11-shell-rm-dots'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        foreach ($cmd in @(
+            'rm -rf .',
+            'rm -rf /',
+            'rm -rf ~',
+            'rm -rf *',
+            'rm -rf ./',
+            'rm -rf ./*',
+            'rm -rf ./.git',
+            'rm -rf ..',
+            'rm -rf ../',
+            'rm -rf ../..',
+            'rm -rf .*',
+            'rm -rf ~/',
+            'rm -rf ~/*',
+            'rm -rf //',
+            'rm -rf /*',
+            'rm -rf //*',
+            'rm -rf ./build'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+        }
+        foreach ($cmd in @(
+            'rm -rf build/',
+            'rm -rf build',
+            'rm -rf .gitignore',
+            'rm -rf ..foo',
+            'rm -rf ~/build',
+            'rm -rf /tmp',
+            'rm -rf /tmp/*',
+            'rm file.txt',
+            'rm -v file.txt'
+        )) {
+            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            Assert-Equal 0 $LASTEXITCODE "hook must exit 0 (no crash-fail-open) on allow probe: '$cmd'"
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+        }
+    }
+
+} finally {
+    Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
+}
