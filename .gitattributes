@@ -17,3 +17,7 @@ LICENSE text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
 *.sh text eol=lf
+# Canonical sources added after init (the dogfooded floor guard and its exemption file)
+# are pinned LF like the rest of the canonical set; rendered .vibe/ files stay unpinned.
+.vibe/hooks/floor-guard.mjs text eol=lf
+.constraintsignore text eol=lf

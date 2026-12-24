@@ -1,10 +1,8 @@
 # Tests for the test runner itself (test/run-tests.ps1). Each test copies the REAL
 # runner into a GUID temp dir together with synthetic fixture *.tests.ps1 files and
 # runs it as a nested pwsh process, so the full suite never re-runs inside itself.
-# Fixtures stay synthetic — no real project data.
 
 function New-RunnerFixture {
-    # <Files: hashtable fileName -> content> -> fixture dir path (caller removes it)
     param([hashtable]$Files)
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-runner-test-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $dir | Out-Null
@@ -16,7 +14,6 @@ function New-RunnerFixture {
 }
 
 function Invoke-RunnerFixture {
-    # <Dir> [-Arguments @('-Timing')] -> @{ Output; ExitCode } (Output CRLF-normalized to LF)
     param([string]$Dir, [string[]]$Arguments = @())
     $runner = Join-Path $Dir 'run-tests.ps1'
     $out = & pwsh -NoProfile -File $runner @Arguments 2>&1 | Out-String

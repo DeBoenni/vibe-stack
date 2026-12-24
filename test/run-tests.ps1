@@ -2,9 +2,8 @@
 # test/run-tests.ps1 — dependency-free test runner for vibe-stack (plain pwsh, no Pester).
 # Dot-sources every test/*.tests.ps1 next to this file; each registers Test-Case blocks.
 # Usage: pwsh -NoProfile -File test/run-tests.ps1 [-Timing]     exit 0 = all pass, exit 1 = failures.
-# -Timing is opt-in: a per-test stopwatch plus a top-10 slowest summary at the end.
-# Without -Timing the output is byte-identical to the pre-Timing runner, so
-# hook-emitted transcripts (run-tests-after-test-engineer) stay stable.
+# -Timing is opt-in (per-test stopwatch + top-10 summary); default output must stay
+# byte-identical — hook transcripts depend on it (pinned by test/runner.tests.ps1).
 param([switch]$Timing)
 $ErrorActionPreference = 'Stop'
 
