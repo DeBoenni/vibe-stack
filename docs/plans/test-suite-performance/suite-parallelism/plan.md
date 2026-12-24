@@ -1,6 +1,10 @@
-# Plan: test-suite performance round 2 — parallel guard suite + parallel runner
+# Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: draft (proposed 2026-12-24), awaiting human scope decision (section 8).**
+> **Status: draft, revision 2 (2026-12-24).** Revision 1 proposed three phases
+> (parallel guard suite, parallel runner, render cache). Review of the six research
+> paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
+> (section 5); paradigm 6 deferred, 1 and 5 are environment options. Awaiting the
+> human's implementation go-ahead (section 8).
 > Branch `feat/test-suite-performance` (base: local `dev` @ `cde2c8c`), worktree
 > `~/.vibe/worktrees/vibe-stack-08bec661d6a3/test-suite-performance`.
 > Supersedes the performance chapter of
@@ -15,242 +19,273 @@ Remove the two waits that dominate agent workflows on Windows + Git Bash:
 
 1. **Per-edit wait.** The `run-fast-checks` post_tool hook runs
    `bash test/vibe-config.tests.sh` after *every* `write_file`/`edit`:
-   **6.8 s per edit** (measured, section 2).
+   **6.8 s per edit** (up to 16–17 s under machine load — see section 2).
 2. **Per-review-round wait.** The `run-tests-after-test-engineer` post_agent hook
    runs the full suite (`pwsh -NoProfile -File test/run-tests.ps1`) after every
-   test-engineer turn: **175–208 s**. Agents also run it manually after changes.
+   test-engineer turn: **175–212 s**. Agents also run it manually after changes.
 
 Targets (to be confirmed against a median-of-5 re-baseline in Phase 0):
 
 | Metric | Today | Target |
 |---|---|---|
-| Per-edit fast check (repo guard suite) | 6.8 s | < 3 s |
-| Full suite (127 tests) | 175–208 s | < 60 s |
+| Per-edit fast check (guard suite, structural mode) | 6.8–17 s | < 1 s |
+| Full suite (127 tests) | 175–212 s | < 60 s (stretch < 30 s) |
 
 ## 2. Baseline (measured 2026-12-24, Windows + Git Bash)
 
 Machine context: bash 5.3.20, gawk 5.4.2, jq 1.8.2 (WinGet link), pwsh 7.7.1.
-All numbers single-run unless noted; a concurrent session was active in the main
-checkout during the re-baseline, so Phase 0 re-measures with medians of 5
-(`benchmark-checklist`).
+Single runs vary widely on this machine (a concurrent session was active; the guard
+suite measured 6.8 s and 16–17 s on the same day), so **every committed before/after
+claim uses medians of 5** (`benchmark-checklist`); Phase 0 re-baselines.
 
 | Measurement | Value | Where measured |
 |---|---|---|
 | Full suite, 127 tests | **175 s**, 125 pass / 2 fail | `feat/bash-surface-simplification` @ `8eaed7c` (ancestor of `dev`; the 2 failures — a worktree CRLF pin and a manifest sha mismatch — were fixed by dev's `.gitattributes` LF fix `e0bbfaa` plus a clean checkout) |
-| Full suite, 127 tests | **208 s**, 127/127 pass | `dev` @ `cde2c8c`, fresh worktree (this branch's base) |
+| Full suite, 127 tests | **208 s / 212 s**, 127/127 pass | `dev` @ `cde2c8c`, fresh worktree (this branch's base), two timed runs |
+| Per-test distribution (212 s run) | 36 tests < 0.5 s = **5.7 s total**; 61 tests 0.5–2 s ≈ 67 s; 30 tests ≥ 2 s ≈ **137 s (65%)** | worktree timed run |
+| Top 4 tests | L-7 default render 15.7 s, DENY_PUSH_SAMPLES master 14.4 s, slice-8 protected-dir 12.4 s, L-7 empty DENY_SHELL 11.4 s — each a full render + `git init` + the entire rendered guard suite | worktree timed run |
 | Full engine render (136 files) | 1.8 s | both |
-| Reduced 3-file render (mini map) | **1.18 s** | both — fixed startup dominates |
+| Reduced 3-file render (mini map) | **1.18 s** (dry run ≈ full render: 1.17–1.21 s vs 1.30–1.32 s) — write phase is only ~100–150 ms; the rest is fixed validate/parse/startup | both |
+| Engine phases (reduced render, phase-timed copy) | parse_inputs **340 ms**, manifest **333 ms**, embedded-awk heredoc writes **171 ms** (19 KB re-written to the work dir on *every* run), render 211 ms, build-op-list + validate ~50 ms | phase probe |
 | One hook invocation (bash + lib.sh + jq) | 300–360 ms | both |
-| Repo guard suite `test/vibe-config.tests.sh` | 6.8 s (3 runs: 6.84/6.89/6.84) | main checkout |
+| Repo guard suite `test/vibe-config.tests.sh` | 6.8 s (3 runs: 6.84/6.89/6.84); **Part 1 structural only ≈ 0.1 s** — Part 2's ~10 sequential hook spawns are ~98% of it; plus a temp git repo (~0.8 s) | main checkout |
 | Spawns: bash / jq / git / awk / grep | 15–26 / 68 / 30 / 22 / 41 ms | both |
-
-Per-test stopwatch (instrumented runner, since removed) at `8eaed7c`:
-
-- Top 3 tests = **35 s (20%)**: L-7 default render 12.7 s, DENY_PUSH_SAMPLES
-  master 12.3 s, L-7 empty DENY_SHELL_SAMPLES 10.0 s — each is a full render +
-  `git init` + running the *entire* rendered guard suite end-to-end.
-- Top 25 tests ≈ 104 s (60%); the remaining 102 tests ≈ 70 s (avg 0.7 s) — a
-  long, highly parallelizable tail.
 
 ## 3. Findings — where the time goes
 
 1. **~100 s (57%) of the suite is pure rendering.** `test/templates.tests.ps1`
    invokes the engine **77 times** (18 full-map @ 1.8 s + ~59 reduced @ 1.18 s).
-   The mini/reduced-map optimization from the audit slices is exhausted: a 3-file
-   render costs 1.18 s vs 1.8 s for 136 files because the engine's *fixed
-   startup* dominates. The engine is already internally spawn-optimized (one
-   `sha256sum` call, one batched awk, tar staged write — round 1); a timestamped
-   trace shows the fixed cost is dozens of small spawns with no single hotspot.
+   The mini/reduced-map optimization is exhausted: a 3-file render costs 1.18 s
+   vs 1.8 s for 136 files. The fixed cost is in the **validate/parse path, not the
+   write path** (dry run ≈ full render); round 1 optimized the write path only.
+   Phase attribution: parse_inputs 340 ms, manifest 333 ms, embedded-awk writes
+   171 ms, render 211 ms.
 2. **Hook invocations cost 300–360 ms each** (bash startup + `lib.sh` + one jq
    call + rule evaluation), and everything that checks hook behavior pays this
-   per sample, per scenario, per test. The repo guard suite's 6.8 s is ~10
-   sequential hook invocations plus a temp git repo setup (~0.8 s).
-3. **The three end-to-end whales (35 s)** each re-render and re-run the whole
-   rendered guard suite for three *different* values configurations
-   (default / `DEFAULT_BRANCH=master` / empty `DENY_SHELL_SAMPLES`) — they
-   cannot share one run, but each run itself is sequential where it could be
-   parallel.
-4. **Bash spawns alone are cheap** (15–26 ms); the cost is cumulative spawns
-   per operation, which is why "the bash process speeds" feel like the floor
-   but are not actually the floor — parallelism multiplies through them.
+   per sample, per scenario, per test.
+3. **The per-edit wait is the guard suite, not the pwsh suite.** The pwsh suite's
+   own fast tier (36 tests < 0.5 s) is only 5.7 s total, while the per-edit hook
+   runs the guard suite, whose Part 2 (hook samples) is ~98% of its 6.8 s.
+   Tiering the pwsh suite per edit would buy nothing; tiering the *guard suite*
+   (Part 1 vs Part 2) is the win.
+4. **Bash spawns alone are cheap** (15–26 ms); the cost is cumulative spawns per
+   operation — parallelism multiplies through them.
 5. **The waits are hook-driven, not only suite-driven**: the per-edit 6.8 s and
-   the per-turn 175–208 s come from `.vibe/hooks.toml` wiring, so speeding up
-   the suite alone does not fix the per-edit wait.
+   the per-turn 175–212 s come from `.vibe/hooks.toml` wiring, so speeding up the
+   suite alone does not fix the per-edit wait.
+6. **Wiring facts that shape Phase 1**: `FAST_CHECK_COMMAND` and the post_agent
+   `TEST_COMMAND` are project-owned values rendered into the dogfooded
+   `.vibe/hooks/*.sh` (the template default is a "not configured" stub), so
+   retargeting the per-edit/per-turn hooks is a project decision recorded in the
+   repo's own config, not a template change. The DoD
+   (`.vibe/references/definition-of-done.md`) already requires the full
+   `test/run-tests.ps1` before any change counts as done, so making the full suite
+   the pre-PR gate defers checks, it does not drop them. CI as an automated gate
+   is planned but not landed (go-public Gate 5: ubuntu-latest + pwsh
+   `ci.yml`; no `.github/workflows/` exists yet). **Separate finding:**
+   `floor-guard.mjs` is referenced only by its own reference doc — no hook
+   invokes it today, so tiering does not drop it, but that wiring gap is worth a
+   separate fix.
 
 ## 4. Options considered
 
-| # | Option | Estimated win | Risk | Verdict |
+| # | Option | Estimated win | Risk | Verdict (revision 2) |
 |---|---|---|---|---|
-| A | Parallelize the sample hook invocations inside the rendered guard-suite template (`templates/tests/vibe-config.tests.sh.template`): background jobs + `wait`, results via temp files | Guard suite 6.8 s → ~2–3 s; also speeds the 3 whales and every rendered project's suite | `templates/` change; must preserve output shape, fail counting, exit codes; golden-diff verified | **Phase 1** |
-| B | Parallelize the pwsh runner (`Start-ThreadJob` over test cases, registration mode + ordered aggregation) | Suite 175–208 s → est. 30–60 s (whale floor ~13 s, tail parallelizes) | Refactor of runner + `templates.tests.ps1` shared state (see Risks); flakiness detection needed | **Phase 2** |
-| C | Render cache keyed by (map + values + engine) content hash, pristine copy-on-use | Est. 40–60 s (77 renders → ~30 unique; the default full render is produced identically at least twice) | Tests mutate rendered trees (`git init`, staging) — cache must stay pristine | **Phase 3 (optional)** |
-| D | Batch k hook invocations per test into one bash driver process | Would cut spawn count per test | Blocked by the hook contract (one payload per process); changing it is an ADR-level design change | Rejected for this round |
-| E | Per-edit check runs structural checks only, full suite on demand | Per-edit wait → ~1 s | Weakens a check; `CONSTRAINTS.md` forbids without human decision | Rejected unless the human decides otherwise (section 8) |
-| F | Group tests to share one render | Limited: most tests need distinct values | — | Folded into C (cache covers identical inputs) |
+| A | Parallelize the sample hook invocations inside the rendered guard-suite template (background jobs + `wait`) | Guard suite Part 2 6.8 s → ~2–3 s; lowers the 3 whale tests and pre-PR guard runs | `templates/` change; output shape/exit codes must stay identical; golden-diff verified | **Phase 4 (optional)** |
+| B | Parallelize the pwsh runner | Suite → est. 30–60 s | Thread jobs need a registration-mode refactor and per-job handling of the shared `$tmp` render | **Replaced by B′**: process-level group split (paradigm 3), Phase 2 |
+| B′ | Split `templates.tests.ps1` into ~6 self-contained group files + shared `test/helpers.ps1`; runner spawns one `pwsh` process per group file in parallel | Suite 175–212 s → est. 45–60 s (floor = whale group 41.5 s; ~20 s after Phase 4) | Mechanical split of a 3247-line file; group maintenance | **Phase 2** |
+| C | Render cache keyed by (map + values + engine) hash, pristine copy-on-use | Est. 40–60 s | Tests mutate rendered trees; cache must stay pristine | **Deferred** — Phase 3 (engine fixed cost) gets most of the win more safely |
+| D | Batch k hook invocations per test into one bash driver | Would cut spawn count per test | Blocked by the hook contract (one payload per process); ADR-level change | Rejected |
+| E | Per-edit check runs only the fast tier; full suite becomes the pre-PR/merge gate | Per-edit 6.8–17 s → < 1 s | Not a weakened check — DoD still requires the full suite before done; hook wiring is a human decision | **Adopted as Phase 1** (paradigm 2: guard-suite `--structural` mode) |
+| F | Group tests to share one render | Limited: most tests need distinct values | — | Folded into the group split (B′) |
+| G | Engine fixed-cost reduction: ship embedded awk as real files, batch parse_inputs, batch manifest phase | ~0.85 s × 77 renders ≈ **~60–65 s** off the suite, zero coverage change | Engine is security-sensitive (H-1 validation); semantics must stay byte-identical, golden-diff + 30+ validation tests | **Phase 3** (paradigm 4) |
+| H | Sourceable engine (library + thin main) so validation-matrix tests share one bash process | Attacks render *count* | Invasive: no main guard today; integration → unit coverage; needs canaries | **Deferred** (paradigm 6) — Phase 3 gets most of the win first |
 
 ## 5. Phases
 
 Each phase: failing-first test (red-green-refactor per `test-driven-development`),
-before/after medians of 5 per `benchmark-checklist`, and the Definition of Done
-(`.vibe/references/definition-of-done.md`). No phase weakens any existing check.
+before/after **medians of 5** per `benchmark-checklist`, and the Definition of Done
+(`.vibe/references/definition-of-done.md`). No phase weakens or skips any existing
+check; checks are only *scheduled* differently (Phase 1) or made cheaper (2, 3).
 
 **Phase 0 — re-baseline + permanent opt-in timing.**
-Add a `-Timing` switch to `test/run-tests.ps1` (per-test stopwatch, top-N
-summary at end; default output unchanged so hook-emitted transcripts stay
-stable). Re-baseline the suite and the guard suite as medians of 5 on this
-branch's base. Deliverable: the numbers section 2 turns into medians.
+Add a `-Timing` switch to `test/run-tests.ps1` (per-test stopwatch, top-N summary
+at end; default output unchanged so hook-emitted transcripts stay stable).
+Re-baseline suite and guard suite as medians of 5 on this branch's base.
 
-**Phase 1 — parallel guard-suite template (option A).**
-In `templates/tests/vibe-config.tests.sh.template`, run the Part-2 sample hook
-invocations (currently a sequential `while read` loop spawning `bash $hook` per
-sample) as background jobs writing one result file per sample, `wait`, then
-assert from the collected results. Preserve exactly: PASS/FAIL line shape,
-pass/fail counts, exit codes, `set -u` behavior, fail-open semantics, and the
-L-7 empty-list guards (the red pins — empty `DENY_SHELL_SAMPLES` must still
-fail the rendered suite). Verify with a golden diff of full suite output
-pre/post change (identical PASS lines), `bash -n`, the repo guard tests, and
-the L-7/L-8 render tests in `test/templates.tests.ps1`. Note: the dogfooded
-`.vibe/` refresh in the main checkout is human-initiated (per the
-simplification plan record); fresh renders in tests pick the template up
-automatically.
+**Phase 1 — tiered checks (paradigm 2): per-edit structural mode.**
+1. Add a `--structural` mode to `templates/tests/vibe-config.tests.sh.template`
+   that runs Part 1 only (~0.1 s measured) and exits; default full runs keep the
+   exact output contract (PASS/FAIL lines, counts, exit codes). Verify with a
+   golden diff of full-run output and the L-7 red pins.
+2. Project decision (dogfooded values, human-owned rendered files): set this
+   repo's `FAST_CHECK_COMMAND` to `bash test/vibe-config.tests.sh --structural`
+   and retarget `run-tests-after-test-engineer`'s `TEST_COMMAND` to the same
+   fast tier. The full suite remains the pre-PR gate per the DoD, and CI
+   (go-public Gate 5, ubuntu) becomes the automated merge gate.
+3. Result: per-edit wait 6.8–17 s → **< 1 s**; per-test-engineer-turn wait → fast
+   tier; full suite runs before PR, not after every edit.
 
-**Phase 2 — parallel pwsh runner (option B).**
-Registration mode: `Test-Case` records (name, scriptblock, source file) instead
-of executing when a runner-level flag is set; the runner then executes the
-recorded cases via `Start-ThreadJob -ThrottleLimit N` (default
-`[Environment]::ProcessorCount`, cap 8; `-Serial` switch forces the current
-sequential behavior and replays failures for flake detection). Each job
-re-runs the test file's scope setup (all temp dirs are GUID-unique per
-process, so this is safe) and returns (name, outcome, ms); the runner prints
-results in original registration order. The ~15 tests that read the shared
-`$tmp` full default render (created by the first test) get a lazy per-job
-`Ensure-SharedRender` (one extra 1.8 s render per job that needs it) — correctness
-first, optimize in Phase 3 if the cache lands.
+**Phase 2 — process-level parallel runner (paradigm 3, replaces old Phase 2).**
+1. Extract shared helpers (Find-Bash, ConvertTo-BashPath, Invoke-Bash(Args),
+   asserts, map fixtures) from `templates.tests.ps1` into `test/helpers.ps1`;
+   split the remaining ~3200 lines into ~6 group `*.tests.ps1` files by
+   test-family (whales L-7/DENY_PUSH; hook behavior L-1/L-2/M-1/M-9/M-10/M-11/
+   slice-8/10; validation matrix H-1/L-3/L-9/L-17; L-8 coverage + pins; engine
+   control-flow + adopt/analyze; the first ~13 tests that share the `$tmp` full
+   default render — kept in one file sharing one render, as today).
+2. Runner change: by default, spawn one `pwsh -NoProfile -File test/run-one.ps1
+   <group>` process per group file in parallel (throttle default 4), collect
+   outputs and exit codes, print results in fixed file order; `-Serial` keeps the
+   current dot-source behavior and replays failures per file (flake detection).
+   Process isolation removes all shared-state concerns: every process gets its
+   own GUID temp dirs.
+3. Result: suite 175–212 s → est. **45–60 s** (floor = whale group 41.5 s).
 
-**Phase 3 (optional) — render cache (option C).**
-Content-hash-keyed cache of pristine renders under the temp root; each use
-copies from the pristine cache (tests that mutate their tree never touch the
-cache). Only if Phase 2 measurements show rendering still dominates.
+**Phase 3 — engine fixed-cost reduction (paradigm 4).**
+Measured phases of a reduced render: parse_inputs 340 ms, manifest 333 ms,
+embedded-awk writes 171 ms (19 KB heredocs re-written per run), render 211 ms.
+Levers, cheapest first:
+1. Ship the embedded awk programs (`jsonlib.awk`, `hashjoin.awk`, …) as real
+   files under `skills/vibe-stack-init/scripts/` instead of heredocs re-written
+   to the work dir on every invocation (~13 s across 77 renders).
+2. Batch `parse_inputs` into a single awk invocation over defaults + map +
+   values (~25 s).
+3. Batch the manifest phase's spawns (~25 s) while keeping the one-pass
+   sha256sum/hashjoin semantics (L-13).
+Safety: the engine's validation path is the H-1 security hardening — semantics
+must stay byte-identical, proven by the 30+ validation-matrix tests plus a
+golden diff of a full render (exit codes 0/1/2/143 paths are pinned by tests).
+Result: with Phase 2, suite est. **30–40 s**.
+
+**Phase 4 (optional) — parallel guard-suite Part 2 (old Phase 1, option A).**
+Run the sample hook invocations in the rendered guard-suite template as
+background jobs + `wait` (Part 2 6.8 s → ~2–3 s), lowering the whale group floor
+(Phase 2) and pre-PR guard-suite time. Only if measurements after Phases 2–3
+still show the whales dominating.
+
+**Deferred**: paradigm 6 (sourceable engine — revisit only if validation-matrix
+tests still dominate after Phases 2–3), render cache (old Phase 3), WSL/Linux
+tiering and AV exclusions (paradigms 1/5 — environment options, measure first;
+WSL Debian on this machine has bash 5.2.37 + mawk 1.3.4 but no pwsh, and a WSL
+run would also close the standing Debian/mawk verification gate).
 
 ## 6. Risks and mitigations
 
-- **Parallel interference**: all test temp dirs are GUID-unique; git operations
-  run in each test's own temp repo. Mitigation: `-Serial` replay of failures;
-  treat any pass-serial/fail-parallel result as a bug to fix, not a flake to
-  ignore.
-- **Windows AV variance**: single runs vary (175 s vs 208 s measured same day).
-  Mitigation: medians of 5 for every before/after claim.
-- **Shared `$tmp` dependency** in `test/templates.tests.ps1` (~15 tests read
-  the default full render produced by the first test): handled by per-job lazy
-  render in Phase 2; must be enumerated explicitly during implementation.
+- **Machine-load variance**: single runs swung 175/208/212 s (suite) and
+  6.8/16 s (guard suite) on the same day. Mitigation: medians of 5 for every
+  before/after claim; Phase 0 re-baseline.
+- **Parallel interference**: all test temp dirs are GUID-unique per process;
+  git operations run in each test's own temp repo. Mitigation: `-Serial`
+  per-file replay of failures; treat pass-serial/fail-parallel as a bug, not a
+  flake. Throttle default 4 (not ProcessorCount) to avoid AV thrash on Windows —
+  confirm with medians.
+- **Shared `$tmp` dependency**: the ~13 tests reading the default full render
+  stay in one group file (one shared render), exactly as today.
+- **Group-split maintenance**: new tests must be added to the right group file;
+  the runner's file-order output keeps reports stable. `test/helpers.ps1` is the
+  single place for shared setup.
 - **Guard-suite template change ships to every rendered project**: golden-output
-  diff + the L-7 red pins are the safety net; output shape must stay
-  byte-identical.
-- **Output determinism**: results aggregated and printed in registration order,
-  never in completion order.
+  diff + L-7 red pins are the safety net; full-run output must stay byte-identical.
+- **Engine changes are security-sensitive**: byte-identical semantics, proven by
+  golden render diff + the validation-matrix tests; no behavior change in exit
+  codes or error JSON.
+- **Phase 1 retargets dogfooded hook values** (human-owned rendered files):
+  recorded as a project decision; template defaults unchanged; the dogfooded
+  `.vibe/` refresh in the main checkout remains human-initiated.
+- **Output determinism**: results aggregated and printed in fixed file/registration
+  order, never completion order.
 
 ## 7. Non-goals
 
 - Hook contract changes (multi-payload hooks, option D).
-- Engine rewrite or further engine spawn elimination (round 1 exhausted it;
-  the fixed cost is inherent spawn count).
-- Weakening or skipping any check (option E) without an explicit human decision.
-- Changing what `run-fast-checks` or `run-tests-after-test-engineer` run.
+- Engine *rewrite* — Phase 3 touches only fixed-cost mechanics with byte-identical
+  semantics; the sourceable-library refactor (paradigm 6) is deferred, not
+  approved.
+- Weakening, skipping, or deleting any check. Phase 1 only changes *when* checks
+  run (per-edit vs pre-PR); the DoD's full-suite requirement stands.
+- Changing what the guard suite *verifies* — only how fast and in which mode.
+- Environment changes (WSL, AV exclusions, RAM disk) — out of scope for this
+  branch; recorded in section 9 as options to measure separately.
 
 ## 8. Open questions for the human
 
-1. **Scope**: Phase 1 only, Phases 1+2, or 1+2+3?
-2. May `run-fast-checks` keep running the full guard suite per edit (just
-   faster via Phase 1), or should the per-edit command itself change?
-3. Parallel throttle default: `[Environment]::ProcessorCount` (cap 8) or a
-   fixed lower number for laptop work?
+1. **Go-ahead**: implement Phases 0–3 (+ optional 4) in that order on
+   `feat/test-suite-performance`?
+2. Parallel throttle default: fixed 4 (recommended for Windows AV) vs
+   `[Environment]::ProcessorCount` cap 8?
+3. Phase 1 retargets the dogfooded `FAST_CHECK_COMMAND` / post_agent
+   `TEST_COMMAND` in this repo's own `.vibe/` — confirm you want the repo's
+   per-edit check to be structural-only (full suite stays the pre-PR gate)?
+4. Separate finding: `floor-guard.mjs` is not wired into any hook today — wire
+   it into `run-fast-checks` (so the floor guard actually runs per edit) as part
+   of Phase 1, or as its own change?
 
 ## 9. Research addendum — other ways of thinking (2026-12-24)
 
-Requested after the initial draft: alternative paradigms for the same goal
-(shorter waits), each grounded with a measurement where one was cheap. None of
-these are implemented; they are decision material. Probes were run from the main
-checkout and the WSL distro; no repo files were changed.
+Recorded during planning; verdicts from the review are marked. Probes ran from
+the main checkout and the WSL distro; no repo files were changed by the probes.
 
-### Paradigm 1 — change *where* the suite runs, not how fast it runs
+### Paradigm 1 — change *where* the suite runs (verdict: environment option, deferred)
 
 Round 1 measured Linux spawns at **1–2 ms vs 30–70 ms on Windows/MSYS**; the
-suite is spawn-bound, so the same suite could be an order of magnitude faster
-on Linux. This machine has **WSL Debian** (verified 2026-12-24: bash 5.2.37 —
-meets the ADR-008 D3 floor —, **mawk 1.3.4**, **no pwsh**). The suite runner is
-PowerShell, so a WSL run requires installing pwsh in the distro (environment
-change, human decision). Tiering proposal: WSL run as the fast dev-loop signal,
-Windows Git Bash run retained as the release gate (the product's hooks run in
-Git Bash on Windows). Side benefit: it would close the standing **Debian/mawk
-verification gate** recorded in the bash-surface-simplification plan (revision 4)
-— with the caveat that mawk vs gawk differences may surface either real bugs
-(the gate's purpose) or noise. Line-ending behavior also differs from Windows.
+suite is spawn-bound, so it could be an order of magnitude faster on Linux. This
+machine has **WSL Debian** (verified 2026-12-24: bash 5.2.37 — meets the ADR-008
+D3 floor —, **mawk 1.3.4**, **no pwsh**), so a WSL run needs a pwsh install first
+(environment change, human decision). Tiering proposal: WSL as the fast dev-loop
+signal, Windows Git Bash retained as the release gate. Side benefit: closes the
+standing **Debian/mawk verification gate** from the bash-surface-simplification
+plan (revision 4) — with the caveat that mawk vs gawk differences may surface
+either real bugs (the gate's purpose) or noise.
 
-### Paradigm 2 — change *when* tests run (tiering), not how fast
+### Paradigm 2 — change *when* tests run (verdict: **adopted as Phase 1**)
 
-Reframes rejected option E: not weakening checks but scheduling them. Every
-check still runs; the full suite becomes the **merge gate** (PR + human
-approval, optionally CI per the go-public plan's Gate 5) while the per-edit
-hook runs only the fast tier (pure-PowerShell structural tests, ~seconds).
-`CONSTRAINTS.md` forbids weakening checks, not choosing when they run — but the
-`run-fast-checks` wiring is the project's chosen escalation level, so this is a
-human decision, not an agent one. A finer variant: **affected-test selection** —
-map an edit to its test group (hook template edit → hook tests only) via a
-dependency map; medium complexity, large per-edit win.
+Not weakening checks but scheduling them: per-edit hook runs the guard suite's
+structural Part 1 only (~0.1 s measured vs 6.8–17 s full); the full suite becomes
+the pre-PR/merge gate (DoD already requires it; CI per go-public Gate 5, ubuntu —
+not landed yet). `CONSTRAINTS.md` forbids weakening checks, not choosing when they
+run; the hook wiring is a human decision. Affected-test selection is deferred —
+the Phase 2 group files are the manual approximation.
 
-### Paradigm 3 — change the *unit* of parallelism: processes, not threads
+### Paradigm 3 — change the *unit* of parallelism: processes, not threads (verdict: **adopted as Phase 2**, replacing the thread-job design)
 
-Plan Phase 2 parallelizes in-process (`Start-ThreadJob`) and must handle the
-shared `$tmp` render. The process-level alternative: split
-`test/templates.tests.ps1` (3247 lines) into self-contained group files and run
-each as its own `pwsh -File` process in parallel. Process isolation eliminates
-the shared-state problem entirely (each process gets its own GUID temp dirs);
-the correctness argument is simpler; pwsh startup (~0.5–1 s per process) is
-negligible against 175–208 s. Cost: a mechanical file split and loss of
-in-process shared setup. Worth comparing against Phase 2 before committing to
-either.
+Split `templates.tests.ps1` into ~6 self-contained group files; run each as its
+own `pwsh -File` process in parallel. Process isolation eliminates the shared
+state entirely (each process gets its own GUID temp dirs); pwsh startup
+(~0.5–1 s per process) is negligible against 175–212 s. Floor = largest group
+(whales 41.5 s measured).
 
-### Paradigm 4 — reduce the *work per engine invocation* (the ~1.15 s fixed cost)
+### Paradigm 4 — reduce the *work per engine invocation* (verdict: **adopted as Phase 3**)
 
 Grounded 2026-12-24: **dry run ≈ full render** on a mini map (1.17–1.21 s vs
-1.30–1.32 s, 3 runs each) — the write/hash phase is only ~100–150 ms; the fixed
-cost is validate/parse/startup. The engine parses JSON with **awk, not jq**
-(no jq spawns in `render-templates.sh`). Round 1 optimized the write path; the
-validate path is untouched. Candidate levers, cheapest first:
+1.30–1.32 s) — the write/hash phase is only ~100–150 ms; the fixed cost is
+validate/parse/startup, and the engine parses JSON with **awk, not jq**. Phase
+attribution of a reduced render: parse_inputs 340 ms, manifest 333 ms, embedded
+awk heredoc writes 171 ms (19 KB per run), render 211 ms. Levers: embedded awk as
+real files (~13 s), batch parse_inputs (~25 s), batch manifest phase (~25 s) —
+~60–65 s across 77 renders, no coverage change. Measured and rejected with data:
+a persistent bash driver for test batches saves only the 15–26 ms outer spawn of
+each 300–360 ms hook invocation.
 
-1. Move the embedded helper heredocs (`hashjoin.awk` etc., re-written to the
-   work dir on *every* invocation) to real files under
-   `skills/vibe-stack-init/scripts/` — avoids re-writing and AV-scanning
-   hundreds of lines per render × 77 renders.
-2. A **validation cache**: skip re-validation when (map, values, defaults,
-   engine) inputs are unchanged — simpler and safer than a full render cache
-   (validation is pure; no pristine-copy problem).
-3. Batch the remaining awk pipeline stages in the validate path.
+### Paradigm 5 — environment-level (Windows) fixes (verdict: deferred, measure first)
 
-Measured and rejected with data: a persistent bash driver for test batches
-saves only the 15–26 ms outer spawn of each 300–360 ms hook invocation — not
-worth the complexity.
-
-### Paradigm 5 — environment-level (Windows) fixes
-
-- **Defender/AV exclusions** for the repo, the temp root, and Git's `usr\bin`:
-  the guard suite showed 3.2 s sys vs 2.8 s user time — heavy kernel time
-  consistent with real-time scanning, the classic MSYS slowdown cause. Needs
-  admin and a human decision; measure before/after before claiming anything.
-- **RAM disk or AV-excluded SSD temp** for `$TMP`: tests write hundreds of
-  files per suite run.
+- **Defender/AV exclusions** for the repo, temp root, and Git's `usr\bin`: the
+  guard suite showed 3.2 s sys vs 2.8 s user time — consistent with real-time
+  scanning, the classic MSYS slowdown cause. Needs admin + human decision;
+  measure before/after before claiming anything.
+- **RAM disk or AV-excluded SSD temp** for `$TMP`: tests write hundreds of files
+  per suite run.
 - Measured and rejected with data: the WinGet jq link adds no overhead
-  (66 ms/spawn via link vs 63 ms via resolved target) — the jq cost is
-  inherent Windows process creation, not the link.
+  (66 ms/spawn via link vs 63 ms via resolved target) — the jq cost is inherent
+  Windows process creation, not the link.
 
-### Paradigm 6 — test units, not the pipeline (biggest structural lever, most invasive)
+### Paradigm 6 — test units, not the pipeline (verdict: **deferred**)
 
-~30+ tests are input-validation matrices (the H-1, L-3, L-9, L-17 families)
-that each pay a full engine startup (~1.2–1.8 s) to check one validation rule —
-this is the bulk of the ~100 s render cost. If the engine were refactored into
-a sourceable library plus a thin `main`, these tests could call validation
-functions inside one shared bash process per file. Trade-off: integration
-coverage becomes unit coverage, so a few end-to-end renders must stay as
-canaries, and the refactor needs golden-diff proof of identical behavior. This
-is the only paradigm that attacks the render count itself rather than its
-per-unit cost or its scheduling.
+~30+ tests are input-validation matrices (H-1, L-3, L-9, L-17 families) that each
+pay a full engine startup (~1.2–1.8 s) to check one rule — the bulk of the ~100 s
+render cost. A sourceable engine (library + thin `main`) would let them share one
+bash process per file, but the engine has no main guard today (arg parsing exits
+at the top), the refactor is invasive and security-sensitive, and it trades
+integration coverage for unit coverage (a few end-to-end renders must stay as
+canaries). Phase 3 (paradigm 4) captures most of the win first; revisit paradigm 6
+only if validation-matrix tests still dominate after Phases 2–3.
