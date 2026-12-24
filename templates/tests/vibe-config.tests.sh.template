@@ -143,6 +143,17 @@ fi
 leftover=$(grep -rlE '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
 assert_eq 'no unresolved placeholders in .vibe/ or AGENTS.md' 0 "$leftover"
 
+# floor-guard wiring pin (project opt-in): when floor-guard.mjs exists, run-fast-checks must invoke it.
+if [[ -f $hooksDir/floor-guard.mjs ]]; then
+    if grep -q 'floor-guard\.mjs' "$hooksDir/Run-Fast-Checks.sh" 2>/dev/null; then
+        ok 'run-fast-checks invokes the floor guard when floor-guard.mjs is present'
+    else
+        bad 'run-fast-checks invokes the floor guard when floor-guard.mjs is present' 'Run-Fast-Checks.sh does not reference floor-guard.mjs'
+    fi
+else
+    echo 'note: no .vibe/hooks/floor-guard.mjs — floor-guard wiring pin skipped (project has not opted in)'
+fi
+
 # ---- Part 2: hook behavior against sample payloads ---------------------------
 
 deny_shell=$(cat <<'EOF'
@@ -292,6 +303,70 @@ relCtrl=${rel%.*}.txt
 out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
 rm -rf "$trepo"
 if is_deny "$out"; then bad 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)' "unexpected deny, got: $out"; else ok 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)'; fi
+
+# ---- Part 2c: floor guard behavior (project opt-in; needs node) -------------
+if [[ -f $hooksDir/floor-guard.mjs ]] && command -v node >/dev/null 2>&1; then
+    fg="$hooksDir/floor-guard.mjs"
+    fgrepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fg.XXXXXXXX")
+    (
+        cd "$fgrepo" &&
+        git init -q -b main . &&
+        git config user.email test@example.com &&
+        git config user.name test &&
+        printf '# Constraints\n\n- No new suppression comments\n' > CONSTRAINTS.md &&
+        printf 'Test-Case "sample" { Assert-True $true "x" }\n' > sample.tests.ps1 &&
+        git add -A && git commit -qm init
+    ) 2>/dev/null
+    fg_reset() { (cd "$fgrepo" && git checkout -q -- . && git clean -qfd) 2>/dev/null; }
+
+    out=$(cd "$fgrepo" && node "$fg" --base main 2>&1); rc=$?
+    if [[ $rc -eq 0 && $out == *'floor-guard: clean'* ]]; then
+        ok 'floor-guard: a clean tree exits 0'
+    else
+        bad 'floor-guard: a clean tree exits 0' "rc=$rc out=$out"
+    fi
+
+    # printf-concatenated so this suite's own diff does not trip the guard's pattern scan
+    printf '// @ts-%s\n' 'ignore' > "$fgrepo/evil.ts"
+    out=$(cd "$fgrepo" && node "$fg" --base main 2>&1); rc=$?
+    if [[ $rc -eq 1 && $out == *'silenced-checker'* && $out == *'evil.ts'* ]]; then
+        ok 'floor-guard: an added suppression comment in an untracked file exits 1'
+    else
+        bad 'floor-guard: an added suppression comment in an untracked file exits 1' "rc=$rc out=$out"
+    fi
+    fg_reset
+
+    printf 'Test-Case "sample" { Assert-True $true "x" }\nTest-Case "other" { Assert-True $true "y" }\n' > "$fgrepo/sample.tests.ps1"
+    (cd "$fgrepo" && git add -A && git commit -qm second) 2>/dev/null
+    printf 'Test-Case "sample" { Assert-True $true "x" }\n' > "$fgrepo/sample.tests.ps1"
+    out=$(cd "$fgrepo" && node "$fg" --base main 2>&1); rc=$?
+    if [[ $rc -eq 1 && $out == *'assertion-removed'* ]]; then
+        ok 'floor-guard: a removed assertion in a surviving test file exits 1'
+    else
+        bad 'floor-guard: a removed assertion in a surviving test file exits 1' "rc=$rc out=$out"
+    fi
+    fg_reset
+
+    printf '| W9 | floor | x | y | z | 2099-01-01 |\n' >> "$fgrepo/CONSTRAINTS.md"
+    out=$(cd "$fgrepo" && node "$fg" --base main 2>&1); rc=$?
+    if [[ $rc -eq 1 && $out == *'new-exception'* ]]; then
+        ok 'floor-guard: a new Exceptions row in CONSTRAINTS.md exits 1'
+    else
+        bad 'floor-guard: a new Exceptions row in CONSTRAINTS.md exits 1' "rc=$rc out=$out"
+    fi
+    fg_reset
+
+    fgdir2=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fg2.XXXXXXXX")
+    out=$(cd "$fgdir2" && node "$fg" --base main 2>&1); rc=$?
+    if [[ $rc -eq 2 && $out == *'not inside a git work tree'* ]]; then
+        ok 'floor-guard: outside a git work tree exits 2 (never reads as clean)'
+    else
+        bad 'floor-guard: outside a git work tree exits 2 (never reads as clean)' "rc=$rc out=$out"
+    fi
+    rm -rf "$fgdir2" "$fgrepo"
+else
+    echo 'note: no .vibe/hooks/floor-guard.mjs or no node on PATH — floor-guard behavior pins skipped'
+fi
 
 echo ''
 echo "passed: $pass  failed: $fail"

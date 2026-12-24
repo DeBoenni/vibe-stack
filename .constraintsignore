@@ -1,0 +1,7 @@
+# .constraintsignore — paths exempt from floor-guard.mjs findings (one glob per line,
+# # comments). Semantics: `*` matches any run of characters including `/`, `?` matches
+# one character, leading `/` anchors at the repo root, trailing `/` matches a directory.
+# Exempt the guard's own source: its pattern literals (the SUPPRESSIONS/STUBS/SKIPS
+# regexes) would otherwise match the guard's own rules whenever this file is untracked
+# or modified.
+/.vibe/hooks/floor-guard.mjs
