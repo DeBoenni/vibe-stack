@@ -164,3 +164,93 @@ cache). Only if Phase 2 measurements show rendering still dominates.
    faster via Phase 1), or should the per-edit command itself change?
 3. Parallel throttle default: `[Environment]::ProcessorCount` (cap 8) or a
    fixed lower number for laptop work?
+
+## 9. Research addendum — other ways of thinking (2026-12-24)
+
+Requested after the initial draft: alternative paradigms for the same goal
+(shorter waits), each grounded with a measurement where one was cheap. None of
+these are implemented; they are decision material. Probes were run from the main
+checkout and the WSL distro; no repo files were changed.
+
+### Paradigm 1 — change *where* the suite runs, not how fast it runs
+
+Round 1 measured Linux spawns at **1–2 ms vs 30–70 ms on Windows/MSYS**; the
+suite is spawn-bound, so the same suite could be an order of magnitude faster
+on Linux. This machine has **WSL Debian** (verified 2026-12-24: bash 5.2.37 —
+meets the ADR-008 D3 floor —, **mawk 1.3.4**, **no pwsh**). The suite runner is
+PowerShell, so a WSL run requires installing pwsh in the distro (environment
+change, human decision). Tiering proposal: WSL run as the fast dev-loop signal,
+Windows Git Bash run retained as the release gate (the product's hooks run in
+Git Bash on Windows). Side benefit: it would close the standing **Debian/mawk
+verification gate** recorded in the bash-surface-simplification plan (revision 4)
+— with the caveat that mawk vs gawk differences may surface either real bugs
+(the gate's purpose) or noise. Line-ending behavior also differs from Windows.
+
+### Paradigm 2 — change *when* tests run (tiering), not how fast
+
+Reframes rejected option E: not weakening checks but scheduling them. Every
+check still runs; the full suite becomes the **merge gate** (PR + human
+approval, optionally CI per the go-public plan's Gate 5) while the per-edit
+hook runs only the fast tier (pure-PowerShell structural tests, ~seconds).
+`CONSTRAINTS.md` forbids weakening checks, not choosing when they run — but the
+`run-fast-checks` wiring is the project's chosen escalation level, so this is a
+human decision, not an agent one. A finer variant: **affected-test selection** —
+map an edit to its test group (hook template edit → hook tests only) via a
+dependency map; medium complexity, large per-edit win.
+
+### Paradigm 3 — change the *unit* of parallelism: processes, not threads
+
+Plan Phase 2 parallelizes in-process (`Start-ThreadJob`) and must handle the
+shared `$tmp` render. The process-level alternative: split
+`test/templates.tests.ps1` (3247 lines) into self-contained group files and run
+each as its own `pwsh -File` process in parallel. Process isolation eliminates
+the shared-state problem entirely (each process gets its own GUID temp dirs);
+the correctness argument is simpler; pwsh startup (~0.5–1 s per process) is
+negligible against 175–208 s. Cost: a mechanical file split and loss of
+in-process shared setup. Worth comparing against Phase 2 before committing to
+either.
+
+### Paradigm 4 — reduce the *work per engine invocation* (the ~1.15 s fixed cost)
+
+Grounded 2026-12-24: **dry run ≈ full render** on a mini map (1.17–1.21 s vs
+1.30–1.32 s, 3 runs each) — the write/hash phase is only ~100–150 ms; the fixed
+cost is validate/parse/startup. The engine parses JSON with **awk, not jq**
+(no jq spawns in `render-templates.sh`). Round 1 optimized the write path; the
+validate path is untouched. Candidate levers, cheapest first:
+
+1. Move the embedded helper heredocs (`hashjoin.awk` etc., re-written to the
+   work dir on *every* invocation) to real files under
+   `skills/vibe-stack-init/scripts/` — avoids re-writing and AV-scanning
+   hundreds of lines per render × 77 renders.
+2. A **validation cache**: skip re-validation when (map, values, defaults,
+   engine) inputs are unchanged — simpler and safer than a full render cache
+   (validation is pure; no pristine-copy problem).
+3. Batch the remaining awk pipeline stages in the validate path.
+
+Measured and rejected with data: a persistent bash driver for test batches
+saves only the 15–26 ms outer spawn of each 300–360 ms hook invocation — not
+worth the complexity.
+
+### Paradigm 5 — environment-level (Windows) fixes
+
+- **Defender/AV exclusions** for the repo, the temp root, and Git's `usr\bin`:
+  the guard suite showed 3.2 s sys vs 2.8 s user time — heavy kernel time
+  consistent with real-time scanning, the classic MSYS slowdown cause. Needs
+  admin and a human decision; measure before/after before claiming anything.
+- **RAM disk or AV-excluded SSD temp** for `$TMP`: tests write hundreds of
+  files per suite run.
+- Measured and rejected with data: the WinGet jq link adds no overhead
+  (66 ms/spawn via link vs 63 ms via resolved target) — the jq cost is
+  inherent Windows process creation, not the link.
+
+### Paradigm 6 — test units, not the pipeline (biggest structural lever, most invasive)
+
+~30+ tests are input-validation matrices (the H-1, L-3, L-9, L-17 families)
+that each pay a full engine startup (~1.2–1.8 s) to check one validation rule —
+this is the bulk of the ~100 s render cost. If the engine were refactored into
+a sourceable library plus a thin `main`, these tests could call validation
+functions inside one shared bash process per file. Trade-off: integration
+coverage becomes unit coverage, so a few end-to-end renders must stay as
+canaries, and the refactor needs golden-diff proof of identical behavior. This
+is the only paradigm that attacks the render count itself rather than its
+per-unit cost or its scheduling.
