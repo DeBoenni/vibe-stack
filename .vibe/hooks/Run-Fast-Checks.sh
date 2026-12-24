@@ -12,7 +12,7 @@
 . "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 IFS= read -r -d '' payload || true   # read the stdin payload (the harness writes it); the payload itself is unused here
-FAST_CHECK_COMMAND='bash test/vibe-config.tests.sh'
+FAST_CHECK_COMMAND='bash test/vibe-config.tests.sh --structural'
 
 if out=$(bash -c "$FAST_CHECK_COMMAND" 2>&1); then rc=0; else rc=$?; fi
 # the stub default prints a notice and exits 0 — stay silent about the fast check in that case

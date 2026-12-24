@@ -1,6 +1,6 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: in execution, revision 3 (locked 2026-12-24; Phase 0 landed 2026-12-24,
+> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–1 landed 2026-12-24,
 > see the execution record in section 10).** Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
@@ -347,3 +347,26 @@ medians below are the committed before-numbers for the Phase 1–3 after-claims.
   shipping it in `templates/hooks/Run-Fast-Checks.sh.template` + the install map
   (which would make node a soft per-edit dependency of every rendered project)
   is recorded as an open question for the Phase 3 review.
+
+### Phase 1 (2026-12-24)
+
+- `--structural` mode added to `templates/tests/vibe-config.tests.sh.template` and the
+  dogfooded `test/vibe-config.tests.sh`: flag parse + a shared `finish()` (summary +
+  verdict) called early after part 1; the default full-run output is **byte-identical**
+  (golden diff empty: dogfooded full run before/after, and a freshly rendered project's
+  full run before/after). New pwsh pin in `test/templates.tests.ps1` (one render, both
+  modes: part-1 markers present / part-2 markers absent in `--structural`, full run
+  unchanged). `docs/template-spec.md` section 6 documents the mode.
+- Dogfooded retarget (decision 3): `FAST_CHECK_COMMAND` in `.vibe/hooks/Run-Fast-Checks.sh`
+  and `TEST_COMMAND` in `.vibe/hooks/Run-Tests-After-Test-Engineer.sh` both =
+  `bash test/vibe-config.tests.sh --structural`. The floor guard keeps running per edit
+  (wired in the hook script, independent of the command value). The full pwsh suite
+  remains the pre-PR gate per the DoD — checks are rescheduled, not dropped.
+- Per-edit wait, medians of 5 under the same concurrent load as the Phase 0 baseline
+  (raw runs committed at `phase1-per-edit-timing.txt` next to this plan): before (full guard suite + floor guard) 18.0/17.7/
+  17.7/17.7/17.4 s → **median 17.7 s**; after (`--structural` + floor guard) 2.0/2.0/
+  2.2/2.2/2.2 s → **median 2.2 s**; hook end-to-end median 2.2 s. ~8× faster. The <1 s
+  target is met on a quiet machine (section 2 measured part 1 ≈ 0.1 s) but not under
+  this load — the remaining structural-mode cost is the AGENTS.md knowledge-map grep
+  plus bash/lib.sh startup. Structural mode runs the 10 part-1 tests of the 32-test
+  guard suite.

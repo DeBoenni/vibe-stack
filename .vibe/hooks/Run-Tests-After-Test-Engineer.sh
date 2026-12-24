@@ -12,9 +12,9 @@
 . "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 IFS= read -r -d '' payload || true   # read the stdin payload (the harness writes it); the payload itself is unused here
-TEST_COMMAND='pwsh -NoProfile -File test/run-tests.ps1'
+TEST_COMMAND='bash test/vibe-config.tests.sh --structural'
 
 out=$(bash -c "$TEST_COMMAND" 2>&1)
-emit_sysmsg "Test suite after test-engineer turn:
+emit_sysmsg "Fast checks (guard suite --structural) after test-engineer turn:
 $out"
 exit 0
