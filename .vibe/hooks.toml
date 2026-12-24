@@ -20,13 +20,15 @@ match = "startup"
 description = "Add current branch and git status as additional context to new sessions."
 command = "bash .vibe/hooks/Session-Context.sh"
 
-# After every test-engineer subagent turn, run the test suite (in this hook's fresh
-# process) and surface the outcome in the transcript.
+# After every test-engineer subagent turn, run the project's fast checks (in this
+# hook's fresh process) and surface the outcome in the transcript. This repo's
+# TEST_COMMAND is the guard suite's --structural tier; the full pwsh suite stays
+# the pre-PR gate per the Definition of Done.
 [[hooks]]
 name = "run-tests-after-test-engineer"
 type = "post_agent"
 match = "test-engineer"
-description = "Run the test suite after a test-engineer subagent turn and report the outcome."
+description = "Run the project's fast checks after a test-engineer subagent turn and report the outcome."
 command = "bash .vibe/hooks/Run-Tests-After-Test-Engineer.sh"
 timeout = 600.0
 
