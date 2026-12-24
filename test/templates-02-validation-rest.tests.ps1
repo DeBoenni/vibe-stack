@@ -1,12 +1,10 @@
-# Group file split from templates.tests.ps1 (round-2 plan phase 2, process-per-group
-# parallelism). Test blocks are verbatim; the framework and shared helpers live in
-# test/helpers.ps1 (dot-sourced by the runner before this file). Tests in this file:
-#   #20, #21, #22, #23, #25, #26, #27, #28, #29, #101, #102, #103, #104, #105, #106, #107, #108, #109, #110, #111
+# Group file split from templates.tests.ps1 (round-2 plan phase 2). Test blocks are
+# verbatim; framework and shared helpers live in test/helpers.ps1 (dot-sourced by the runner).
 
 $tmp2 = New-TestWorkspace
 $miniMap = Join-Path $tmp2 'mini-map.json'
 
-# own s6c root (the helpers close over $s6c via dynamic scoping)
+# own s6c root (helpers close over $s6c via dynamic scoping)
 $s6c = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-s6c-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $s6c | Out-Null
 

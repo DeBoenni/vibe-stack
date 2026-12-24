@@ -1,22 +1,17 @@
 #Requires -Version 7.0
 # test/run-tests.ps1 — dependency-free test runner for vibe-stack (plain pwsh, no Pester).
-# Parallel by default: one pwsh process per test/*.tests.ps1 group file (throttle
-# fixed at 4, round-2 plan decision 2), results printed in fixed file order.
-# -Serial dot-sources every file in this process exactly like the pre-parallel
-# runner (flake replay). -Timing adds a per-test stopwatch + top-10 summary.
 # Usage: pwsh -NoProfile -File test/run-tests.ps1 [-Timing] [-Serial]
-# exit 0 = all pass, exit 1 = failures.
+# exit 0 = all pass, exit 1 = failures. -Timing: per-test stopwatch + top-10 summary.
+# Default mode spawns one pwsh per test/*.tests.ps1 group file (throttle 4) and prints
+# results in fixed file order; -Serial dot-sources every file in this process.
 #
-# Parallel-mode contract (round-2 plan phase 2, interrogator-probed):
-# - children are real pwsh processes with stdout/stderr redirected to FILES
-#   (never pipe+copy: an orphaned bash grandchild holds a pipe open and stalls
-#   the parent — proven); machine data travels in a per-group meta FILE as JSON
-#   lines, never on stdout/stderr, so it cannot collide with human output.
-# - a group whose process exits without a result record (crash, parse error,
-#   missing framework) counts as a FAILED group — never a silent pass.
-# - printed output is byte-identical to -Serial on the same tree: child stdout
-#   bytes pass through verbatim and the parent writes headers/summary as the
-#   same UTF-8 + [Environment]::NewLine bytes Write-Host produces.
+# Parallel-mode contract (each clause pinned in runner.tests.ps1):
+# - children redirect stdout/stderr to FILES, never pipe+copy: an orphaned bash
+#   grandchild holds a pipe open and stalls the parent (proven by probe);
+# - machine data travels in a per-group meta FILE as JSON lines, never on
+#   stdout/stderr, so it cannot collide with human output;
+# - a group that exits without a result record counts as a FAILED group;
+# - printed output is byte-identical to -Serial on the same tree.
 param([switch]$Timing, [switch]$Serial)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'helpers.ps1')
@@ -48,7 +43,7 @@ if ($Serial) {
 
 # ---- parallel mode -------------------------------------------------------------
 $throttle = 4          # fixed (plan decision 2): avoids AV thrash on Windows
-$timeoutSeconds = 900  # per-group ceiling; a hung group fails loudly instead of blocking forever
+$timeoutSeconds = 900
 $runDir = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-parallel-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $runDir | Out-Null
 
@@ -91,7 +86,6 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
     }
 }
 
-# ---- print results in fixed file order, byte-faithful to -Serial -----------------
 $stdout = [Console]::OpenStandardOutput()
 $stderr = [Console]::OpenStandardError()
 $utf8 = [System.Text.UTF8Encoding]::new($false)
@@ -134,7 +128,6 @@ foreach ($f in $files) {
         }
     }
     if ($null -eq $resultRecord) {
-        # crash / parse error / missing framework: never read as a pass
         $totalFail++
         $allFailures.Add("$($f.Name): runner produced no result record (exit code $($r.ExitCode))")
     } else {

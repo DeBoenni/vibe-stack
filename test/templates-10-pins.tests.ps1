@@ -1,7 +1,5 @@
-# Group file split from templates.tests.ps1 (round-2 plan phase 2, process-per-group
-# parallelism). Test blocks are verbatim; the framework and shared helpers live in
-# test/helpers.ps1 (dot-sourced by the runner before this file). Tests in this file:
-#   #30, #41, #42, #43, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54, #77, #97, #98, #99, #100
+# Group file split from templates.tests.ps1 (round-2 plan phase 2). Test blocks are
+# verbatim; framework and shared helpers live in test/helpers.ps1 (dot-sourced by the runner).
 
 $tmp2 = New-TestWorkspace
 $reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'

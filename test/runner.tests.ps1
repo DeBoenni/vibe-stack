@@ -1,13 +1,12 @@
 # Tests for the test runner itself (test/run-tests.ps1, test/run-one.ps1). Each test
 # copies the REAL runner files into a GUID temp dir together with synthetic fixture
 # *.tests.ps1 files and runs them as nested pwsh processes, so the full suite never
-# re-runs inside itself. Fixtures stay synthetic — no real project data.
+# re-runs inside itself.
 
 function New-RunnerFixture {
     param([hashtable]$Files)
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-runner-test-$([guid]::NewGuid())"
     New-Item -ItemType Directory -Path $dir | Out-Null
-    # the runner needs its framework (helpers.ps1) and its per-group child (run-one.ps1)
     foreach ($f in @('run-tests.ps1', 'helpers.ps1', 'run-one.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $dir
     }
@@ -136,9 +135,7 @@ Test-Case 'fixture bad' { throw 'boom' }
 }
 
 Test-Case 'runner: parallel default output is byte-identical to -Serial (non-ASCII and multi-line failures included)' {
-    # Interrogator-probed invariant (round-2 plan phase 2): machine data travels in
-    # meta files, child stdout passes through as raw bytes, so the printed output
-    # must not differ between modes — including UTF-8 names and multi-line messages.
+    # Machine data travels in meta files; child stdout passes through as raw bytes.
     $dir = New-RunnerFixture @{
         'a.tests.ps1' = @'
 Test-Case 'fixture dáta ✓' { Assert-True $true 'x' }
@@ -163,8 +160,6 @@ Test-Case 'fixture beta' { Assert-True $true 'x' }
 }
 
 Test-Case 'runner: a group file that crashes at top level fails the run loudly, never silently' {
-    # Interrogator finding: a child that exits without a result record must count as
-    # a failed group — a missing framework must never read as a green run.
     $dir = New-RunnerFixture @{
         'a.tests.ps1' = "throw 'fixture crash'`n"
         'b.tests.ps1' = "Test-Case 'fixture ok' { Assert-True `$true 'x' }`n"
@@ -194,9 +189,7 @@ Test-Case 'runner: parallel results print in fixed file order regardless of comp
 }
 
 Test-Case 'runner: default mode runs group files in parallel processes (throttle 4)' {
-    # Red-first pin for the parallel default: against the pre-parallel runner the
-    # default mode was serial and this fails. Four 2.5 s sleeping groups: serial
-    # takes ~4x the wall of parallel; the relative assertion scales with machine load.
+    # Red-first pin: against the pre-parallel runner the default was serial and this fails.
     $mk = { param($n) "Test-Case 'fixture sleep-$n' { Start-Sleep -Milliseconds 2500; Assert-True `$true 'x' }`n" }
     $dir = New-RunnerFixture @{
         'a.tests.ps1' = & $mk 'a'
