@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Guard tests for the .vibe/ agent config of this project (rendered by vibe-stack-init).
-# Run:  bash test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
+# Run:  bash test/vibe-config.tests.sh [--structural]   exit 0 = all pass, exit 1 = failures.
+# --structural runs part 1 only (the per-edit fast tier); a full run is the pre-PR gate.
 # bash, dependency-free (jq required since ADR-008, via lib.sh json_load; a jq-less
 # run fails open with one warning per hook). No Pester, no pwsh needed.
 #
@@ -31,6 +32,9 @@
 # assertion instead of reporting all of them.
 set -u
 
+structural=0
+[[ ${1:-} == --structural ]] && structural=1
+
 repoRoot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 vibeDir=$repoRoot/.vibe
 
@@ -51,6 +55,15 @@ bad() { fail=$((fail + 1)); failures="$failures
   - $1 :: $2"; printf 'FAIL  %s :: %s\n' "$1" "$2"; }
 assert_eq() { # <name> <expected> <actual>
     if [[ $2 == "$3" ]]; then ok "$1"; else bad "$1" "expected '$2', got '$3'"; fi
+}
+finish() {
+    echo ''
+    echo "passed: $pass  failed: $fail"
+    if [[ $fail -gt 0 ]]; then
+        printf '%s\n' "$failures"
+        exit 1
+    fi
+    exit 0
 }
 is_deny() { [[ $1 =~ \"decision\"[[:space:]]*:[[:space:]]*\"deny\" ]]; }
 bool_int() { [[ $1 -gt 0 ]] && printf '1' || printf '0'; }   # count -> 1/0 for assert_eq
@@ -153,6 +166,8 @@ if [[ -f $hooksDir/floor-guard.mjs ]]; then
 else
     echo 'note: no .vibe/hooks/floor-guard.mjs — floor-guard wiring pin skipped (project has not opted in)'
 fi
+
+[[ $structural -eq 1 ]] && finish
 
 # ---- Part 2: hook behavior against sample payloads ---------------------------
 
@@ -368,10 +383,4 @@ else
     echo 'note: no .vibe/hooks/floor-guard.mjs or no node on PATH — floor-guard behavior pins skipped'
 fi
 
-echo ''
-echo "passed: $pass  failed: $fail"
-if [[ $fail -gt 0 ]]; then
-    printf '%s\n' "$failures"
-    exit 1
-fi
-exit 0
+finish

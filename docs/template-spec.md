@@ -108,6 +108,9 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
   `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
+- `--structural` runs part 1 only and exits (the per-edit fast tier a project wires via
+  `FAST_CHECK_COMMAND`); the default full run keeps the exact output contract (PASS/FAIL
+  lines, counts, exit codes) and stays the pre-PR gate.
 
 ## 7. Manifest template — `templates/manifest.json.template`
 
