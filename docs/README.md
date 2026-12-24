@@ -28,6 +28,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [personas.md](personas.md) | The six personas in `templates/personas/`: report-only vs. write permissions, model pins, spawn contract |
 | [skills-overview.md](skills-overview.md) | Grouped catalog of the 71 process skills in `stack/skills/` |
 | [troubleshooting.md](troubleshooting.md) | Known failure modes and what to do: hooks fail open without Git Bash, unresolved placeholders abort init, guard tests in plain exports |
+| [release-package.md](release-package.md) | How users install the minimal product: the release-zip whitelist, install paths, manual build command, and the CI workflow that attaches the zip to each release |
 
 ## Decisions (ADR)
 
