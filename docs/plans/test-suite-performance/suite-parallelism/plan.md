@@ -1,6 +1,7 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: draft, revision 3 (2026-12-24).** Revision 1 proposed three phases
+> **Status: in execution, revision 3 (locked 2026-12-24; Phase 0 landed 2026-12-24,
+> see the execution record in section 10).** Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
 > (section 5); paradigm 6 deferred, 1 and 5 are environment options. Human decisions
@@ -301,3 +302,34 @@ at the top), the refactor is invasive and security-sensitive, and it trades
 integration coverage for unit coverage (a few end-to-end renders must stay as
 canaries). Phase 3 (paradigm 4) captures most of the win first; revisit paradigm 6
 only if validation-matrix tests still dominate after Phases 2–3.
+
+## 10. Execution record (implementation on `feat/test-suite-performance`)
+
+Medians of 5 per `benchmark-checklist`; raw outputs in the session temp dir
+(`/tmp/baseline-suite-run{1..5}.txt`, `/tmp/baseline-summary.txt`,
+`/tmp/baseline-guard2-run{1..5}.txt`, `/tmp/baseline-guard2-summary.txt`).
+The machine ran under concurrent load all day (a second session was active), so
+single runs are inflated vs the section 2 numbers — the medians below are the
+committed before-numbers for the Phase 1–3 after-claims.
+
+### Phase 0 (2026-12-24)
+
+- `-Timing` added to `test/run-tests.ps1` (opt-in per-test stopwatch + top-10
+  summary; default output byte-identical, golden-pinned) with 5 new self-tests in
+  `test/runner.tests.ps1` — suite 127 → 132 tests. Commit `a2bc9cb`.
+- Re-baseline on this branch (code identical to base `cde2c8c` plus opt-in `-Timing`):
+  - Full suite (132 tests, `-Timing`): walls 269.0 / 271.7 / 273.5 / 275.8 / 277.7 s
+    → **median 273.5 s**, 132/132 pass, exit 0 in all 5 runs.
+  - Guard suite (`bash test/vibe-config.tests.sh`, 26 tests): walls 15.8 / 15.9 /
+    16.7 / 16.7 / 16.9 s → **median 16.7 s**, 26/26 pass, exit 0 in all 5 runs.
+  - Environment note: a fresh worktree lacks the untracked `references/` (gitignored
+    vendored dir) and `docs/ideas/` (empty dir) that the main checkout has on disk,
+    so the guard suite's AGENTS.md knowledge-map check fails there (2 MISSING,
+    exit 1) until both dirs exist. The first guard batch measured exit 1 for that
+    reason; the medians above are after `mkdir -p docs/ideas references` (no tracked
+    file changed, `git status` clean). Pre-existing on the base, not a regression.
+- Top-10 slowest tests (run 1, `-Timing`): slice-8 protected-dir 16.0 s, DENY_PUSH
+  master 15.6 s, L-7 default render 15.3 s, L-7 empty DENY_SHELL 12.0 s, M-10
+  refspec-less pushes 9.5 s, L-8 Run-Fast-Checks coverage 8.0 s, M-11 rm root-delete
+  8.0 s, L-8 Run-Tests-After coverage 5.5 s, stack-root exit-2 5.3 s, M-1 force-push
+  bypasses 5.0 s.
