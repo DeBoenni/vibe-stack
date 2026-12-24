@@ -25,8 +25,11 @@ fi
 # so retargeting the fast check cannot drop it. Base is dev (this repo's integration
 # branch; main is the init stub). Exit 2 warns loudly — a 2 must never read as clean.
 # Fail-open: this hook always exits 0.
-if command -v node >/dev/null 2>&1; then
-    if fgout=$(node "${BASH_SOURCE[0]%/*}/floor-guard.mjs" --base dev 2>&1); then fgrc=0; else fgrc=$?; fi
+fgscript="${BASH_SOURCE[0]%/*}/floor-guard.mjs"
+if [[ ! -f $fgscript ]]; then
+    emit_sysmsg "floor-guard.mjs is missing from .vibe/hooks — the CONSTRAINTS.md floor is NOT enforced on this edit"
+elif command -v node >/dev/null 2>&1; then
+    if fgout=$(node "$fgscript" --base dev 2>&1); then fgrc=0; else fgrc=$?; fi
     if [[ $fgrc -eq 1 ]]; then
         emit_sysmsg "Floor guard violations after the last edit (fix the output, do not weaken the check):
 $fgout"

@@ -305,12 +305,11 @@ only if validation-matrix tests still dominate after Phases 2–3.
 
 ## 10. Execution record (implementation on `feat/test-suite-performance`)
 
-Medians of 5 per `benchmark-checklist`; raw outputs in the session temp dir
-(`/tmp/baseline-suite-run{1..5}.txt`, `/tmp/baseline-summary.txt`,
-`/tmp/baseline-guard2-run{1..5}.txt`, `/tmp/baseline-guard2-summary.txt`).
-The machine ran under concurrent load all day (a second session was active), so
-single runs are inflated vs the section 2 numbers — the medians below are the
-committed before-numbers for the Phase 1–3 after-claims.
+Medians of 5 per `benchmark-checklist`; the raw measurement summary is committed at
+`baseline-round2-phase0.txt` next to this plan (session temp copies were under
+`/tmp/baseline-*.txt`). The machine ran under concurrent load all day (a second
+session was active), so single runs are inflated vs the section 2 numbers — the
+medians below are the committed before-numbers for the Phase 1–3 after-claims.
 
 ### Phase 0 (2026-12-24)
 
