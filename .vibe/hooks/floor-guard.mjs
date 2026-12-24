@@ -52,7 +52,7 @@ if (existsSync('.constraintsignore')) {
     const s = line.trim();
     if (!s || s.startsWith('#')) continue;
     let pat = s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-    if (pat.startsWith('/')) pat = pat.slice(1); else pat = '(^|/)' + pat;
+    if (pat.startsWith('/')) pat = '^' + pat.slice(1); else pat = '(^|/)' + pat;
     if (pat.endsWith('/')) pat += '.*'; else pat += '($|/)';
     ignoreRes.push(new RegExp(pat));
   }
