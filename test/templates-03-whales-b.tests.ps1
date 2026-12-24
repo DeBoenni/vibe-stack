@@ -1,7 +1,5 @@
-# Group file split from templates.tests.ps1 (round-2 plan phase 2, process-per-group
-# parallelism). Test blocks are verbatim; the framework and shared helpers live in
-# test/helpers.ps1 (dot-sourced by the runner before this file). Tests in this file:
-#   #57, #58
+# Group file split from templates.tests.ps1 (round-2 plan phase 2). Test blocks are
+# verbatim; framework and shared helpers live in test/helpers.ps1 (dot-sourced by the runner).
 
 $tmp2 = New-TestWorkspace
 
