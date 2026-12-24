@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Guard tests for the .vibe/ agent config of this project (rendered by vibe-stack-init).
 # Run:  bash test/vibe-config.tests.sh      exit 0 = all pass, exit 1 = failures.
-# bash, dependency-free (jq optional, via lib.sh). No Pester, no pwsh needed.
+# bash, dependency-free (jq required since ADR-008, via lib.sh json_load; a jq-less
+# run fails open with one warning per hook). No Pester, no pwsh needed.
 #
 # Part 1 (generic, always active when .vibe/ exists): persona <-> TOML consistency,
 # hooks.toml <-> hook script references (+ lib.sh), paths named in the AGENTS.md knowledge
 # map, no unresolved placeholders in rendered files.
 # Part 2 (from the project's guard placeholders): hook behavior against sample payloads —
-# deny samples must be denied, allow samples must pass.
+# deny samples must be denied, allow samples must pass. Part 2b (below) additionally
+# pins the protected read-only dir contract per dir; its skip contract: a note is
+# printed (no assertions) only when the list renders empty or the hook line is
+# absent; degenerate values that yield zero usable dirs (whitespace-only, slash-only)
+# fail the sampling assert loudly — a canary for a hook that silently protects nothing.
 #
 # The .vibe/ directory is OPTIONAL: when it is absent, this prints 0 tests and exits 0,
 # so repo exports without the AI config stay green.
@@ -127,7 +132,7 @@ else
 fi
 
 # no unresolved placeholders in .vibe/ or AGENTS.md
-leftover=$(grep -rlE '\{\{[A-Z0-9_]+\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
+leftover=$(grep -rlE '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
 assert_eq 'no unresolved placeholders in .vibe/ or AGENTS.md' 0 "$leftover"
 
 # ---- Part 2: hook behavior against sample payloads ---------------------------
@@ -136,24 +141,57 @@ deny_shell=$(cat <<'EOF'
 git push --force origin main
 Invoke-Expression '$x'
 rm -rf .
+rm -rf ./
+rm -rf ./*
+rm -rf ./.git
+rm -rf ..
+rm -rf ../
+rm -rf ../..
+rm -rf .*
+rm -rf ~/
+rm -rf ~/*
+rm -rf //
+rm -rf /*
+git push --''force origin main
+git push --""force origin main
+git -C sub push --force origin main
+EOF
+)
+deny_shell_raw=$(cat <<'EOF'
+"git push \u002d\u002dforce origin main"
+"git push \u002D\u002Dforce origin main"
+"git push --\u0027\u0027force origin main"
 EOF
 )
 allow_shell=$(cat <<'EOF'
 git status
 git push origin feature-x
-EOF
-)
-deny_spawn=$(cat <<'EOF'
-{"config_name":"typo-persona","message":"review the diff and write the expected report"}
-{"config_name":"code-reviewer","message":"hi"}
-EOF
-)
-allow_spawn=$(cat <<'EOF'
-{"config_name":"code-reviewer","message":"Review the diff of the last commit and return the expected APPROVE / REQUEST CHANGES report."}
+git push origin feature-x && echo --force
+git push origin feature-x; echo --force
+git push origin feature-x | grep --force
+git -C sub status
+rm -rf build/
+rm -rf .gitignore
+cp skills/vibe-stack-init/references/defaults.json /tmp/defaults.json
+cp references/defaults.json /tmp/defaults.json
+echo "vendored source material lives in references/" > /tmp/vibe-stack-notes.md
 EOF
 )
 deny_push=$(cat <<'EOF'
 git push origin main
+git -C sub push origin main
+git --git-dir=x push origin main
+git -P push origin main
+git --no-optional-locks push origin main
+git push
+git push origin
+git -C sub push
+git -C sub push origin
+git push --force
+git push --force origin
+git push -o ci.skip origin
+git push origin 2>/dev/null
+git push origin # note
 EOF
 )
 
@@ -167,27 +205,76 @@ run_shell_samples() { # <hook> <samples> <expect-deny: D|A> -> prints D/A per sa
     done < <(printf '%s\n' "$_samples")
 }
 
+# L-7: guard against vacuous passes — an empty rendered sample list must fail loudly
+# (0==0 count comparisons would otherwise pass silently).
+assert_eq 'deny_shell_samples renders at least one sample' "1" "$([ -n "$deny_shell" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Shell-Command.sh "$deny_shell" D)
 assert_eq 'guard-shell denies every DENY_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
+assert_eq 'allow_shell_samples renders at least one sample' "1" "$([ -n "$allow_shell" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Shell-Command.sh "$allow_shell" A)
 assert_eq 'guard-shell allows every ALLOW_SHELL_SAMPLES command' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
 
-run_spawn_samples() { # <hook> <samples: raw tool_input JSON per line>
+# Raw JSON string-token samples: wire-level escapes (e.g. \u002d) that plain-command samples
+# cannot express — run_shell_samples json_escapes them into literal backslashes. The hook must
+# decode these ASCII escapes the same way Vibe does (non-ASCII stays literal — see lib.sh
+# header). Covers the json_load jq path shared by all hooks (H-2 regression).
+run_shell_raw_samples() { # <hook> <samples: raw JSON string tokens per line>
     local _hook=$1 _samples=$2
     while IFS= read -r sample; do
         [[ -n $sample ]] || continue
-        payload="{\"tool_input\":$sample}"
+        payload=$(printf '{"tool_input":{"command":%s}}' "$sample")
         out=$(printf '%s' "$payload" | bash "$hooksDir/$_hook" 2>/dev/null)
         if is_deny "$out"; then echo D; else echo A; fi
     done < <(printf '%s\n' "$_samples")
 }
-res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$deny_spawn")
-assert_eq 'validate-subagent-spawn denies unknown config_name and short messages' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
-res=$(run_spawn_samples Validate-Subagent-Spawn.sh "$allow_spawn")
-assert_eq 'validate-subagent-spawn allows a well-formed persona spawn' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^A$')"
+assert_eq 'deny_shell_raw_samples renders at least one sample' "1" "$([ -n "$deny_shell_raw" ] && echo 1 || echo 0)"
+res=$(run_shell_raw_samples Guard-Shell-Command.sh "$deny_shell_raw")
+assert_eq 'guard-shell denies raw \u-escape payloads' "$(printf '%s\n' "$deny_shell_raw" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
 
+assert_eq 'deny_push_samples renders at least one sample' "1" "$([ -n "$deny_push" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Git-Commit.sh "$deny_push" D)
 assert_eq 'guard-git-commit-push denies pushes to the default branch' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
+
+# ---- Part 2b: protected read-only dirs (slice 8, ADR-007) ---------------------
+# The protected-dir list is rendered into the HOOK, not into this suite, so extract it
+# from the rendered hook and pin the read-allow / write-deny contract per dir (read-only,
+# not no-read). Extraction expects the rendered single-quote shape <<< 'dir/'; a
+# hand-edited hook using double quotes yields a loud 'unparseable line' bad() —
+# intentional fail-loud canary for hand-edited hooks.
+protectedLine=$(grep -m1 'read -ra protectedDirs' "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null || true)
+if [[ -n $protectedLine ]]; then
+    if [[ $protectedLine == *"<<< ''"* ]]; then
+        echo 'note: PROTECTED_DIR_LIST rendered empty — protected-dir samples skipped'
+    else
+        protectedList=$(printf '%s' "$protectedLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
+        if [[ -z $protectedList ]]; then
+            bad 'protected-dirs list extracts from the rendered hook' "unparseable line: $protectedLine"
+        else
+            IFS=', ' read -ra testProtectedDirs <<< "$protectedList"
+            sampled=0
+            for pd in "${testProtectedDirs[@]}"; do
+                [[ -n $pd ]] || continue
+                while [[ $pd == */ ]]; do pd=${pd%/}; done
+                [[ -n $pd ]] || continue
+                sampled=$((sampled + 1))
+                sample="cp $pd/vibe-stack-probe.md /tmp/vibe-stack-probe.md"
+                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                out=$(printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null)
+                if is_deny "$out"; then bad "protected dir '$pd': reading from it must ALLOW" "got deny: $out"; else ok "protected dir '$pd': reading from it ALLOWs"; fi
+                # write samples must DENY; the -t sample uses the slash form — the
+                # bare-dir form (cp -t $pd ...) is the documented pre-existing gap (ADR-007 D3)
+                for sample in "cp /tmp/vibe-stack-probe.md $pd/vibe-stack-probe.md" "cp -t $pd/ /tmp/vibe-stack-probe.md" "rm $pd/vibe-stack-probe.md" "echo probe > $pd/vibe-stack-probe.md"; do
+                    payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                    out=$(printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null)
+                    if is_deny "$out"; then ok "protected dir '$pd': write DENIES ($sample)"; else bad "protected dir '$pd': write must DENY ($sample)" "no deny, got: $out"; fi
+                done
+            done
+            assert_eq 'protected-dirs samples ran for at least one configured dir' "1" "$([ "$sampled" -gt 0 ] && echo 1 || echo 0)"
+        fi
+    fi
+else
+    echo 'note: rendered hook has no protectedDirs line (older hook shape) — protected-dir samples skipped'
+fi
 
 # forbidden staged file: run Guard-Git-Commit in a temp git repo with the file staged
 trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
@@ -204,6 +291,40 @@ rel='debug.tmp'
 out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
 rm -rf "$trepo"
 if is_deny "$out"; then ok 'guard-git-commit-push denies committing a forbidden staged file'; else bad 'guard-git-commit-push denies committing a forbidden staged file' "no deny, got: $out"; fi
+
+# M-2 regression: a staged non-ASCII filename must reach the forbidden-pattern match
+# unquoted. Pre-fix, core.quotePath mangled the listing to "d\303\241ta.log" and the
+# trailing quote defeated the $ anchors (measured bypass). The hook lists staged
+# files NUL-separated (-z), so the raw name is what the patterns see.
+trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
+rel='dáta.log'
+(
+    cd "$trepo" &&
+    git init -q . &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git config core.quotePath true &&
+    printf 'x\n' > "$rel" &&
+    git add -- "$rel"
+) 2>/dev/null
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+rm -rf "$trepo"
+if is_deny "$out"; then ok 'guard-git-commit-push denies a staged non-ASCII forbidden file (M-2 quotePath bypass)'; else bad 'guard-git-commit-push denies a staged non-ASCII forbidden file (M-2 quotePath bypass)' "no deny, got: $out"; fi
+
+trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
+relCtrl=${rel%.*}.txt
+(
+    cd "$trepo" &&
+    git init -q . &&
+    git config user.email test@example.com &&
+    git config user.name test &&
+    git config core.quotePath true &&
+    printf 'x\n' > "$relCtrl" &&
+    git add -- "$relCtrl"
+) 2>/dev/null
+out=$(printf '{"tool_input":{"command":"git commit -m test"}}' | (cd "$trepo" && bash "$hooksDir/Guard-Git-Commit.sh") 2>/dev/null)
+rm -rf "$trepo"
+if is_deny "$out"; then bad 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)' "unexpected deny, got: $out"; else ok 'guard-git-commit-push allows a staged non-ASCII non-forbidden file (M-2 over-denial control)'; fi
 
 echo ''
 echo "passed: $pass  failed: $fail"

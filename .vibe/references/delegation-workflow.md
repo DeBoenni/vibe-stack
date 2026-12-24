@@ -27,6 +27,9 @@ cost — match the mechanism to the work, don't use the heavier one by default.
 3. **Single coherent change, small edits, questions, reviews?** → stay in the main session,
    no delegation at all.
 
+Spawn contract: every spawn message states the task and the expected report (minimum 40
+characters). Native Vibe rejects undefined config names outright, so no hook re-checks them.
+
 ## Fan-out (parallel workers in one turn)
 
 For N workers running in parallel — partition, race, or adversary panels — use the fan-out skills
@@ -58,22 +61,19 @@ evidence). The main session aggregates — never paste raw worker dumps into the
 
 ## Enforcement (`.vibe/hooks.toml`, tested by the project's vibe-config guard tests)
 
-- `validate-subagent-spawn` (`pre_tool` on `agents_spawn`): only `explore` or the persona
-  config names may be spawned by name, and every spawn message must state task + expected
-  report. Small edits stay in the main session.
 - `guard-git-commit-push` (`pre_tool` on shell tools): no commits staging forbidden paths
   (\.(pdf|csv|xlsx|tmp|bak)$), no pushes to `main` (pull request + human approval before merge; the PR is the only path to main).
 - `guard-shell` (`pre_tool` on shell tools; applies to subagent calls too): denies the
   forbidden commands (pwsh[^|;&]*-EncodedCommand	PowerShell -EncodedCommand hides the payload in base64; run scripts from files instead
 (curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh\>	never pipe a download straight into a shell).
 - `run-tests-after-test-engineer` runs the test suite after each test-engineer turn;
-  `review-verdict-notice` surfaces REQUEST CHANGES / CRITICAL verdicts; `session-context`
-  injects branch + git status at session start.
-- Hook names in this section: validate-subagent-spawn, guard-shell, guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer, review-verdict-notice, session-context
+  `session-context` injects branch + git status at session start.
+- Hook names in this section: guard-shell, guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer, session-context
 
 Hooks fail open by design: a broken hook warns but never blocks a turn. What can be denied
-at the tool boundary (unknown subagent, missing report contract, forbidden commit/push) is
-enforced; what is merely inadvisable ("small fix") stays a documented judgment call.
+at the tool boundary (undefined subagent config names — rejected natively by Vibe —
+forbidden commands, forbidden commit/push) is enforced; what is merely inadvisable
+("small fix") stays a documented judgment call.
 
 ## What knowledge the spawned agent loads
 

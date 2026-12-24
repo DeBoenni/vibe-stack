@@ -20,8 +20,8 @@ Before auditing, load the project's security knowledge — no re-discovery per a
 
 Review the trust boundaries of this project — where untrusted data enters:
 
-- JSON payloads piped into the hooks on stdin (tool_input.command, spawn messages) — parsed by
-  the jq-optional bash/awk parser in `.vibe/hooks/lib.sh`
+- JSON payloads piped into the hooks on stdin (tool_input.command) — parsed by the jq-only
+  `json_load` parser in `.vibe/hooks/lib.sh` (jq required since ADR-008)
 - The render engine's init inputs: the values file, install-map.json and defaults.json —
   placeholder values are substituted into shell scripts and hooks, so TEST_COMMAND and
   FAST_CHECK_COMMAND must never contain single quotes

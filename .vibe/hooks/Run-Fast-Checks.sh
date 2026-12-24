@@ -9,9 +9,9 @@
 # The fast-check command for this project (detected/stubbed at init; e.g. lint + typecheck +
 # the floor guard diff-scoped against the default branch). Must not contain single quotes —
 # it is rendered into a single-quoted bash assignment below.
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || exit 0
+. "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
-payload=$(cat)
+IFS= read -r -d '' payload || true   # read the stdin payload (the harness writes it); the payload itself is unused here
 FAST_CHECK_COMMAND='bash test/vibe-config.tests.sh'
 
 if out=$(bash -c "$FAST_CHECK_COMMAND" 2>&1); then rc=0; else rc=$?; fi
