@@ -44,10 +44,12 @@ function slurp(f,   line, b, r) {
 function run_validate(f,   line, r) {
     while ((r = (getline line < f)) > 0) validate_line(line)
     close(f)
+    if (r < 0) perr("PARSE_ERROR: cannot read input " f)
 }
 function run_plan(   line, r) {
     while ((r = (getline line < MAPTSV)) > 0) plan_line(line)
     close(MAPTSV)
+    if (r < 0) perr("PARSE_ERROR: cannot read input " MAPTSV)
     printf "" > PLANOUT
     OUT = PLANOUT
     plan_emit()
