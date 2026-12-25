@@ -118,6 +118,15 @@ try {
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $iproj -Recurse -File).Count 'nothing may be written'
     }
 
+    Test-Case 'engine exits 2 when an input path contains a control character (parse-transport boundary)' {
+        $iproj = Join-Path $tmp2 'ctl-proj'
+        New-Item -ItemType Directory -Path $iproj | Out-Null
+        $tabPath = "/tmp/va`tlues.json"
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $iproj, '-Values', $tabPath, '-DryRun') 2>&1 | Out-String
+        Assert-Equal 2 $LASTEXITCODE "expected exit 2 for a control-char input path. output: $out"
+        Assert-True ($out -match 'control character') "error must name the problem. output: $out"
+    }
+
     Test-Case 'adopt mode (-Adopt): existing AGENTS.md is kept byte-identical and recorded in the manifest' {
         $aproj = Join-Path $tmp2 'adopt'
         New-Item -ItemType Directory -Path (Join-Path $aproj '.vibe') -Force | Out-Null
