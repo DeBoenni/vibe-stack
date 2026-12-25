@@ -75,13 +75,13 @@ try {
     Test-Case 'engine honors VIBE_STACK_ROOT when -StackRoot is absent' {
         $iso = Join-Path $tmp2 'iso-env'
         New-Item -ItemType Directory -Path $iso -Force | Out-Null
-        Copy-Item -LiteralPath $engine -Destination (Join-Path $iso 'render-templates.sh')
+        Copy-Item -Recurse -LiteralPath (Split-Path $engine) -Destination (Join-Path $iso 'scripts')
         $iproj = Join-Path $iso 'proj'
         New-Item -ItemType Directory -Path $iproj | Out-Null
         $oldEnv = $env:VIBE_STACK_ROOT
         $env:VIBE_STACK_ROOT = ConvertTo-BashPath $stackRoot
         try {
-            $out = Invoke-Bash (Join-Path $iso 'render-templates.sh') @('-ProjectRoot', $iproj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
+            $out = Invoke-Bash (Join-Path $iso 'scripts/render-templates.sh') @('-ProjectRoot', $iproj, '-Map', $miniMap, '-DryRun') 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "VIBE_STACK_ROOT dry-run exit code. output: $out"
         } finally {
             $env:VIBE_STACK_ROOT = $oldEnv
@@ -103,6 +103,19 @@ try {
         } finally {
             $env:VIBE_STACK_ROOT = $oldEnv
         }
+    }
+
+    Test-Case 'engine exits 2 naming the missing file when a shipped awk program is absent (phase 3)' {
+        $iso = Join-Path $tmp2 'iso-missing-awk'
+        New-Item -ItemType Directory -Path $iso -Force | Out-Null
+        Copy-Item -Recurse -LiteralPath (Split-Path $engine) -Destination (Join-Path $iso 'scripts')
+        Remove-Item -LiteralPath (Join-Path $iso 'scripts/awk/jsonlib.awk') -Force -ErrorAction SilentlyContinue
+        $iproj = Join-Path $iso 'proj'
+        New-Item -ItemType Directory -Path $iproj | Out-Null
+        $out = Invoke-Bash (Join-Path $iso 'scripts/render-templates.sh') @('-StackRoot', $stackRoot, '-ProjectRoot', $iproj) 2>&1 | Out-String
+        Assert-Equal 2 $LASTEXITCODE "expected exit 2 when a shipped awk program is missing. output: $out"
+        Assert-True ($out -match 'jsonlib\.awk') "error must name the missing file. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $iproj -Recurse -File).Count 'nothing may be written'
     }
 
     Test-Case 'adopt mode (-Adopt): existing AGENTS.md is kept byte-identical and recorded in the manifest' {
