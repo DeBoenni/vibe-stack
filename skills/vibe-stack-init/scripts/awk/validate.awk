@@ -1,9 +1,8 @@
 # validate.awk: render-time validation of values.json entries (ADR-005 D1).
 # Rules apply to the DECODED value (same unescape() as lookup(), so \u-encoded
-# wire forms cannot bypass them). Phase 3: the per-line body is factored into
-# validate_line(rec) so the parse-inputs.awk driver runs it in-process over the
-# just-written values TSV; standalone use is preserved via the !DRIVER guard.
-# fail() prints the ok:false JSON to stdout itself and exits 1.
+# wire forms cannot bypass them). The per-line body is validate_line(rec), run
+# in-process by the parse-inputs.awk driver; standalone use is preserved via the
+# !DRIVER guard. fail() prints the ok:false JSON to stdout itself and exits 1.
 function classof(name) {
     if (name == "DEFAULT_BRANCH") return "refname"
     if (name == "HOOK_TIMEOUTS") return "number"
