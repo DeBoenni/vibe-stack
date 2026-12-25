@@ -1,6 +1,15 @@
 # Plan: repo-root-aware protected-dir target resolution
 
-> **Status: DRAFT (2026-12-24) — decisions D1–D7 locked by the human (section 6); not
+> **Status: SUPERSEDED (2026-12-25) — do not execute.** This plan was executed in full on branch
+> `feat/root-aware-target-resolution` and abandoned unmerged on 2026-12-25. The measurements, the
+> five review rounds and the phase records are ported to
+> [analyses/root-aware-target-resolution.md](../../../analyses/root-aware-target-resolution.md);
+> the replacement direction is
+> [ADR-009](../../../adr/ADR-009-protected-dir-enforcement-in-harness-config.md) (protected dirs are
+> harness configuration, the hook stops matching paths). The text below is kept unchanged as the
+> decision trail; its unchecked boxes are not work to do.
+>
+> ~~**Status: DRAFT (2026-12-24) — decisions D1–D7 locked by the human (section 6); not
 > started, no tasks ticked.** Base: HEAD `b0cddc8`. **Implementation must run on a new
 > feature branch off `dev`** (human addition, 2026-12-24; one feature branch per change,
 > PR + human approval into `main`).
@@ -8,7 +17,7 @@
 > (measured baseline, options, findings F1–F7 — read it first).
 > Decision record: amendment of [ADR-007](../../../adr/ADR-007-protected-dir-write-targets.md)
 > (D3 residual re-scoped) — **pending human approval**; ADR-006 D4 boundary note if the
-> fail direction changes. Checkboxes below are the only progress record.
+> fail direction changes. Checkboxes below are the only progress record.~~
 
 ## 1. Goal
 
