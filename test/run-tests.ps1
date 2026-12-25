@@ -11,7 +11,8 @@
 # - machine data travels in a per-group meta FILE as JSON lines, never on
 #   stdout/stderr, so it cannot collide with human output;
 # - a group that exits without a result record counts as a FAILED group;
-# - printed output is byte-identical to -Serial on the same tree.
+# - printed output is byte-identical to -Serial on the same tree (non-Timing
+#   output; -Timing stopwatch values inherently differ between runs).
 param([switch]$Timing, [switch]$Serial)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'helpers.ps1')
@@ -63,9 +64,13 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
         $argList = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'run-one.ps1'), $f.Name, '-MetaFile', $metaPath)
         if ($script:TimingEnabled) { $argList += '-Timing' }
         $argString = ($argList | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
-        $proc = Start-Process -FilePath 'pwsh' -ArgumentList $argString `
-            -RedirectStandardOutput $outPath -RedirectStandardError $errPath `
-            -WindowStyle Hidden -PassThru
+        $startArgs = @{
+            FilePath = 'pwsh'; ArgumentList = $argString
+            RedirectStandardOutput = $outPath; RedirectStandardError = $errPath
+            PassThru = $true
+        }
+        if ($IsWindows) { $startArgs.WindowStyle = 'Hidden' }  # -WindowStyle is Windows-only
+        $proc = Start-Process @startArgs
         $running.Add(@{ File = $f; Proc = $proc; Out = $outPath; Err = $errPath; Meta = $metaPath; Start = [DateTime]::UtcNow; TimedOut = $false })
     }
     Start-Sleep -Milliseconds 100
