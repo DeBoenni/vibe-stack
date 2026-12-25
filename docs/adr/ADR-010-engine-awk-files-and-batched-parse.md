@@ -1,4 +1,4 @@
-# ADR-009: Ship engine awk programs as files; batch parse and manifest spawns
+# ADR-010: Ship engine awk programs as files; batch parse and manifest spawns
 
 **Status:** Accepted (2026-12-25)
 
