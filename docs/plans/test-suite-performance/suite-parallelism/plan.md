@@ -1,7 +1,7 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–1 landed 2026-12-24,
-> see the execution record in section 10).** Revision 1 proposed three phases
+> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–2 landed
+> 2026-12-24/25, Phase 3 in progress — see the execution record in section 10).** Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
 > (section 5); paradigm 6 deferred, 1 and 5 are environment options. Human decisions
@@ -370,3 +370,41 @@ medians below are the committed before-numbers for the Phase 1–3 after-claims.
   this load — the remaining structural-mode cost is the AGENTS.md knowledge-map grep
   plus bash/lib.sh startup. Structural mode runs the 10 part-1 tests of the 32-test
   guard suite.
+
+### Phase 2 (2026-12-25)
+
+- Runner mechanics (commit `53ecda2`): new `test/helpers.ps1` (framework +
+  verbatim shared helpers + `New-TestWorkspace`), new `test/run-one.ps1` (one group
+  per process; machine data as JSON lines in a `-MetaFile`, never stdout/stderr),
+  rewritten `test/run-tests.ps1` (parallel default, throttle fixed at 4, 900 s
+  per-group timeout, Start-Process file redirection, missing result record =
+  failed group, byte-writer output; `-Serial` byte-identical to the old runner).
+  `test/runner.tests.ps1` grew 5 → 10 pins. Red-first demonstrated against the old
+  runner from git HEAD. Design probed by the interrogator persona beforehand
+  (13 findings, all mitigations implemented).
+- Split (commit `94a28e6`): `templates.tests.ps1` (3272 lines, 121 tests) split
+  into 11 group files `test/templates-01-hook-heavy.tests.ps1` …
+  `test/templates-11-default-render.tests.ps1` by an index-based throwaway
+  generator (verifies all 121 blocks covered exactly once, verbatim extraction);
+  the whale group keeps the shared `$tmp` render in one file per the locked
+  decision. Deviation from the plan's "~6 group files": 11 files measured — the
+  ~6-family estimate did not survive contact with the per-test weight distribution
+  (heaviest family C hook-behavior ≈ 80 s would have been a single 80 s group,
+  above the throttle-4 floor); 11 groups keep every group under ~37 s. Gate after
+  each slice: 138/138, exit 0.
+- Comment-hunter trims applied (commit `142a513`); two MUST KILLs rejected and
+  recorded as open questions (explicit-parameter fixture passing — out of the
+  locked mechanical-split scope; routing serial mode through the parallel byte
+  path — risks the pinned byte-identical-to-history invariant).
+- Measured walls, medians of 5 interleaved parallel/serial runs on the same
+  138-test tree @ `142a513` (raw record committed at `phase2-parallel-timing.txt`
+  next to this plan): parallel **104.0 s** (99.4/103.5/104.0/108.0/111.0) vs
+  -Serial **312.5 s** (298.6/303.1/312.5/320.0/322.2) — **3.0× wall reduction at
+  the same test count**, all 10 runs 138/138 exit 0. The plan section 5 estimate
+  of 45–60 s is **not reached at throttle 4**: the throttle-4 floor is
+  max(heaviest group, total/4) ≈ 70 s plus pwsh startups, and the machine ran
+  under concurrent load all day. Per-group walls (from the full timing dump):
+  heaviest group `templates-01-hook-heavy` 36.8 s (the parallel floor), whales
+  30.9 s / 26.9 s — the whale-group floor recorded for the Phase 4 decision.
+  Phase 3 (engine fixed cost) attacks the per-render cost inside the heavy
+  groups; revisit the 45–60 s target after Phase 3 measurements.
