@@ -42,6 +42,14 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [adr/ADR-006-deny-matrix-semantics.md](adr/ADR-006-deny-matrix-semantics.md) | Deny matrices see through empty quote concatenations and git global options; staged files listed NUL-separated; evasion classes documented as the residual boundary — remediates M-1/M-2, fix slice 4 (Accepted) |
 | [adr/ADR-007-protected-dir-write-targets.md](adr/ADR-007-protected-dir-write-targets.md) | Protected-dir rules match the write target per verb class (cp/copy last operand, mv/delete verbs any operand, echo redirection target) — reads from a protected dir ALLOW; remediates the slice-1 false-positive residual, fix slice 8 (Accepted) |
 | [adr/ADR-008-jq-required-bash-floor.md](adr/ADR-008-jq-required-bash-floor.md) | jq required + bash >= 5.2 floor for the project surface; awk JSON fallback deleted, one hook-side JSON implementation; runtime without jq warns once and fails open; supersedes ADR-002 D5's jq-optional invariant (Accepted) |
+| [adr/ADR-009-protected-dir-enforcement-in-harness-config.md](adr/ADR-009-protected-dir-enforcement-in-harness-config.md) | Protected dirs are enforced by harness configuration (file-tool `denylist` scoped to writes, `sandbox.filesystem` `read` rules), not by the deny matrix: no path matching, a rule-admission test, asymmetric hook failure modes, no enforcement claim before measurement; amends ADR-007 D3 and ADR-006 D4 (Accepted) |
+
+## Ideas (not yet promoted to a plan)
+
+| Doc | Idea |
+|---|---|
+| [ideas/guard-shell-hook-reshape.md](ideas/guard-shell-hook-reshape.md) | Target shape of Guard-Shell-Command after protected dirs leave it: which rules survive, what gets deleted (223→~165 template lines, 658→~210 lib.sh lines, one spawn), the `PROTECTED_DIR_LIST` removal ripple, and the test changes |
+| [ideas/vibe-project-config-render.md](ideas/vibe-project-config-render.md) | Render a project-owned `.vibe/config.toml` (write-tool denylists + sandbox `read` rules) from the read-only dir list, gated on a sandbox trial with written acceptance criteria |
 
 ## Historical records
 
@@ -54,6 +62,8 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [analyses/vibe-stack-skills-audit.md](analyses/vibe-stack-skills-audit.md) | Audit of the adopted skills (findings F1–F6) — executed in v0.2.0; its artifact-map decision lives on in the knowledge-layers convention |
 | [analyses/bash-project-surface-audit-walkthrough.md](analyses/bash-project-surface-audit-walkthrough.md) | Plain-language walkthrough of the bash-surface audit: what broke, why it mattered, the fixes, and which test guards each — companion to the audit record |
 | [plans/bash-project-surface/plan.md](plans/bash-project-surface/plan.md) | POSIX sh → bash project-surface switch — executed on `feat/bash-project-surface` for v0.5.0 (decision: ADR-002) |
+| [analyses/root-aware-target-resolution.md](analyses/root-aware-target-resolution.md) + [vectors](analyses/root-aware-target-resolution-vectors.tsv) | Execution record of the repo-root-aware protected-dir branch: measurements, five review rounds, ported phase records — implemented, reviewed, then abandoned unmerged 2026-12-25 (decision: ADR-009; superseded) |
+| [plans/bash-project-surface/root-aware-target-resolution/plan.md](plans/bash-project-surface/root-aware-target-resolution/plan.md) | Root-aware protected-dir target resolution — superseded 2026-12-25 before execution was accepted; kept for the decision trail (see the execution record above) |
 
 The repo's own release history is in [CHANGELOG.md](../CHANGELOG.md); for initialized projects,
 the `migrations` array in `stack/manifest.json` is the changelog (`vibe-stack-update` prints the
