@@ -108,6 +108,9 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
   `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
+- `--structural` runs part 1 only and exits (the per-edit fast tier a project wires via
+  `FAST_CHECK_COMMAND`); the default full run keeps the exact output contract (PASS/FAIL
+  lines, counts, exit codes) and stays the pre-PR gate.
 
 ## 7. Manifest template — `templates/manifest.json.template`
 
@@ -127,4 +130,4 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —
    contains project-specific (FillPDF) content. Enforced by the no-FillPDF-content test in
-   `test/templates.tests.ps1`, which scans both rendered output and `stack/skills/`.
+   `test/templates-11-default-render.tests.ps1`, which scans both rendered output and `stack/skills/`.
