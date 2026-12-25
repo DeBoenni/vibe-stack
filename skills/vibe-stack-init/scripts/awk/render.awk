@@ -1,3 +1,11 @@
+# render.awk: batch renderer — substitutes {{NAME}} placeholders for every job in
+# one process. Jobs come from -v J=jobs.tsv (template <TAB> output <TAB> LF-flag per
+# line).
+#   -v D=defaults.tsv (dotted path <TAB> raw token; used for ref: lookups)
+#   -v V=values.tsv   (NAME <TAB> raw token; overrides comment defaults)
+#   -v E=extra.tsv    (engine-supplied values; overrides V; may not exist)
+#   -v LOG=logfile    ("SEEN<TAB>name" / "UNRESOLVED<TAB>name" lines appended here)
+# Per-job state (map/seen/unresolved) is reset between jobs; D/V/E are loaded once.
 BEGIN {
     FS = "\t"
     loadd(D)
