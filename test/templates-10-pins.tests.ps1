@@ -782,12 +782,9 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # extract the hashjoin.awk heredoc from the engine source
-            $src = [System.IO.File]::ReadAllText($engine)
-            $m = [regex]::Match($src, '(?ms)^cat > "\$work/hashjoin\.awk" <<''AWK_EOF''\r?\n(.*?)^AWK_EOF\r?$')
-            Assert-True $m.Success 'hashjoin.awk heredoc must be found in render-templates.sh'
-            $awkFile = Join-Path $t 'hashjoin.awk'
-            [System.IO.File]::WriteAllText($awkFile, ($m.Groups[1].Value -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
+            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
+            Assert-FileExists $awkFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             # (a) control: normal filename — joins correctly pre- and post-fix (pin)
@@ -826,12 +823,9 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13b-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # extract the hashjoin.awk heredoc from the engine source
-            $src = [System.IO.File]::ReadAllText($engine)
-            $m = [regex]::Match($src, '(?ms)^cat > "\$work/hashjoin\.awk" <<''AWK_EOF''\r?\n(.*?)^AWK_EOF\r?$')
-            Assert-True $m.Success 'hashjoin.awk heredoc must be found in render-templates.sh'
-            $awkFile = Join-Path $t 'hashjoin.awk'
-            [System.IO.File]::WriteAllText($awkFile, ($m.Groups[1].Value -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
+            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
+            Assert-FileExists $awkFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             $absA = '/tmp/l13-control/a.txt'
