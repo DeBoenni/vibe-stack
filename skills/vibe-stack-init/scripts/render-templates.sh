@@ -145,7 +145,7 @@ tab=$(printf '\t')
 # docs/analyses/bash-project-surface-audit.md, "Debian verification session".
 # Older mawk (e.g. 1.3.3) untested — accepted out of scope (human decision 2026-12-22).)
 AWKDIR=$ScriptDir/awk
-for af in jsonlib.awk json.awk plan.awk render.awk validate.awk hashjoin.awk; do
+for af in jsonlib.awk json.awk plan.awk render.awk validate.awk hashjoin.awk parse-inputs.awk; do
     [[ -f $AWKDIR/$af ]] || { echo "engine file missing: $AWKDIR/$af (reinstall or re-clone vibe-stack)" >&2; exit 2; }
 done
 
@@ -189,16 +189,43 @@ if [[ -n $Values ]]; then json_inputs+=("$Values"); fi
 for f in "${json_inputs[@]}"; do
     json_no_nul "$f" || { printf '{"ok":false,"error":"JSON input contains a NUL byte: %s"}\n' "$(json_err_escape "$f")"; echo "JSON input contains a NUL byte: $f" >&2; exit 1; }
 done
-awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$Map" > "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
-awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$Defaults" > "$work/defaults.tsv" || { printf '{"ok":false,"error":"defaults file is not valid JSON: %s"}\n' "$(json_err_escape "$Defaults")"; echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
-awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$StackManifest" > "$work/stackmanifest.tsv" || { printf '{"ok":false,"error":"stack manifest is not valid JSON: %s"}\n' "$(json_err_escape "$StackManifest")"; echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
+# Phase 3: all JSON inputs parse in ONE awk process (the parse-inputs.awk driver
+# over jsonlib/json/validate/plan). The driver creates each output TSV when its
+# parse starts (M-3 anchor semantics) and records the failing input path in
+# parse-failed.txt; the wrapper answers with the same per-file ok:false JSON and
+# stderr line as the per-file spawns did. A values validation failure prints its
+# ok:false JSON from inside the driver (fail()) and leaves parse-failed.txt empty,
+# so the wrapper then exits 1 without an extra message — exactly as before.
+: > "$work/parse-failed.txt"
+spec=$work/parse-spec.tsv
+: > "$spec"
+printf '%s\t%s\tparse\n' "$work/map.tsv" "$Map" >> "$spec"
+printf '%s\t%s\tparse\n' "$work/defaults.tsv" "$Defaults" >> "$spec"
+printf '%s\t%s\tparse\n' "$work/stackmanifest.tsv" "$StackManifest" >> "$spec"
 if [[ -n $Values ]]; then
-    awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$Values" > "$work/values.tsv" || { printf '{"ok":false,"error":"values file is not valid JSON: %s"}\n' "$(json_err_escape "$Values")"; echo "values file is not valid JSON: $Values" >&2; exit 1; }
-    awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/validate.awk" "$work/values.tsv" || exit 1
+    printf '%s\t%s\tvalues\n' "$work/values.tsv" "$Values" >> "$spec"
 else
     : > "$work/values.tsv"
 fi
-awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/plan.awk" "$work/map.tsv" > "$work/plan.tsv"
+awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" -f "$AWKDIR/validate.awk" -f "$AWKDIR/plan.awk" -f "$AWKDIR/parse-inputs.awk" \
+    -v DRIVER=1 -v SPEC="$spec" -v ERRFILE="$work/parse-failed.txt" \
+    -v MAPTSV="$work/map.tsv" -v PLANOUT="$work/plan.tsv" \
+    < /dev/null || {
+    if [[ -s $work/parse-failed.txt ]]; then
+        failed=$(<"$work/parse-failed.txt")
+        failed=${failed#FAILED_FILE$tab}
+        case $failed in
+            "$Map")           prefix='install map is not valid JSON: ' ;;
+            "$Defaults")      prefix='defaults file is not valid JSON: ' ;;
+            "$StackManifest") prefix='stack manifest is not valid JSON: ' ;;
+            "$Values")        prefix='values file is not valid JSON: ' ;;
+            *)                prefix='JSON input is not valid JSON: ' ;;
+        esac
+        printf '{"ok":false,"error":"%s%s"}\n' "$prefix" "$(json_err_escape "$failed")"
+        echo "$prefix$failed" >&2
+    fi
+    exit 1
+}
 
 # ---- build the op list (copy-tree expanded per file) ------------------------
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel

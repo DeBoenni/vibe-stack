@@ -1,3 +1,12 @@
+# hashjoin.awk: join sha256sum output with write.tsv, emit files.jsonl lines.
+# Usage: awk -F'\t' -f hashjoin.awk hashes.txt write.tsv
+#   hashes.txt: <64 hex><space><space|*>abspath  (sha256sum/shasum output format)
+#   write.tsv:  mode<TAB>src<TAB>tgtRel<TAB>class<TAB>srcRel
+# Replicates the per-file sed escaping (backslash then double-quote) exactly.
+# L-13: GNU sha256sum escapes filenames containing a backslash or newline (leading
+# backslash, \\ and \n escaped) — parsed below by stripping the leading backslash
+# and unescaping left to right; a write.tsv source with no hash entry aborts
+# non-zero naming the path (a silent empty sha256 is worse than a loud failure).
 function unescape_name(s,   out, i, c, n) {
     # Left-to-right decode of the GNU sha256sum escaped-filename form: \\ -> \ and
     # \n -> newline; any other backslash sequence is kept literal rather than decoded

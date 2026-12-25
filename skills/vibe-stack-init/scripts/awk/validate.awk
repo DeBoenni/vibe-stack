@@ -1,3 +1,9 @@
+# validate.awk: render-time validation of values.json entries (ADR-005 D1).
+# Rules apply to the DECODED value (same unescape() as lookup(), so \u-encoded
+# wire forms cannot bypass them). Phase 3: the per-line body is factored into
+# validate_line(rec) so the parse-inputs.awk driver runs it in-process over the
+# just-written values TSV; standalone use is preserved via the !DRIVER guard.
+# fail() prints the ok:false JSON to stdout itself and exits 1.
 function classof(name) {
     if (name == "DEFAULT_BRANCH") return "refname"
     if (name == "HOOK_TIMEOUTS") return "number"
@@ -10,17 +16,17 @@ function fail(name, reason) {
     printf "{\"ok\":false,\"error\":\"invalid value for %s: %s\"}\n", name, reason
     exit 1
 }
-{
+function validate_line(rec,   i, name, tok, val, cls, nlines, rlines, li, rline, t) {
     # Split on the FIRST tab only, mirroring the renderer's loadinto(). Pre-L-9 json.awk
     # accepted raw control bytes in strings, so a values.tsv line could hold extra
     # tabs; the L-9 parser hardening (slice 6c) now rejects raw control chars in
     # strings AND in decoded keys at parse time, so this first-tab split is defense in
     # depth only — keep it mirroring loadinto so both sides always agree.
-    i = index($0, "\t")
-    if (i == 0) next
-    name = substr($0, 1, i - 1)
-    if (name == "") next
-    tok = substr($0, i + 1)
+    i = index(rec, "\t")
+    if (i == 0) return
+    name = substr(rec, 1, i - 1)
+    if (name == "") return
+    tok = substr(rec, i + 1)
     if (length(tok) >= 2 && substr(tok, 1, 1) == "\"" && substr(tok, length(tok), 1) == "\"") val = unescape(tok)
     else val = tok
     # Raw TOML config lines are stack-authored (comment defaults / defaults.json
@@ -65,3 +71,4 @@ function fail(name, reason) {
         }
     }
 }
+!DRIVER { validate_line($0) }
