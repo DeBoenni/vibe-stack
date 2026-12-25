@@ -47,7 +47,7 @@ When asked to write a test for a bug:
 
 ### 4. Write Descriptive Tests
 
-Use the project's test runner, pinned to a fixed version — `pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which dot-sources every test/*.tests.ps1 (no Pester, no modules)`; see `.vibe/references/testing-patterns.md` for the supported version, patterns and commands.
+Use the project's test runner, pinned to a fixed version — `pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which runs the test/*.tests.ps1 group files (no Pester, no modules; parallel by default — one pwsh per group file, `-Serial` dot-sources all in one process)`; see `.vibe/references/testing-patterns.md` for the supported version, patterns and commands.
 
 Write test files under `test/`; run the suite with `pwsh -NoProfile -File test/run-tests.ps1`. Fixtures live under test/ and must stay synthetic — never real personal data.
 

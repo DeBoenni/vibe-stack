@@ -130,4 +130,4 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —
    contains project-specific (FillPDF) content. Enforced by the no-FillPDF-content test in
-   `test/templates.tests.ps1`, which scans both rendered output and `stack/skills/`.
+   `test/templates-11-default-render.tests.ps1`, which scans both rendered output and `stack/skills/`.
