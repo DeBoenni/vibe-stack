@@ -2,7 +2,6 @@
 # Usage: awk -F'\t' -f hashjoin.awk hashes.txt write.tsv
 #   hashes.txt: <64 hex><space><space|*>abspath  (sha256sum/shasum output format)
 #   write.tsv:  mode<TAB>src<TAB>tgtRel<TAB>class<TAB>srcRel
-# Replicates the per-file sed escaping (backslash then double-quote) exactly.
 # L-13: GNU sha256sum escapes filenames containing a backslash or newline (leading
 # backslash, \\ and \n escaped) — parsed below by stripping the leading backslash
 # and unescaping left to right; a write.tsv source with no hash entry aborts

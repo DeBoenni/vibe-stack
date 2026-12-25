@@ -135,15 +135,12 @@ trap 'exit 143' TERM
 tab=$(printf '\t')
 
 # ---- shipped awk programs ---------------------------------------------------
-# The awk programs live as real files in awk/ next to this script (suite-parallelism
-# plan phase 3): previously they were heredocs re-written to the work dir on every
-# invocation (~171 ms per render). Semantics are unchanged — extracted verbatim;
-# the L-13 pins read hashjoin.awk from this directory. jsonlib.awk is loaded via a
-# repeated -f before each program (POSIX concatenation semantics for repeated -f;
-# verified on GNU awk 5.4.2 (Windows host) and, via the full suite, on mawk 1.3.4
-# (Debian 12 default) and gawk 5.2.1 (Linux), 2026-12-22 — see
-# docs/analyses/bash-project-surface-audit.md, "Debian verification session".
-# Older mawk (e.g. 1.3.3) untested — accepted out of scope (human decision 2026-12-22).)
+# The six large awk programs live as real files in awk/ next to this script (the
+# small one-line awks stay inline, as before). jsonlib.awk is loaded via a repeated
+# -f before each program that needs it (POSIX concatenation semantics for repeated
+# -f; awk-version verification recorded in jsonlib.awk's header and
+# docs/analyses/bash-project-surface-audit.md). A missing file exits 2 naming the
+# path. The L-13 pins read hashjoin.awk from this directory.
 AWKDIR=$ScriptDir/awk
 for af in jsonlib.awk json.awk plan.awk render.awk validate.awk hashjoin.awk parse-inputs.awk; do
     [[ -f $AWKDIR/$af ]] || { echo "engine file missing: $AWKDIR/$af (reinstall or re-clone vibe-stack)" >&2; exit 2; }
@@ -189,13 +186,12 @@ if [[ -n $Values ]]; then json_inputs+=("$Values"); fi
 for f in "${json_inputs[@]}"; do
     json_no_nul "$f" || { printf '{"ok":false,"error":"JSON input contains a NUL byte: %s"}\n' "$(json_err_escape "$f")"; echo "JSON input contains a NUL byte: $f" >&2; exit 1; }
 done
-# Phase 3: all JSON inputs parse in ONE awk process (the parse-inputs.awk driver
-# over jsonlib/json/validate/plan). The driver creates each output TSV when its
-# parse starts (M-3 anchor semantics) and records the failing input path in
-# parse-failed.txt; the wrapper answers with the same per-file ok:false JSON and
-# stderr line as the per-file spawns did. A values validation failure prints its
-# ok:false JSON from inside the driver (fail()) and leaves parse-failed.txt empty,
-# so the wrapper then exits 1 without an extra message — exactly as before.
+# All JSON inputs parse in ONE awk process (the parse-inputs.awk driver over
+# jsonlib/json/validate/plan). The driver creates each output TSV when its parse
+# starts (M-3 anchor semantics) and records the failing input path in
+# parse-failed.txt for the wrapper's per-file ok:false answer. A values validation
+# failure prints its ok:false JSON from inside the driver (fail()) and leaves
+# parse-failed.txt empty, so the wrapper exits 1 without an extra message.
 : > "$work/parse-failed.txt"
 spec=$work/parse-spec.tsv
 : > "$spec"
@@ -397,13 +393,7 @@ if [[ -n $manifestOp ]]; then
         fi
         awk -F'\t' -f "$AWKDIR/hashjoin.awk" "$work/hashes.txt" "$work/write.tsv" > "$work/files.jsonl"
     fi
-    # Phase 3: filesArray + STACK_NAME + STACK_VERSION in ONE awk (was 3 spawns).
-    # Each value lands in its own file and bash reads it with $(<file) — a builtin,
-    # no spawn, with the same command-substitution semantics as the old $(awk ...)
-    # captures (trailing newlines stripped). The join replicates the old
-    # physical-line join exactly (a comma before every line after the first, even
-    # empty ones); name/version replicate the old $1/$2 field semantics including
-    # the multi-match newline join.
+    # filesArray + STACK_NAME + STACK_VERSION in one awk; value files read via $(<file).
     awk -v FJ="$work/files.jsonl" -v SM="$work/stackmanifest.tsv" \
         -v FA="$work/fa.txt" -v SN="$work/sname.txt" -v SV="$work/sver.txt" '
         BEGIN {
@@ -442,8 +432,7 @@ if [[ -n $manifestOp ]]; then
         -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
         -v J="$work/manifest-job.tsv" -v LOG="$work/render.log" \
         || { echo "render failed for $msrcRel" >&2; exit 1; }
-    # Phase 3: SEEN/UNRESOLVED split in ONE awk (was 2 spawns); awk's >> keeps the
-    # append semantics of the old two separate >> redirections.
+    # SEEN/UNRESOLVED split in one awk (>> append semantics).
     awk -F'\t' -v SF="$work/seen.txt" -v UF="$work/unresolved.txt" '
         $1 == "SEEN"       { print $2 >> SF }
         $1 == "UNRESOLVED" { print $2 >> UF }

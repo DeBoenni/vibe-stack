@@ -1,15 +1,15 @@
 # json.awk: minimal JSON parser — reads JSON on stdin, prints "path<TAB>raw-token"
 # per scalar. String values keep their raw JSON token (quotes/escapes intact), so
 # the TSV transport never breaks on embedded newlines/tabs; consumers decode with
-# unescape(). Phase 3: also usable as a library — the parse-inputs.awk driver sets
-# buf/OUT/CURFILE per input and calls parse_doc(); see the DRIVER guards and perr().
+# unescape(). Also usable as a library: the parse-inputs.awk driver sets
+# buf/OUT/CURFILE per input and calls parse_doc() (see the DRIVER guards, perr()).
 BEGIN {
     CTRL = sprintf("%c", 0); for (i = 1; i < 32; i++) CTRL = CTRL sprintf("%c", i)
     if (OUT == "") OUT = "/dev/stdout"
 }
-# Standalone mode (no -v DRIVER): accumulate stdin and parse it in END, exactly as
-# before phase 3. Driver mode (parse-inputs.awk) slurps each input itself and calls
-# parse_doc() per file, so the record pattern and the END block stay inert there.
+# Standalone mode (no -v DRIVER): accumulate stdin and parse it in END. Driver
+# mode (parse-inputs.awk) slurps each input itself and calls parse_doc() per file,
+# so the record pattern and the END block stay inert there.
 !DRIVER { buf = buf $0 "\n" }
 END { if (!DRIVER) parse_doc() }
 function parse_doc() {
@@ -19,13 +19,12 @@ function parse_doc() {
     if (pos <= length(buf)) perr("PARSE_ERROR at offset " pos)
 }
 function ws() { while (pos <= length(buf) && substr(buf, pos, 1) ~ /[ \t\n\r]/) pos++ }
-# Emit one path<TAB>raw-token line. OUT defaults to /dev/stdout (standalone mode —
-# byte-identical to a plain print, probed on gawk 5.4.2); the phase-3 driver points
-# OUT at each input's TSV output file.
+# Emit one path<TAB>raw-token line to OUT (default /dev/stdout; the parse driver
+# points OUT at each input's TSV output file).
 function emit(path, raw) { print path "\t" raw > OUT }
-# Parse-error exit. The message reaches stderr exactly as before; in driver mode
-# (CURFILE set) the failing input path is also recorded in ERRFILE so the bash
-# wrapper can answer with the per-file ok:false JSON contract.
+# Parse-error exit: message to stderr; in driver mode (CURFILE set) the failing
+# input path is also recorded in ERRFILE for the bash wrapper's per-file ok:false
+# answer.
 function perr(msg) {
     print msg > "/dev/stderr"
     if (CURFILE != "" && ERRFILE != "") printf "FAILED_FILE\t%s\n", CURFILE > ERRFILE

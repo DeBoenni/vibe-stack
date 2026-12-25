@@ -1,19 +1,15 @@
-# parse-inputs.awk — phase-3 driver: parse every JSON input in ONE awk process.
-# Invoked by render-templates.sh as:
-#   awk -f jsonlib.awk -f json.awk -f validate.awk -f plan.awk -f parse-inputs.awk \
-#       -v DRIVER=1 -v SPEC=<spec> -v ERRFILE=<file> -v MAPTSV=<map.tsv> -v PLANOUT=<plan.tsv> \
-#       < /dev/null
-# SPEC lines: <outTsv><TAB><inJson><TAB><role>  (role: parse | values), in the same
-# order the engine always parsed them (Map, Defaults, StackManifest[, Values]) —
-# first failure wins, as before. Each output TSV is created up front (printf "" > out)
-# so it appears when its parse STARTS — the M-3 SIGTERM anchor watches defaults.tsv
-# appear at exactly that moment. Parse errors go through json.awk's perr(): the
-# message reaches stderr unchanged, plus a FAILED_FILE marker in ERRFILE so the bash
-# wrapper answers with the same per-file ok:false JSON as before. A values-role input
-# is additionally validated in-process (validate_line over the just-written TSV;
-# fail() prints the ok:false JSON to stdout itself and exits 1, ERRFILE stays empty).
-# After all inputs, the install-map TSV is transformed to the plan in-process
-# (plan_line/plan_emit over MAPTSV into PLANOUT).
+# parse-inputs.awk — driver: parse every JSON input in ONE awk process (invoked by
+# render-templates.sh with -v DRIVER=1 -v SPEC -v ERRFILE -v MAPTSV -v PLANOUT; see
+# the live invocation there). SPEC lines: <outTsv><TAB><inJson><TAB><role> (role:
+# parse | values), in engine order (Map, Defaults, StackManifest[, Values]) — first
+# failure wins. Each output TSV is created up front (printf "" > out) so it appears
+# when its parse STARTS — the M-3 SIGTERM anchor watches defaults.tsv appear at
+# exactly that moment. Parse errors go through json.awk's perr(): message on stderr
+# plus a FAILED_FILE marker in ERRFILE for the bash wrapper's per-file ok:false
+# answer. A values-role input is additionally validated in-process (validate_line
+# over the just-written TSV; fail() prints the ok:false JSON to stdout itself and
+# exits 1, ERRFILE stays empty). After all inputs the install-map TSV is transformed
+# to the plan in-process (run_plan).
 BEGIN {
     if (ERRFILE == "") ERRFILE = "/dev/null"
     while ((getline line < SPEC) > 0) {
