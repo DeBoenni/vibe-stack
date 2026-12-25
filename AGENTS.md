@@ -15,7 +15,7 @@ vibe-stack-update, test/ guards the repo, docs/ is the documentation, references
 vendored source material.
 
 - Run/build the project: `bash skills/vibe-stack-init/scripts/render-templates.sh -ProjectRoot /tmp/vibe-stack-demo`
-- Run the tests: `pwsh -NoProfile -File test/run-tests.ps1` — on Windows, from Git Bash (see Testing below) (runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which dot-sources every test/*.tests.ps1 (no Pester, no modules) — see `.vibe/references/testing-patterns.md`)
+- Run the tests: `pwsh -NoProfile -File test/run-tests.ps1` — on Windows, from Git Bash (see Testing below) (runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which runs the test/*.tests.ps1 group files (no Pester, no modules; parallel by default — one pwsh per group file, `-Serial` dot-sources all in one process) — see `.vibe/references/testing-patterns.md`)
 
 ## Layout
 
@@ -111,10 +111,10 @@ clean error messages without stack traces.
 
 ## Testing
 
-- Test suite: `pwsh -NoProfile -File test/run-tests.ps1`; runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which dot-sources every test/*.tests.ps1 (no Pester, no modules). Test files and fixtures:
+- Test suite: `pwsh -NoProfile -File test/run-tests.ps1`; runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which runs the test/*.tests.ps1 group files (no Pester, no modules; parallel by default — one pwsh per group file, `-Serial` dot-sources all in one process). Test files and fixtures:
   see `.vibe/references/testing-patterns.md`.
 - Windows: run the suite **from Git Bash** (or any shell whose PATH contains Git's usr\bin
-  directory). The runner locates Git's `bash.exe` itself (`Find-Bash` in `test/templates.tests.ps1`), but the
+  directory). The runner locates Git's `bash.exe` itself (`Find-Bash` in `test/helpers.ps1`), but the
   bash child processes inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils
   (`dirname`, `awk`, `mktemp`), so the render engine fails with `dirname: command not found` and
   ~100 tests cascade-fail. Vibe sessions are unaffected (Vibe's shell tool runs in Git Bash).

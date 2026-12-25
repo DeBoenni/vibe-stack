@@ -27,7 +27,7 @@ Apply this to every change before declaring it done.
 - [ ] New behavior is covered by tests that fail without the change and pass with it
       (see `.vibe/references/testing-patterns.md`)
 - [ ] Existing tests still pass; no regressions — `pwsh -NoProfile -File test/run-tests.ps1`
-      (runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which dot-sources every test/*.tests.ps1 (no Pester, no modules))
+      (runner: pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which runs the test/*.tests.ps1 group files (no Pester, no modules; parallel by default — one pwsh per group file, `-Serial` dot-sources all in one process))
 - [ ] Edge cases and error paths are handled: missing files, malformed input, empty data —
       clean error message + non-zero exit, no stack traces
 

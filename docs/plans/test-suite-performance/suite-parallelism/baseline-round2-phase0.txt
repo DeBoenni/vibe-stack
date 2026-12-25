@@ -1,0 +1,35 @@
+round-2 Phase 0 re-baseline — raw measurement summary (medians of 5, benchmark-checklist)
+measured 2026-12-24 on feat/test-suite-performance @ a2bc9cb (code identical to base cde2c8c plus opt-in -Timing)
+machine under concurrent load all day (second session active) — single runs inflated vs plan section 2
+
+== full suite: pwsh -NoProfile -File test/run-tests.ps1 -Timing (132 tests) ==
+suite run 1: rc=0 wall_ms=269021
+suite run 2: rc=0 wall_ms=277706
+suite run 3: rc=0 wall_ms=275760
+suite run 4: rc=0 wall_ms=271734
+suite run 5: rc=0 wall_ms=273451
+walls sorted: 269021 271734 273451 275760 277706 ms -> median 273451 ms (273.5 s); rc=0, 132/132 pass in all 5 runs
+
+== guard suite: bash test/vibe-config.tests.sh (26 tests at the time) ==
+guard run 1: rc=0 wall_ms=15902
+guard run 2: rc=0 wall_ms=16655
+guard run 3: rc=0 wall_ms=16856
+guard run 4: rc=0 wall_ms=15772
+guard run 5: rc=0 wall_ms=16737
+walls sorted: 15772 15902 16655 16737 16856 ms -> median 16737 ms (16.7 s); rc=0, 26/26 pass in all 5 runs
+note: the first guard batch (pre-environment-fix) measured rc=1 — a fresh worktree lacks the untracked
+references/ and docs/ideas/ dirs the main checkout has on disk (AGENTS.md knowledge-map check);
+fixed with mkdir -p docs/ideas references, no tracked file changed. Pre-existing on the base.
+
+== top-10 slowest tests (run 1, -Timing) ==
+-- timing (top 10 slowest of 132 tests) --
+    16.0s  slice 8: protected-dir rule matches the write target, not any path (read ALLOW, write DENY)
+    15.6s  DENY_PUSH_SAMPLES default follows DEFAULT_BRANCH - rendered guard suite passes with master
+    15.3s  L-7 pin: a default render (no -Values) passes the rendered guard suite (exit 0)
+    12.0s  L-7: an empty DENY_SHELL_SAMPLES render fails the rendered guard suite (non-zero exit, output names the empty-list guard)
+     9.5s  slice 10 M-10: guard-git-commit denies refspec-less pushes
+     8.0s  L-8 coverage: rendered Run-Fast-Checks is silent on the stub default, surfaces a failing check, silent on success (exit 0)
+     8.0s  slice 10 M-11: guard-shell rm root-delete covers multi-char dot targets
+     5.5s  L-8 coverage: rendered Run-Tests-After-Test-Engineer always emits a system_message with the suite outcome (exit 0)
+     5.3s  engine exits 2 with a clear message when no stack root can be found
+     5.0s  rendered guard-shell denies M-1 force-push bypasses (quote concatenation, git global options)
