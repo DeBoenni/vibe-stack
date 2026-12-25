@@ -1,9 +1,8 @@
 # jsonlib.awk: shared awk helpers (hexval/unescape), loaded via a repeated -f
 # before each program that needs them (POSIX concatenation semantics for repeated
-# -f; verified on GNU awk 5.4.2 (Windows host) and, via the full suite, on mawk
-# 1.3.4 (Debian 12 default) and gawk 5.2.1 (Linux), 2026-12-22 — see
-# docs/analyses/bash-project-surface-audit.md, "Debian verification session".
-# Older mawk (e.g. 1.3.3) untested — accepted out of scope (human decision 2026-12-22).)
+# -f). awk-version verification: docs/analyses/bash-project-surface-audit.md,
+# "Debian verification session" (gawk 5.4.2/5.2.1, mawk 1.3.4; older mawk untested,
+# accepted out of scope 2026-12-22).
 function hexval(h,   i, c, v) {
     # 4 hex digits -> code point, -1 on invalid; index-based digit values (awk string
     # arithmetic coerces non-numeric strings to 0, mapping letters to 10 — M-8).
@@ -16,7 +15,6 @@ function hexval(h,   i, c, v) {
     return v
 }
 function unescape(raw,   s, i, c, e, out, h, v) {
-    # decode a raw JSON string token (with quotes) to its actual value
     s = substr(raw, 2, length(raw) - 2)
     out = ""; i = 1
     while (i <= length(s)) {
