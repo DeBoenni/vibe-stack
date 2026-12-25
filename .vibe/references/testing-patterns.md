@@ -8,7 +8,7 @@ ecosystem.
 ## How this project tests
 
 
-- **Runner and version:** `pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which dot-sources every test/*.tests.ps1 (no Pester, no modules)`. Pin the version explicitly — a bare
+- **Runner and version:** `pwsh 7+ (PowerShell 7, #Requires -Version 7.0) running the dependency-free runner test/run-tests.ps1, which runs the test/*.tests.ps1 group files (no Pester, no modules; parallel by default — one pwsh per group file, `-Serial` dot-sources all in one process)`. Pin the version explicitly — a bare
   `invoke-the-suite` may load the newest installed version, which may not be supported.
 - **Suite command:** `pwsh -NoProfile -File test/run-tests.ps1` — run each suite pass in a fresh process.
 - **Test files:** `*.Tests.*` under `test/`.

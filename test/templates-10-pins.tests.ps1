@@ -849,9 +849,6 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
-
-# ---- Slice 6c tests (M-7, L-9, L-14, L-8) ----------------------------------------
-
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
