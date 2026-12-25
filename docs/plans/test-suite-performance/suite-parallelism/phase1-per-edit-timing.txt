@@ -1,0 +1,22 @@
+round-2 Phase 1 per-edit check timing — raw runs (medians of 5, benchmark-checklist)
+measured 2026-12-24 on feat/test-suite-performance, same concurrent load as the Phase 0 baseline
+before = full guard suite + floor guard (the pre-Phase-1 per-edit check)
+after  = guard suite --structural + floor guard; hook-e2e = bash .vibe/hooks/Run-Fast-Checks.sh with a payload
+
+before(full+guard) run 1: 18002 ms
+before(full+guard) run 2: 17709 ms
+before(full+guard) run 3: 17715 ms
+before(full+guard) run 4: 17424 ms
+before(full+guard) run 5: 17725 ms
+after(structural+guard) run 1: 2026 ms
+after(structural+guard) run 2: 2028 ms
+after(structural+guard) run 3: 2235 ms
+after(structural+guard) run 4: 2196 ms
+after(structural+guard) run 5: 2150 ms
+after-hook-e2e run 1: 2156 ms
+after-hook-e2e run 2: 2225 ms
+after-hook-e2e run 3: 2182 ms
+after-hook-e2e run 4: 2221 ms
+after-hook-e2e run 5: 2222 ms
+
+medians: before 17715 ms (17.7 s), after 2150 ms (2.2 s), hook-e2e 2221 ms (2.2 s)

@@ -1,0 +1,51 @@
+Phase 2 parallel-runner timing — raw measurement record (2026-12-25)
+=====================================================================
+Tree: feat/test-suite-performance @ 142a513 (138 tests: 121 templates + 3 manifest
++ 4 skills + 10 runner pins). Runner: test/run-tests.ps1 parallel default
+(throttle 4, one pwsh per group file, 14 group files) vs -Serial (dot-source,
+byte-identical to the pre-parallel runner).
+
+Method: medians of 5, interleaved parallel/serial pairs to average out machine-load
+drift (a second session was active on this machine all day; single runs inflate).
+Command: pwsh -NoProfile -File test/run-tests.ps1 [-Serial] -Timing
+Raw per-run outputs: session temp /tmp/phase2-{par,ser}-N.txt and
+/tmp/phase2-walls.tsv (not committed; this file is the committed summary).
+
+Walls (seconds), all 10 runs exit 0 with 138/138 pass:
+  run 1:  parallel 108.0   serial 322.2
+  run 2:  parallel 111.0   serial 320.0
+  run 3:  parallel 104.0   serial 312.5
+  run 4:  parallel 103.5   serial 298.6
+  run 5:  parallel  99.4   serial 303.1
+  median: parallel 104.0   serial 312.5   (3.0x wall reduction at same test count)
+
+Honest before/after note: the Phase 0 baseline median was 273.5 s at 132 tests
+(serial, same machine load profile). The same-tree comparison above (312.5 s
+serial at 138 tests) is the correct before-number for the parallel claim; the
+serial median rose vs Phase 0 because the suite grew 132 -> 138 tests and load
+varied, not because -Serial changed (it is pinned byte-identical to the old
+runner by test).
+
+Per-group walls (sum of per-test times from the full -Timing dump,
+/tmp/timing-dump-full.tsv, 280.1 s total over 133 dump-covered tests; group
+assignment by Test-Case name match):
+   36.8 s   4 tests  templates-01-hook-heavy.tests.ps1   <- heaviest group = parallel floor
+   30.9 s   2 tests  templates-03-whales-b.tests.ps1
+   30.3 s  20 tests  templates-02-validation-rest.tests.ps1
+   29.0 s  12 tests  templates-04-engine-control.tests.ps1
+   28.7 s  19 tests  templates-05-validation-h1.tests.ps1
+   27.5 s  10 tests  templates-06-l8-coverage.tests.ps1
+   26.9 s   2 tests  templates-07-whales-a.tests.ps1
+   23.6 s  12 tests  templates-08-hook-payload.tests.ps1
+   19.4 s   6 tests  templates-09-hook-mid.tests.ps1
+   18.1 s  20 tests  templates-10-pins.tests.ps1
+    6.5 s  14 tests  templates-11-default-render.tests.ps1
+    2.6 s  12 tests  runner/manifest/skills.tests.ps1
+
+Throttle-4 floor analysis: ideal wall = max(heaviest group 36.8 s, total/4 ~70 s)
+plus ~14 pwsh startups; measured median 104.0 s under load. The plan section 5
+estimate of 45-60 s is NOT reachable at throttle 4 without Phase 3 (engine
+fixed-cost reduction attacks the per-render cost inside the heavy groups).
+Whale-group floor for the Phase 4 decision: whales-b 30.9 s + whales-a 26.9 s
+(both dominated by full-render + rendered-guard-suite runs); the heaviest single
+group is hook-heavy at 36.8 s.
