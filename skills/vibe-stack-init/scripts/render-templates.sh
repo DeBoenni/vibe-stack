@@ -397,10 +397,38 @@ if [[ -n $manifestOp ]]; then
         fi
         awk -F'\t' -f "$AWKDIR/hashjoin.awk" "$work/hashes.txt" "$work/write.tsv" > "$work/files.jsonl"
     fi
-    filesArray=$(awk 'NR > 1 { printf "," } { printf "%s", $0 }' "$work/files.jsonl")
-    filesArray="[$filesArray]"
-    sname=$(awk -F'\t' '$1 == "name" { print $2 }' "$work/stackmanifest.tsv")
-    sver=$(awk -F'\t' '$1 == "version" { print $2 }' "$work/stackmanifest.tsv")
+    # Phase 3: filesArray + STACK_NAME + STACK_VERSION in ONE awk (was 3 spawns).
+    # Each value lands in its own file and bash reads it with $(<file) — a builtin,
+    # no spawn, with the same command-substitution semantics as the old $(awk ...)
+    # captures (trailing newlines stripped). The join replicates the old
+    # physical-line join exactly (a comma before every line after the first, even
+    # empty ones); name/version replicate the old $1/$2 field semantics including
+    # the multi-match newline join.
+    awk -v FJ="$work/files.jsonl" -v SM="$work/stackmanifest.tsv" \
+        -v FA="$work/fa.txt" -v SN="$work/sname.txt" -v SV="$work/sver.txt" '
+        BEGIN {
+            inner = ""; n = 0
+            while ((getline line < FJ) > 0) { if (n > 0) inner = inner ","; inner = inner line; n++ }
+            close(FJ)
+            printf "%s", inner > FA; close(FA)
+            sname = ""; sver = ""
+            while ((getline line < SM) > 0) {
+                i = index(line, "\t")
+                if (i == 0) continue
+                k = substr(line, 1, i - 1)
+                rest = substr(line, i + 1)
+                j = index(rest, "\t")
+                v = (j > 0) ? substr(rest, 1, j - 1) : rest
+                if (k == "name")    sname = (sname == "" ? v : sname "\n" v)
+                if (k == "version") sver  = (sver  == "" ? v : sver  "\n" v)
+            }
+            close(SM)
+            printf "%s", sname > SN; close(SN)
+            printf "%s", sver  > SV; close(SV)
+        }' < /dev/null
+    filesArray="[$(<"$work/fa.txt")]"
+    sname=$(<"$work/sname.txt")
+    sver=$(<"$work/sver.txt")
     : > "$work/extra.tsv"
     printf 'STACK_NAME\t%s\n' "$sname" >> "$work/extra.tsv"
     printf 'STACK_VERSION\t%s\n' "$sver" >> "$work/extra.tsv"
@@ -414,8 +442,12 @@ if [[ -n $manifestOp ]]; then
         -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
         -v J="$work/manifest-job.tsv" -v LOG="$work/render.log" \
         || { echo "render failed for $msrcRel" >&2; exit 1; }
-    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" >> "$work/seen.txt"
-    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" >> "$work/unresolved.txt"
+    # Phase 3: SEEN/UNRESOLVED split in ONE awk (was 2 spawns); awk's >> keeps the
+    # append semantics of the old two separate >> redirections.
+    awk -F'\t' -v SF="$work/seen.txt" -v UF="$work/unresolved.txt" '
+        $1 == "SEEN"       { print $2 >> SF }
+        $1 == "UNRESOLVED" { print $2 >> UF }
+    ' "$work/render.log"
     awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$staged" > /dev/null || { printf '{"ok":false,"error":"rendered manifest is not valid JSON: %s"}\n' "$(json_err_escape "$mtgt")"; echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
