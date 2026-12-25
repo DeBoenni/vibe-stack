@@ -13,6 +13,9 @@ function classof(name) {
 }
 function fail(name, reason) {
     printf "{\"ok\":false,\"error\":\"invalid value for %s: %s\"}\n", name, reason
+    # Mark that the ok:false JSON was already printed, so the engine wrapper can
+    # tell this exit apart from a driver failure that printed nothing.
+    if (ERRFILE != "") printf "ANSWERED\n" >> ERRFILE
     exit 1
 }
 function validate_line(rec,   i, name, tok, val, cls, nlines, rlines, li, rline, t) {

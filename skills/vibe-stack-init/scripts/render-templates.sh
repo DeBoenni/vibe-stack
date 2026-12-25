@@ -106,12 +106,21 @@ ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
 if [[ -n $Values ]]; then Values=$(abs "$Values"); fi
 Defaults=$(abs "$Defaults")
+StackManifest=$StackRoot/stack/manifest.json
+
+# The parse driver transports the input paths through a TAB/newline-delimited
+# SPEC file; reject control characters in those paths at the boundary so a path
+# cannot forge SPEC records (security-auditor phase-3 finding).
+for p in "$Map" "$Defaults" "$StackManifest" ${Values:+"$Values"}; do
+    case $p in
+        *$'\t'*|*$'\n'*|*$'\r'*) echo "input path contains a control character: $p" >&2; exit 2 ;;
+    esac
+done
 
 [[ -d $ProjectRoot ]] || { echo "project root not found: $ProjectRoot" >&2; exit 1; }
 [[ -f $Map ]] || { echo "install map not found: $Map" >&2; exit 1; }
 [[ -f $Defaults ]] || { echo "defaults file not found: $Defaults" >&2; exit 1; }
 if [[ -n $Values ]] && [[ ! -f $Values ]]; then echo "values file not found: $Values" >&2; exit 1; fi
-StackManifest=$StackRoot/stack/manifest.json
 if [[ ! -f $StackManifest ]]; then
     echo "stack manifest not found: $StackManifest (regenerate it in the vibe-stack repo with: pwsh -NoProfile -File test/regenerate-manifest.ps1)" >&2
     exit 1
@@ -190,8 +199,9 @@ done
 # jsonlib/json/validate/plan). The driver creates each output TSV when its parse
 # starts (M-3 anchor semantics) and records the failing input path in
 # parse-failed.txt for the wrapper's per-file ok:false answer. A values validation
-# failure prints its ok:false JSON from inside the driver (fail()) and leaves
-# parse-failed.txt empty, so the wrapper exits 1 without an extra message.
+# failure prints its ok:false JSON from inside the driver (fail()) and marks the
+# file ANSWERED, so the wrapper exits 1 without an extra message; a driver failure
+# with no marker at all still gets a generic ok:false line (contract preserved).
 : > "$work/parse-failed.txt"
 spec=$work/parse-spec.tsv
 : > "$spec"
@@ -207,19 +217,30 @@ awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" -f "$AWKDIR/validate.awk" -f 
     -v DRIVER=1 -v SPEC="$spec" -v ERRFILE="$work/parse-failed.txt" \
     -v MAPTSV="$work/map.tsv" -v PLANOUT="$work/plan.tsv" \
     < /dev/null || {
-    if [[ -s $work/parse-failed.txt ]]; then
-        failed=$(<"$work/parse-failed.txt")
-        failed=${failed#FAILED_FILE$tab}
-        case $failed in
-            "$Map")           prefix='install map is not valid JSON: ' ;;
-            "$Defaults")      prefix='defaults file is not valid JSON: ' ;;
-            "$StackManifest") prefix='stack manifest is not valid JSON: ' ;;
-            "$Values")        prefix='values file is not valid JSON: ' ;;
-            *)                prefix='JSON input is not valid JSON: ' ;;
-        esac
-        printf '{"ok":false,"error":"%s%s"}\n' "$prefix" "$(json_err_escape "$failed")"
-        echo "$prefix$failed" >&2
-    fi
+    marker=$(<"$work/parse-failed.txt")
+    case $marker in
+        FAILED_FILE$tab*)
+            failed=${marker#FAILED_FILE$tab}
+            case $failed in
+                "$Map")           prefix='install map is not valid JSON: ' ;;
+                "$Defaults")      prefix='defaults file is not valid JSON: ' ;;
+                "$StackManifest") prefix='stack manifest is not valid JSON: ' ;;
+                "$Values")        prefix='values file is not valid JSON: ' ;;
+                *)                prefix='JSON input is not valid JSON: ' ;;
+            esac
+            printf '{"ok":false,"error":"%s%s"}\n' "$prefix" "$(json_err_escape "$failed")"
+            echo "$prefix$failed" >&2
+            ;;
+        *ANSWERED*)
+            # validate.awk fail() already printed the ok:false JSON to stdout
+            ;;
+        *)
+            # driver failure without a detail marker (awk missing, fatal error):
+            # keep the ok:false stdout contract the per-file guards always emitted
+            printf '{"ok":false,"error":"render engine parse phase failed"}\n'
+            echo 'render engine parse phase failed (no detail marker)' >&2
+            ;;
+    esac
     exit 1
 }
 
