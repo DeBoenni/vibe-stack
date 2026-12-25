@@ -1,8 +1,8 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–3 landed
-> 2026-12-24/25 — see the execution record in section 10). Phase 4 is the review
-> decision point (section 5); do not implement before the Phase 3 review.** Revision 1 proposed three phases
+> **Status: Phases 0–3 landed 2026-12-24/25; Phase 4 decision 2026-12-25: NOT
+> implemented — merge Phases 0–3 as-is (see section 5 Phase 4 entry for rationale).**
+> Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
 > (section 5); paradigm 6 deferred, 1 and 5 are environment options. Human decisions
@@ -177,6 +177,17 @@ Run the sample hook invocations in the rendered guard-suite template as
 background jobs + `wait` (Part 2 6.8 s → ~2–3 s), lowering the whale group floor
 (Phase 2) and pre-PR guard-suite time. Decide after the Phase 3 review: proceed
 only if the Phase 2–3 measurements still show the whales dominating.
+
+**Decision 2026-12-25: NOT implemented.** Rationale: (1) the primary goal is
+already met — per-edit wait went 6.8–17 s → ~2.0 s (Phase 1 `--structural` mode)
+and full suite 273.5 s → 94.0 s (−66%); (2) Phase 4 has the worst risk/reward
+ratio — it modifies a security-sensitive template rendered into every downstream
+project for a gain that only affects infrequent full-suite runs; (3) the Phase 4
+estimate was already unreliable once (Phase 2's 45–60 s estimate was not
+reachable at throttle 4); (4) better ROI exists in the deferred render cache
+(Option C), which attacks ~60 s of pure rendering time without touching the
+hook-invocation path. If further suite speedup is needed, spike Option C as a
+new branch.
 
 **Deferred**: paradigm 6 (sourceable engine — revisit only if validation-matrix
 tests still dominate after Phases 2–3), render cache (old Phase 3), WSL/Linux
@@ -465,4 +476,4 @@ medians below are the committed before-numbers for the Phase 1–3 after-claims.
   levers, and many suite renders are reduced or error-path renders. The 30–40 s
   suite target is not reached at throttle 4; the measured floor remains the
   heaviest group (`templates-01-hook-heavy`, 36.8 s of test time) plus runner
-  overhead. ADR-009 records the engine decisions.
+  overhead. ADR-010 records the engine decisions.
