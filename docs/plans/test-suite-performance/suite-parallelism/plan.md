@@ -1,7 +1,8 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–2 landed
-> 2026-12-24/25, Phase 3 in progress — see the execution record in section 10).** Revision 1 proposed three phases
+> **Status: in execution, revision 3 (locked 2026-12-24; Phases 0–3 landed
+> 2026-12-24/25 — see the execution record in section 10). Phase 4 is the review
+> decision point (section 5); do not implement before the Phase 3 review.** Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
 > paradigms (section 9) adopted paradigms 2, 3 and 4 as the new phase structure
 > (section 5); paradigm 6 deferred, 1 and 5 are environment options. Human decisions
@@ -408,3 +409,60 @@ medians below are the committed before-numbers for the Phase 1–3 after-claims.
   30.9 s / 26.9 s — the whale-group floor recorded for the Phase 4 decision.
   Phase 3 (engine fixed cost) attacks the per-render cost inside the heavy
   groups; revisit the 45–60 s target after Phase 3 measurements.
+
+### Phase 3 (2026-12-25)
+
+- Lever 1 (commit `fcc03dc`): the six embedded awk programs shipped as
+  verbatim-extracted real files in `skills/vibe-stack-init/scripts/awk/`, loaded
+  via `AWKDIR=$ScriptDir/awk`; a missing file exits 2 naming the path (new
+  pinned failure mode). Test retargets accompanying the delivery change: L-13
+  pins read the shipped hashjoin.awk, the VIBE_STACK_ROOT isolation test copies
+  the scripts dir, skills.tests.ps1 pins file existence. Red-first demonstrated
+  (4 intended failures, `/tmp/red-3a.txt`).
+- Lever 2 (commit `b3808fb`): all JSON-input processing in ONE awk process —
+  new `parse-inputs.awk` driver over jsonlib/json/validate/plan (`-v DRIVER=1`);
+  json.awk library mode (OUT/perr/DRIVER guards), `validate_line`,
+  `plan_line`/`plan_emit`; up-front output TSV creation preserves the M-3
+  SIGTERM anchor; the FAILED_FILE marker protocol keeps the per-file ok:false
+  messages byte-identical. Parse inputs: 6 awk spawns -> 1.
+- Lever 3 (commit `936c576`): manifest-phase meta spawns batched
+  (filesArray+STACK_NAME+STACK_VERSION in one awk read via `$(<file)`;
+  SEEN/UNRESOLVED split in one awk). Manifest phase 11 -> 8 spawns; sha256sum,
+  hashjoin (L-13), the manifest render and the rendered-manifest validation
+  unchanged.
+- Comment-hunter trims (commit `53ecb2e`); its MUST KILLs (explicit-parameter
+  state threading, `!DRIVER` wrapper split, inline-awk extraction) rejected as
+  redesigns of the security-sensitive parse path outside the locked scope —
+  recorded as open questions.
+- Reviews: code-reviewer **APPROVE** (independently re-verified golden diffs and
+  ran the suite); security-auditor **no block** with 2 Low findings, both fixed
+  in commit `e22b3ce`: control-char (TAB/newline/CR) input paths rejected at the
+  boundary (exit 2, red-first pinned) so the SPEC transport cannot be forged;
+  ANSWERED marker + generic ok:false fallback restores the stdout contract on
+  markerless driver failure; getline read errors perr'd. Suite 140/140 at head.
+- mawk/Debian verification via WSL (mawk 1.3.4, bash 5.2.37 — the standing
+  Debian gate, smoke level since WSL has no pwsh): old-vs-new full renders
+  byte-identical and deterministic; H-1, parse-error and boundary probes
+  correct under mawk. Pre-existing cross-awk finding (the old engine behaves
+  the same): the rendered manifest's file ORDER differs between mawk and gawk
+  (`for (i in)` iteration order is implementation-defined) — open question.
+- Measured (medians of 5; raw record committed at `phase3-engine-timing.txt`
+  next to this plan):
+  - Full render wall: old engine **2053 ms** -> new engine **1725 ms** median
+    (−328 ms, ~16%; 5 interleaved pairs).
+  - Suite wall A/B (branch-switched interleaved; base = phase-2 head `e969fc5`
+    at 138 tests, head = `e22b3ce` at 140 tests): base **101.1 s** -> head
+    **94.0 s** median (−7.1 s, ~7%). One base run was contaminated by a silent
+    partial checkout (Windows file locks; L-13 heredoc failure signature),
+    excluded and re-run clean with tree verification.
+  - Guard suite at head: median **17.3 s** (32/32 ×5; phase-0 baseline 16.7 s —
+    no drift; phase 3 does not touch the guard suite). Per-edit structural
+    check: median **2.0 s** (phase-1 measured 2.2 s — consistent).
+- Honest shortfall: the section 5 estimate of 60–65 s off the suite (from
+  ~0.85 s × 77 renders, reduced-render attribution) is **not** reached — the
+  full render's dominant costs (one sha256sum over 138 files, the tar write
+  pipe, one bash -n spawn per rendered .sh target) are untouched by these
+  levers, and many suite renders are reduced or error-path renders. The 30–40 s
+  suite target is not reached at throttle 4; the measured floor remains the
+  heaviest group (`templates-01-hook-heavy`, 36.8 s of test time) plus runner
+  overhead. ADR-009 records the engine decisions.
