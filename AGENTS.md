@@ -153,7 +153,7 @@ the rest is used on demand:
   Git Bash on Windows (ships with Git for Windows), bash on Linux/macOS:
   `session-context` (session_start: branch + `git status` into new sessions),
   `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices), `run-fast-checks`
-  (post_tool on edits: the fast-check command, see `CONSTRAINTS.md`) and
+  (post_agent on the main agent's turns: the fast-check command, see `CONSTRAINTS.md`) and
   `run-tests-after-test-engineer` (post_agent). All hook behavior is covered by the
   vibe-config guard tests.
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →

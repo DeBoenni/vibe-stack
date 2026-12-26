@@ -22,7 +22,7 @@ an owner and an expiry.
 
 Enforced diff-scoped against the default branch `main` by the floor guard
 (`.vibe/skills/constraint-driven-development/references/floor-guard.md`), wired into the
-`run-fast-checks` post-edit hook.
+`run-fast-checks` hook (once per main-agent turn).
 
 ## Enforced with numbers
 
