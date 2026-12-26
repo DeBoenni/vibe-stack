@@ -176,21 +176,22 @@ proved non-vacuous under mutation.
   *(Done: one `gsub` with a named capture; it needs no "two-step" because the alternation
   keeps the left-to-right semantics — verified equal to the recursion on the shapes that
   matter (empty, plain, doubled backslash, `\n`, an unknown escape, a trailing lone
-  backslash, doubled-backslash-then-n) and by the L-13 pins. `hashjoin.jq` 48 → 42 lines.)*
+  backslash, doubled-backslash-then-n) and by the L-13 pins. `hashjoin.jq` 48 → 42 lines at
+  this point, 44 after the round-6 `tojson` change.)*
 
 ### Checkpoint: after Phase 2
 - [x] golden-diff 9/9, suite green, vibe-config 32/0
 - [ ] Engine line count did not grow; `render-templates.sh` stays a single shipped script
   (repo convention — do not split into lib + driver)
   **Not met, recorded honestly:** measured per commit (`git show <c>:… | wc -l`), 1167 lines
-  before Phase 2 → 1248 now (+81) = refactors **+22** (Task 7 +8, Task 8 +6, Task 9 +8,
-  Task 10 0 in `render-templates.sh` and −6 in `hashjoin.jq`) + reviews **+59** (rounds 1-3
-  +30, round 4 +4, rounds 4-5 documentation and round-5 fixes +29). So the four refactors are
-  roughly line-neutral and the hardening is what grew the file. Against the pre-Phase-1
-  engine it is 1043 → 1248 (+20%). No line was added for its own sake: each round's additions
-  correspond to a finding with a pin that fails when the code is removed. The single-script
-  convention holds: `scripts/render-templates.sh` plus `scripts/jq/hashjoin.jq`, no lib/driver
-  split.
+  before Phase 2 → **1248** at HEAD (+81) = refactors **+22** (Task 7 +8, Task 8 +6, Task 9 +8,
+  Task 10 0 in `render-templates.sh`) + reviews **+59** (rounds 1-3 +30, round 4 +4, round 5
+  +25, and the comment-trim pass −0/+4). `hashjoin.jq` went 48 → 44. So the four refactors are
+  roughly line-neutral and the hardening is what grew the file. Against the pre-Phase-1 engine
+  it is 1043 → 1248 (+20%). No line was added for its own sake: each round's additions
+  correspond to a finding with a pin that fails when the code is removed, and the final
+  comment-trim pass took ~23 comment lines back out of that delta. The single-script convention
+  holds: `scripts/render-templates.sh` plus `scripts/jq/hashjoin.jq`, no lib/driver split.
 
 ### Phase 3 — Documentation and measurement (no engine changes)
 
@@ -233,6 +234,7 @@ proved non-vacuous under mutation.
 | 3 | both, re-verifying `b63e3eb` | Round-2 findings CLOSED for directory components; the auditor's **new** finding: the guard skipped the final path component and `cp` follows a hard link too → unlink-before-copy fix (`dfe8978`) with a hard-link and symlink pin. Reviewer reviewed Task 7 separately and approved it (30 directive shapes + full map byte-identical, three mutations confirming the delicate rules are load-bearing). |
 | 4 | code-reviewer on `2a1f19d..c8305e4` (closing round) | REQUEST CHANGES on documentation only: two line-count components in the checkpoint note were wrong (`hashjoin.jq` 48 → 42, Task 9 +8, Task 10 −6), two engine comments asserted the reviewer's unreproduced "+28%" as measured fact, and `render_parse_directive`'s reserved-name list still named the deleted functions' locals. Also recommended escaping `class` in the hash join (it was the one field interpolated raw) and cross-referencing the duplicated `records` split. All fixed in the commit that follows this one. |
 | 5 | interrogator on `2a1f19d..c8305e4` (closing round, adversarial) | Five findings, each reproduced against the real engine and then re-run against the pre-rewrite engine at `43162d4` (`git archive` into `/tmp/bench`) to separate regressions from parity. **F5 (defect, fixed):** a template whose last line ended with a bare CR and no LF looked like a CRLF file to the line-join and was written back CRLF. Parity here turned out to be *host-dependent*, not settled: the old engine set no `BINMODE` and tested `index(text,"\r\n")>0` over the same LF-joined slurp, so Git Bash's text-mode awk dropped the CR before awk saw it (measured) and wrote LF, while a byte-exact awk would have written CRLF. LF is therefore a contract choice, recorded as accepted drift F3 in plan.md §6.12, not a restored old behaviour. **F1 (contract violation, fixed):** a value that introduces a placeholder on the *last* substitution pass puts it on a line that is then dropped as a directive, so nothing scanned it and the render reported `ok:true` while its header promises no `{{NAME}}` survives. **F2, F3, F4 (parity, recorded not fixed):** see the follow-ups below. All three new pins were mutation-checked: disabling each fix fails the matching pin with the exact reported symptom. |
+| 6 | interrogator + comment-hunter on `9c45a9b..HEAD` (final review of the delta) | **No behavioural defect found.** The interrogator pushed 13 EOF/CR shapes through both engines (bare CR at EOF, CR CR, LF CR, a lone CR, empty, CRLF-only, CRLF with a trailing bare CR, NUL) and confirmed F3 by run in *both* awk modes; it could not make a `{{NAME}}` disappear through the dropped-line sink (ref value, `-Values`, defaults, markdown form, a placeholder split across the drop boundary, two dropped lines, malformed names) and could not make the sink abort a legitimate render; and it proved the `tojson` switch strictly better than awk's escape (backslash, quote, 0x01 and CR each produced an unparseable line before). Its two documentation findings are fixed: F3 now scopes "stays LF" to templates with no genuine CRLF, and the "more than one trailing CR" scope lives in plan.md §6.12 rather than only in a code comment. The comment hunter deleted ~23 of the ~30 comment lines this delta added — reviewer attributions and decision history now live only in this plan — and rewrote two comments whose stated reason was wrong (the re-read was claimed to fire "only for CRLF-bearing templates", which is false for the very case it handles; the out-var invariant's real hazard is a nameref append creating a global that leaks into the next job, not the fast path). One unrelated regression surfaced and is reverted: `.gitignore` had been emptied, silently un-ignoring `graphify-out/` and `.audit/`, which AGENTS.md and the guard tests treat as ephemeral. |
 
 Lesson worth keeping: containment written from one platform's mental model of "path
 separator" failed three times in a row — the fix that finally held validates *every* field of

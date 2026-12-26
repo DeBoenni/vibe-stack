@@ -858,11 +858,8 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
     }
 
     Test-Case 'hashjoin.jq serializes a field carrying a control byte as valid JSON' {
-        # Closing-review finding: the emitted record was assembled by string interpolation with a
-        # hand-rolled esc that escaped only backslash and quote (matching the awk original), so a
-        # field carrying any other C0 byte produced an invalid JSON line and broke the summary and
-        # the manifest. The record is now built as an object and serialized with tojson, so jq owns
-        # the escaping. Same simulated-input setup as the L-13 pins above.
+        # A field carrying a C0 byte the field check does not enumerate (0x01) must still emit
+        # exactly one valid JSON record: the summary and the manifest both parse this line.
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-hjctl-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
@@ -871,8 +868,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             $absA = '/tmp/hjctl/a.txt'
             $hashesA = Join-Path $t 'hashes.txt'
-            # class carries 0x01 — allowed past the engine's TAB/CR/LF field check, and the exact
-            # byte the old esc passed through raw.
+            # class carries 0x01 — allowed past the engine's TAB/CR/LF field check
             $writeA = Join-Path $t 'write.tsv'
             [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
             [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tst$([char]1)ack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
