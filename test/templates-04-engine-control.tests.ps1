@@ -542,6 +542,26 @@ A demo tool.
         Assert-FileExists (Join-Path $okproj '.vibe/hooks/Guard-Shell-Command.sh')
     }
 
+    Test-Case 'ok:false stdout stays valid JSON when a placeholder token contains a quote' {
+        # hardening plan Task 4: a {{...}} token is raw template text, so it may contain a
+        # quote, backslash or control char and lands in the unresolved array verbatim.
+        # Interpolating it unescaped emitted invalid JSON on stdout (pre-existing parity
+        # with the old engine). System.Text.Json is a strict RFC-8259 parser, so a raw
+        # quote inside the array fails the parse below.
+        $proj = Join-Path $tmp2 'p0-quoted-token'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        Write-P0Template 'quoted.template' "x={{A`"B}}`n"
+        $map = Write-P0Map 'map-quoted.json' 'quoted.template'
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "a token with a quote must be unresolved. output: $out"
+        $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
+        Assert-True (-not [string]::IsNullOrEmpty($okLine)) "ok:false line missing. output: $out"
+        $doc = [System.Text.Json.JsonDocument]::Parse($okLine)  # throws on invalid JSON
+        $names = @($doc.RootElement.GetProperty('unresolved').EnumerateArray() | ForEach-Object { $_.GetString() })
+        Assert-True ($names -contains 'A"B') "unresolved must carry the literal token, got: $($names -join ', ')"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }

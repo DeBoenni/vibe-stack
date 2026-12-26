@@ -1016,11 +1016,14 @@ if [[ -n $manifestOp ]]; then
 fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
+# Both stdout arrays are JSON-escaped: a placeholder token is template text, so it may
+# contain a quote, backslash or control char, and interpolating it raw emitted invalid
+# JSON (pre-existing parity with the old engine; hardened here per hardening plan Task 4).
 if [[ -s $work/unresolved.txt ]]; then
     u=''; uN=0
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ $uN -gt 0 ]]; then u+=","; fi
-        u+="\"$line\""
+        u+="\"$(json_err_escape "$line")\""
         uN=$((uN + 1))
     done < <(sort -u "$work/unresolved.txt")
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
@@ -1069,7 +1072,7 @@ fi
 seenJson=''; sjN=0
 while IFS= read -r line || [[ -n $line ]]; do
     if [[ $sjN -gt 0 ]]; then seenJson+=","; fi
-    seenJson+="\"${line%%$tab*}\""
+    seenJson+="\"$(json_err_escape "${line%%$tab*}")\""
     sjN=$((sjN + 1))
 done < <(sort -u "$work/seen.txt")
 if [[ $DryRun -eq 1 ]]; then dryJson=true; else dryJson=false; fi
