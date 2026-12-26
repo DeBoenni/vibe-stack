@@ -121,9 +121,9 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 ## 4. Task list
 
 ### Phase 0 — Verify the auto-approve question empirically
-- [ ] **Task 0.1:** Probe the installed build: under `--auto-approve`, does a `[tools.write_file].denylist` deny fire, and does a `pre_tool` hook deny fire? (The `vibe:vibe` skill doc and `app_server/approvals/gate.py` disagree; local runtime unverified.) Record the result in the plan.
+- [x] **Task 0.1:** Probe the installed build: under `--auto-approve`, does a `[tools.write_file].denylist` deny fire, and does a `pre_tool` hook deny fire? (The `vibe:vibe` skill doc and `app_server/approvals/gate.py` disagree; local runtime unverified.) Record the result in the plan.
   - Acceptance: written result per runtime (local + target), with the probe commands.
-  - Verification: manual probe on this machine; result appended to section 6.
+  - Verification: manual probe on this machine; result appended to section 6. **Done 2026-12-26 — result in section 6, answer 1.**
 
 ### Phase 1 — Instrument (option G) + perf budget
 - [ ] **Task 1.1:** `CONSTRAINTS.md`: add the hook perf budget row (builtin-only decision path, ≤1 spawn per hook run, word cap) per D6.
@@ -218,6 +218,27 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
    `--auto-approve`? Skill doc says no; `gate.py` (target runtime) checks builtin denylist
    denies before the bypass. **Answered:** "Yes, if possible." — run the Task 0.1 probe and
    record the result here.
+   **Probe result (2026-12-26, vibe 3.2.9, Windows/Git Bash, disk-verified).** Synthetic probe
+   project with `[tools.write_file] denylist = ["*denied-by-config*"]` in `.vibe/config.toml`
+   and a `pre_tool` hook (`match = "re:write_file|edit"`) denying any payload mentioning
+   `hook-denied`; each run asked the agent to write three files (`denied-by-config.txt`,
+   `hook-denied.txt`, `allowed-probe.txt` control) via
+   `vibe -p "…" --approval-policy <policy> --trust --max-turns 10 --time-limit 240`
+   (target runtime: `VIBE_EXPERIMENTAL_TARGET_RUNTIME=1` prepended — a project config cannot
+   set it, Vibe ignores it there):
+
+   | runtime | policy | config denylist | pre_tool hook deny |
+   |---|---|---|---|
+   | local (default) | `accept-edits` (control) | DENIED | DENIED |
+   | local (default) | `auto-approve` | **WRITTEN — denylist not consulted** | **DENIED** |
+   | target (`VIBE_EXPERIMENTAL_TARGET_RUNTIME=1`) | `auto-approve` | **DENIED** | **DENIED** |
+
+   The skill doc is right for the **local** runtime (auto-approve skips the denylist; the
+   denied-by-config file landed on disk); `gate.py`'s denylist-before-bypass order holds on
+   the **target** runtime. The `pre_tool` hook deny fires under auto-approve on **both**
+   runtimes — the hook layer is policy-independent, confirming ADR-011 D1's rationale, and
+   option D is the only layer that denies protected-dir file-tool writes under every probed
+   policy on the local runtime.
 2. **Option E admission threshold:** **Answered:** "Let's go with your proposal" — zero
    measured false positives on the Task 4.1 matrix (see D4 and Task 4.1).
 3. **Symlink targets in file-tool paths:** **Answered:** "Symlinks are not really a problem
