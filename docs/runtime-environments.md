@@ -50,6 +50,19 @@ Consequences of the rule:
   inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils and the engine
   fails with `dirname: command not found` (see [troubleshooting.md](troubleshooting.md)).
 
+### jq version variance (render engine)
+
+The render engine supports **jq >= 1.6** (the init probe floor; Debian 12 ships 1.6). jq 1.7
+changed number-literal preservation: jq 1.6 normalizes exponent-form numbers through IEEE
+doubles (`1e3` → `1000`), while jq 1.7+ preserves the literal (`1e3` → `1E+3`). Raw-class
+numeric values therefore render differently across the two jq lines — an accepted drift, narrow
+in practice (only exponent-form numbers in number-class values; recorded in the
+[jq-only render engine plan](plans/jq-only-render-engine/plan.md), OQ-3 answer and section
+6.12). This repo has no CI matrix (`.github/` does not exist), so the standing cross-version
+check is a manual run: on Debian, run the suite once against jq 1.6 and once against a jq 1.7+
+build. This replaces the old mawk/gawk variance run, which disappeared with the engine's awk
+elimination.
+
 ## Environments and usage examples
 
 The usage model is identical everywhere: install vibe-stack as a user-level **plugin**

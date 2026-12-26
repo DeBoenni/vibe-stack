@@ -1,10 +1,9 @@
 # Plan: jq-only render engine — eliminate awk from render-templates.sh
 
-> **Status: APPROVED — human decisions recorded in section 10; restarted on `feat/jq-only-render-engine-v2` from dev @ `43162d4` (post test-suite-performance merge).**
+> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — the render engine is jq-only (awk eliminated from the engine). Phases 0-2 and the Phase 3 docs tasks (3.3-3.5) are complete; Tasks 3.1 (`analyze-agents-md.sh` awk one-liner) and 3.2 (remaining hard-coupled test rewrites) are tracked in the task list.**
 > Promotes [docs/ideas/jq-only-render-engine.md](../../ideas/jq-only-render-engine.md) from idea to plan.
-> Supersedes [ADR-003](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) D1 (keep awk) and [ADR-010](../../adr/ADR-010-engine-awk-files-and-batched-parse.md) (ship awk files) upon acceptance;
+> Supersedes [ADR-003](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) D1 (keep awk) and [ADR-010](../../adr/ADR-010-engine-awk-files-and-batched-parse.md) (ship awk files);
 > ADR-003 D4 (golden-diff gate) carries over as the acceptance method, as ADR-008's consequences prescribe.
-> Branch: `feat/jq-only-render-engine-v2` (restarted from current dev; original branch `feat/jq-only-render-engine` was based on pre-Phase-3 engine architecture and its implementation commits were written against an engine that no longer exists).
 
 ## 1. Overview
 
@@ -28,9 +27,8 @@ ADR-003 (2026-12-21) rejected a rewrite with two arguments:
 2. **Semantic-drift argument** (~6 categories of subtle, security-relevant logic; a miss
    produces silent output corruption): **still stands** — this is the main risk (section 6).
 
-ADR-008's consequences already anticipate this follow-up: *"The render engine keeps awk (ADR-003
-stays in force); its rewrite is a separate follow-up plan after this simplification, with ADR-003's
-D4 golden-diff gate as the acceptance method at that point."*
+ADR-008's consequences anticipated this follow-up: the render engine's rewrite was named as a
+separate follow-up plan with ADR-003's D4 golden-diff gate as the acceptance method.
 
 ## 3. Current state — how awk is used in the engine
 
@@ -63,21 +61,20 @@ surface entirely. See Open Questions.)
 
 ### 4.2 Hard-coupled tests (break immediately, not silently)
 
-> **Note (restart 2026-12-26):** The test file references below are from the original plan
-> (base `cde2c8c`). On current dev, `test/templates.tests.ps1` was split into 11 group files
-> (`test/templates-01-*.tests.ps1` through `test/templates-11-*.tests.ps1`) by the
-> test-suite-performance merge. Line numbers have shifted; the hard-coupled tests now live
-> in the appropriate group files. Re-locate them during Task 0.
+The suite lives in group files (`test/templates-01-*.tests.ps1` through
+`test/templates-11-*.tests.ps1`). The hard-coupled tests found by the research:
 
-| Test | File:line | Coupling |
+| Test | File | Coupling |
 |---|---|---|
-| H-4 CRLF test | `test/templates.tests.ps1:2143–2170` | Builds an `awk` wrapper (`BINMODE=1`) on PATH to simulate binary-reading awk |
-| L-13 hashjoin tests | `test/templates.tests.ps1:2624–2698` | Regex-extract the `hashjoin.awk` heredoc from engine source, then `awk -f` |
-| M-3 ps-parse | `test/templates.tests.ps1:2492, 2573` | Uses `awk` to parse `ps` output in test helpers (engine-independent) |
+| H-4 CRLF test | `test/templates-10-pins.tests.ps1` | Builds an `awk` wrapper (`BINMODE=1`) on PATH to simulate binary-reading awk |
+| L-13 hashjoin tests | `test/templates-10-pins.tests.ps1` | Originally regex-extracted the `hashjoin.awk` heredoc; rewritten in Task 2.2 to invoke the shipped `scripts/jq/hashjoin.jq` directly |
+| M-3 ps-parse | `test/templates-10-pins.tests.ps1` | Uses `awk` to parse `ps` output in test helpers (engine-independent) |
+
+Task 3.2 tracks the remaining rewrites against the jq-only implementation.
 
 ### 4.3 Behavior-pinned tests (the safety net — ~87 of 120 Test-Case blocks)
 
-`test/templates.tests.ps1` pins the engine's observable behavior across: re-init protection,
+The `test/templates-*.tests.ps1` group files pin the engine's observable behavior across: re-init protection,
 adopt mode, dry run, unresolved-placeholder abort-before-write, `bash -n` guard, LF-only `.sh`,
 manifest sha256/class substrate, byte-identical copies, H-1 validation-class matrix,
 L-3/L-9/L-17 parser hardening, M-8 `\uXXXX` decode, CRLF/LF forcing, signal handling, rendered-hook
@@ -242,7 +239,7 @@ outside awk; it is also platform-dependent today (mawk vs gawk). The new engine 
 install-map document order (deterministic); `test/golden-diff.sh` compares both sides with the
 files array sorted by path. Every other byte stays byte-exact.
 
-**Accepted drifts (recorded during Phase 1 v2 code review; do not "fix"):**
+**Accepted drifts (recorded during Phase 1-2 code review; do not "fix"):**
 
 - **Duplicate keys: jq last-wins.** jq parses semantically, so `{"a":1,"a":2}` collapses
   to `{"a":2}` before validation sees it — the old awk parser emitted both occurrences
@@ -260,6 +257,17 @@ files array sorted by path. Every other byte stays byte-exact.
   all four JSON inputs are objects at root. (Note: `0` matches the placeholder name
   regex `^[A-Z0-9_]+$`; a future stack template containing `{{0}}` would read
   root-array values.json entries, which the old engine could not. Inert today.)
+- **NUL in template truncates the line (F1).** Bash cannot carry NUL bytes in variables, so a
+  template containing a raw NUL silently truncates the affected line at the NUL. Low
+  reachability: no shipped template contains NUL and values.json cannot inject one (values
+  are validated). Accepted.
+- **CRLF preservation for non-.sh targets on Git Bash (F2).** CRLF templates now keep CRLF in
+  non-`.sh` output where the old engine normalized to LF (`.sh` targets still get LF).
+  Matches the pinned H-4 binary-read contract; no shipped template contains CR, so no
+  current output changes. Accepted.
+- **Undecodable quoted tokens render UNRESOLVED (fail-closed)** instead of aborting with a
+  PARSE_ERROR, and **empty TSV keys are skipped**. Declared drifts from the Phase 2 renderer
+  review. Accepted.
 - **Empty/whitespace/multi-document inputs.** Rejected fail-closed via the slurp-mode
   length check (code-review Critical fix, Phase 1) — this restores the old parser's
   strictness, it is not a drift.
@@ -303,31 +311,16 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 
 ### Phase 0: Preparation (no engine changes)
 
-> **Restart note:** Tasks 0.1–0.3 were completed on the original branch against the pre-Phase-3
-> engine. They must be redone against the current dev engine (shipped awk files + batched parse
-> driver). The golden-diff script is carried over but needs verification against the new engine.
-
 - [x] **Task 0.1: Create the golden-diff script** (`test/golden-diff.sh`).
   Renders full install map + adopt + dry-run with old engine (pinned pre-rewrite ref) and new engine
   into two temp dirs; `diff -r` must be empty; JSON summaries, exit codes, error messages compared.
-  **Acceptance:** script exists, runs, passes against the current (unmodified) engine.
-  *(Done on v2: re-pinned GOLDEN_REF to dev head `43162d4`; the script now extracts the whole
-  `skills/vibe-stack-init/scripts/` tree from the pinned ref — the engine loads `awk/*.awk` via
-  `$ScriptDir/awk` (ADR-010 shipped files), so extracting only render-templates.sh is insufficient.
-  9/9 scenarios pass against the unmodified engine; proven non-vacuous by a one-byte mutation
-  ("written"→"writtenX" in the ok:true summary) which failed 5/9 scenarios.)*
+  **Acceptance:** script exists, runs, passes against the unmodified engine.
 - [x] **Task 0.2: Add coverage-gap tests** for untested behaviors the rewrite depends on:
   `mydefault:` boundary (6.5), `ref:` lookups in isolation (6.4), HTML comment-default extraction,
   fixpoint 10-pass cap + cyclic placeholders (6.6), complete summary JSON schema.
-  **Acceptance:** new tests pass against the current engine.
-  *(Done on v2: 10 Phase 0 pins ported into `test/templates-04-engine-control.tests.ps1`; the H-1
-  trailing-newline regression test (six per-class vectors + raw-class byte-exact control) ported
-  into `test/templates-05-validation-h1.tests.ps1`. Suite 151/0 against the unmodified engine.
-  The M-8 test update (decision 1: non-ASCII → UTF-8) is deliberately NOT applied yet — it is the
-  failing-first test for Phase 1 Task 1.1 and lands with the jq parser change.)*
+  **Acceptance:** new tests pass against the unmodified engine.
 - [x] **Task 0.3: Human decision on non-ASCII `\uXXXX`** (6.1) and `analyze-agents-md.sh` scope (4.1).
   **Acceptance:** decisions recorded in this plan's Open Questions section.
-  *(Decisions carried over — see section 10 Answers.)*
 
 ### Checkpoint: Phase 0
 - [x] Golden-diff script passes against current engine (9/9, non-vacuous proven by mutation)
@@ -343,31 +336,13 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
   check. Keep NUL pre-check. Keep `ok:false` error contract.
   **Acceptance:** golden diff passes; L-9 test suite passes; M-8 tests pass (or are updated per
   the 6.1 decision).
-  *(Done on v2: json_to_tsv uses unfiltered `paths` + explicit type select + `@json`;
-  explicit key-control-char and decoded-NUL (fail-closed, answer 6) checks in the jq
-  program. The parse-inputs.awk driver (one awk process for all four inputs) is replaced
-  by per-input json_to_tsv calls — the output redirection creates each TSV when its
-  parse starts, preserving the M-3 anchor semantics. decode_token (nameref out-param,
-  in-process, zero forks) replaces the old branch's decode_token_to sentinel approach.
-  jsonlib.awk remains only for render.awk's unescape() until Phase 2. M-8 test updated
-  per answer 1. Rendered-manifest validation switched from json.awk to `jq empty`.)*
 - [x] **Task 1.2: Replace plan.awk with jq `-Rn` or bash `while read`.**
   Emits entries in install-map document order (section 10 answer 5; the old gawk hash order is
   unreproducible and the gate normalizes files-array order).
   **Acceptance:** golden diff passes; install-map integrity test passes.
-  *(Done on v2: bash associative arrays (planMode/planSrc/planTgt/planClass) over map.tsv,
-  emitting in ascending entry-index order via `sort -n`. Fields decoded with decode_token.
-  The parse driver's in-process run_plan is replaced by this bash builder.)*
 - [x] **Task 1.3: Replace validate.awk with jq (or bash).**
   All ADR-005 D1/D4 classes, L-17, L-3, heredoc-EOF rules reproduced.
   **Acceptance:** golden diff passes; H-1 validation matrix tests pass; L-3/L-17 tests pass.
-  *(Done: bash classof + validate_values mirror validate.awk rule-for-rule. Security-auditor
-  review caught a HIGH regression in the first bash version — bare $(...) decode stripped
-  trailing newlines so validation checked a different string than the renderer substituted
-  ({"DEFAULT_BRANCH": "main\n"} bypassed refname and rendered a dead deny rule) — fixed with
-  decode_token_to (nameref + sentinel suffix) at all decode sites, plus json_err_escape on the
-  interpolated name in ok:false messages (audit LOW) and a per-class trailing-newline regression
-  test. Auditor re-verification requested. Suite 138/0, gate 9/9.)*
 
 ### Checkpoint: Phase 1
 - [x] Golden diff passes (9/9; err-badjson stderr differs in parser detail text only — advisory)
@@ -384,26 +359,15 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 ### Phase 2: Template rendering → bash (render.awk)
 
 - [x] **Task 2.1: Replace render.awk with a batched bash renderer.**
-  *(Done: commit c7a2ca0. In-process bash renderer (render_batch/render_job/render_pass/
-  render_lookup/render_extract_defaults) replicating render.awk rule-for-rule. Zero spawns
-  in the render loop; decode_token replaces unescape(). render.awk + jsonlib.awk deleted.
-  Interrogator adversarial review: 90 deterministic cases + 500 fuzz rounds, all byte-exact
-  vs the old awk renderer. Two findings documented: F1 (NUL in template silently truncates
-  the line — bash cannot carry NUL; low reachability, no shipped template contains NUL,
-  values.json cannot inject one) and F2 (CRLF templates on Git Bash now preserve CRLF for
-  non-.sh targets — matches the pinned H-4 binary-read contract; no shipped template
-  contains \r). Two declared drifts: undecodable quoted tokens → UNRESOLVED (fail-closed)
-  instead of PARSE_ERROR abort; empty TSV keys skipped.)*
+  In-process bash renderer replicating render.awk rule-for-rule; zero spawns in the render
+  loop; render.awk + jsonlib.awk deleted. Findings and declared drifts are recorded in
+  section 6.12 (F1, F2, undecodable-token and empty-key drifts).
 - [x] **Task 2.2: Replace hashjoin.awk with jq `-Rn`.**
-  *(Done: commit 93af16d. Shipped as scripts/jq/hashjoin.jq (real file, JQDIR check —
-  consistent with ADR-010's shipped-file pattern and the pinned missing-file test).
-  26-case differential vs old hashjoin.awk: byte-exact. L-13 tests rewritten to invoke
-  hashjoin.jq directly. Discovery: winget jq 1.8.2 rejects /regex/ literals — string-form
-  regexes used for portability.)*
+  Shipped as `scripts/jq/hashjoin.jq` (real file, JQDIR check — consistent with ADR-010's
+  shipped-file pattern and the pinned missing-file test); the L-13 tests invoke it directly.
+  String-form regexes are used for portability (winget jq 1.8.2 rejects `/regex/` literals).
 - [x] **Task 2.3: Replace all ~20 inline awk one-liners with bash builtins.**
-  *(Done: commit 93af16d. All ~10 inline awks → in-process bash (while read, associative
-  arrays, string builds, render_split_log helper). Zero awk invocations remain in
-  render-templates.sh. scripts/awk/ directory deleted.)*
+  Zero awk invocations remain in render-templates.sh; the `scripts/awk/` directory is deleted.
 
 ### Checkpoint: Phase 2
 - [x] Golden diff passes (9/9)
@@ -413,24 +377,25 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
   1579 ms vs jq-only 1949 ms — +370 ms (+23%)**. The regression is isolated to the bash
   renderer's line-processing floor on MSYS (awk is C-speed; bash read/mapfile is ~5x slower
   per byte). The batched shape is preserved (zero spawns in the render loop). Task 2.3
-  recovered -2.2% by eliminating ~10 awk spawns. **Performance trade-off decision:** the
-  plan's #1 risk is semantic drift (silent corruption); the implementer prioritized
-  correctness over speed and declined riskier optimizations that would introduce rendered-
-  output drift. +23% is presented for human decision: accept as the cost of awk
-  elimination, or fund riskier optimization (known-directive-line fast paths, documented
-  trailing-blank-line drift for $(<file) slurp).
+  recovered -2.2% by eliminating ~10 awk spawns. **Decision:** +23% accepted by the human as
+  the cost of awk elimination; riskier optimizations (known-directive-line fast paths,
+  `$(<file)` slurp with its documented trailing-blank-line drift) declined to avoid
+  rendered-output drift — the plan's #1 risk is semantic drift (silent corruption), so
+  correctness was prioritized over speed.
 
 ### Phase 3: Cleanup and docs
 
 - [ ] **Task 3.1: Decide and execute `analyze-agents-md.sh:115`** (per Task 0.3 decision).
 - [ ] **Task 3.2: Rewrite hard-coupled tests** (H-4 CRLF harness, L-13 heredoc extraction,
   M-3 ps-parse) against the new implementation.
-- [ ] **Task 3.3: Update all docs** (section 4.4 table): supersede ADR-003, update ADR-008
+- [x] **Task 3.3: Update all docs** (section 4.4 table): supersede ADR-003, update ADR-008
   consequences, AGENTS.md, docs/README.md, security-checklist.md dogfood copy, engine header,
   CHANGELOG, troubleshooting.md, Guard-Shell-Command.sh.template comment.
-- [ ] **Task 3.4: Update the idea doc status** from "Idea" to "Implemented" and archive.
-- [ ] **Task 3.5: Convert the standing "Debian mawk run" gate** into a jq-variance run
-  (test jq 1.6 vs 1.7+ on Debian).
+- [x] **Task 3.4: Update the idea doc status** from "Idea" to "Implemented" and archive.
+- [x] **Task 3.5: jq-variance note** — the standing "Debian mawk run" gate is replaced by a
+  documented jq-variance run (jq 1.6 vs 1.7+ number-literal preservation; see the OQ-3 answer
+  and section 6.12). With no CI (`.github/` absent) it is recorded as a manual-run note in
+  `docs/runtime-environments.md`.
 
 ### Checkpoint: Complete
 - [ ] All acceptance criteria met
@@ -478,7 +443,7 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 1. Accept jq's UTF-8 decoding as it is more correct.
 2. Include the one-liner in `analyze-agents.md.sh`.
 3. We will work on that while implementation.
-   **Answered during Phase 1 (v2):** the jq program uses only jq >= 1.5 features
+   **Answered during Phase 1:** the jq program uses only jq >= 1.5 features
    (`paths`, `getpath`, `any/2`, `explode`, `error`, `@json`, `//`, slurp mode `-s`) —
    no probe extension needed for features. **However**, number-literal preservation
    differs between jq 1.6 (IEEE-double normalization: `1e3`→`1000`) and jq 1.7+
@@ -491,7 +456,7 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
    platform); the drift is narrow (only exponent-form numbers in number-class
    values — unusual in practice) and recorded here. The init probe continues
    to target jq >= 1.6.
-4. Plan approved to be implemented in the branch `feat/jq-only-render-engine`
+4. Plan approved; implemented on branch `feat/jq-only-render-engine-v2`
 5. **File order in manifest/summary (raised during Phase 1 design):** the old engine's plan /
    manifest / summary file order is gawk hash-iteration order (verified: manifest files[0] is
    not the map's first entry) and is unreproducible outside awk. **Decision:** the new engine
@@ -502,7 +467,7 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 ## 11. References
 
 - [Idea: jq-only render engine](../../ideas/jq-only-render-engine.md)
-- [ADR-003: Keep awk, batch don't rewrite](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) (to be superseded)
+- [ADR-003: Keep awk, batch don't rewrite](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) (superseded by this plan; D4 carries over)
 - [ADR-004: LF EOL pin and manifest hashing](../../adr/ADR-004-lf-eol-pin-and-manifest-hashing.md)
 - [ADR-005: Render-time value validation](../../adr/ADR-005-render-time-value-validation.md)
 - [ADR-008: jq required, bash >= 5.2 floor](../../adr/ADR-008-jq-required-bash-floor.md)

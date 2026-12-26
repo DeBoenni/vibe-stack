@@ -1,6 +1,11 @@
 # ADR-010: Ship engine awk programs as files; batch parse and manifest spawns
 
-**Status:** Accepted (2026-12-25)
+**Status:** Superseded by the [jq-only render engine plan](../plans/jq-only-render-engine/plan.md)
+(implemented on branch `feat/jq-only-render-engine-v2`): the shipped awk files are gone —
+`skills/vibe-stack-init/scripts/awk/` is deleted, the hash join lives on as the shipped jq
+program `skills/vibe-stack-init/scripts/jq/hashjoin.jq` (same shipped-file pattern, JQDIR
+check), and all other awk logic moved to jq and in-process bash. ADR-003's D4 golden-diff gate
+carried over as the acceptance method. The record below is kept for the decision trail.
 
 **Related:** [ADR-003](ADR-003-keep-awk-batch-dont-rewrite.md) (batch-don't-rewrite
 paradigm, D4 golden-diff gate), [ADR-005](ADR-005-render-time-value-validation.md)
