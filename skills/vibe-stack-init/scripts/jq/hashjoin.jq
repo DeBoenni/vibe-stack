@@ -12,11 +12,9 @@
 # jq adds its own line terminator per output. Regexes are string-form: some jq builds
 # (the Windows winget package) reject /literal/ regex syntax.
 #
-# The record is built as an object and serialized with tojson, so jq owns the escaping:
-# quote, backslash, newline and every other C0 byte come out as JSON escapes, which keeps
-# the one-record-per-line transport intact even if a field ever carries one. (The awk
-# original escaped only backslash and quote and relied on the field validation to reject
-# TAB/CR/LF; a control byte outside those three would have made an invalid JSON line.)
+# Build the record as an object and let tojson escape it: a hand-rolled escaper (backslash
+# and quote only, like the awk original's) let any other C0 byte break the one-record-per-line
+# transport the caller parses.
 
 def records: split("\n") | if .[-1] == "" then .[:-1] else . end;
 
