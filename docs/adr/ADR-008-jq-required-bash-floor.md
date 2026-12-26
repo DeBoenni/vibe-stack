@@ -9,8 +9,9 @@ the jq-optional decision of `docs/plans/bash-project-surface/bash-modernization-
 (Numbered ADR-008 because ADR-007 is the slice-8 protected-dir record; the simplification
 plan's references to "ADR-007" for this decision mean this record.)
 
-**Related:** [ADR-003](ADR-003-keep-awk-batch-dont-rewrite.md) (the render engine keeps awk in
-this change; its rewrite is a separate follow-up plan), [ADR-006](ADR-006-deny-matrix-semantics.md)
+**Related:** [ADR-003](ADR-003-keep-awk-batch-dont-rewrite.md) (superseded by the
+[jq-only render engine plan](../plans/jq-only-render-engine/plan.md), the follow-up rewrite this
+ADR named), [ADR-006](ADR-006-deny-matrix-semantics.md)
 (deny-matrix semantics unchanged).
 
 ## Context
@@ -88,9 +89,13 @@ The human accepted this on 2026-12-22; the H-2 evidence carries the decision.
 - One hook-side JSON implementation; `lib.sh` roughly halves; one jq call per hook run.
 - Hooks drop from 7 to 5 (Validate-Subagent-Spawn and Review-Verdict-Notice no longer
   rendered; Session-Context kept per D4).
-- The render engine keeps awk (ADR-003 stays in force); its rewrite is a separate follow-up
-  plan after this simplification, with ADR-003's D4 golden-diff gate as the acceptance method
-  at that point. The Debian (mawk) run remains a standing gate for the engine awk.
+- The render engine is jq-only: the follow-up rewrite plan named here was executed on
+  `feat/jq-only-render-engine-v2` and superseded ADR-003 — JSON parsing, values validation,
+  and the manifest hash join run in jq, template text substitution in in-process bash, and
+  `skills/vibe-stack-init/scripts/awk/` is deleted. ADR-003's D4 golden-diff gate carried over
+  as the acceptance method (automated in `test/golden-diff.sh`). The standing Debian run now
+  gates jq version variance (1.6 vs 1.7+ number-literal preservation) instead of awk variance
+  (mawk vs gawk) — see `docs/runtime-environments.md`.
 - Rendered hooks and `hooks.toml` are project-owned and never overwritten: projects
   initialized before this change must re-render their hooks (or hand-edit them) when
   updating — the refreshed generic `lib.sh` no longer provides the JSON helpers the old

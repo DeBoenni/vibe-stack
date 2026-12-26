@@ -112,6 +112,11 @@ else
     emit DEFAULT_BRANCH missing 'no project root / not a git repo; interview asks'
 fi
 printf ','
-awk 'NR > 1 { printf "," } { printf "%s", $0 }' "$tmp"
+# Comma-join the JSONL result lines: ',' before every line but the first.
+sep=''
+while IFS= read -r line || [[ -n $line ]]; do
+    printf '%s%s' "$sep" "$line"
+    sep=','
+done < "$tmp"
 printf ']\n'
 exit 0

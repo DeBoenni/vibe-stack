@@ -73,7 +73,7 @@ Resolve first, then decide — and treat the result as a candidate, not as autho
 ## Dependency security
 
 - No runtime downloads or installs: hooks need bash >= 5.2, jq and git (all other work is bash
-  builtins); the render engine keeps awk (ADR-003)
+  builtins); the render engine is jq-only (bash >= 5.2, jq >= 1.6, coreutils; ADR-003 superseded)
 - Repo tooling needs pwsh 7+ only; the test suite has no module dependencies (no Pester)
 - `references/` content is vendored source material, not a dependency; nothing is downloaded,
   installed or updated at runtime — that stays with the user

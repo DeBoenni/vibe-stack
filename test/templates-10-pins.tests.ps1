@@ -566,11 +566,17 @@ EOF
         Assert-Equal 0 $hits.Count "empty-array idiom sites remain: $($hits -join '; ')"
     }
 
-    Test-Case 'CRLF template renders without \r\r corruption on a binary-reading awk (audit H-4)' {
-        # Git Bash's awk reads files in text mode (strips \r), which hides the \r\r corruption
-        # on Windows; Linux/WSL/macOS awks read binary and keep the \r. The gawk BINMODE=1
-        # wrapper below simulates a binary-reading awk. Fixture stack files are written LF by
-        # this test; only the template is CRLF — the input the engine must survive.
+    Test-Case 'CRLF template renders without \r\r corruption (audit H-4)' {
+        # H-4 regression pin, re-pointed at the bash renderer after the jq-only rewrite
+        # (plan Phase 2): the engine no longer reads templates through an external
+        # text-mode filter, so the CRLF contract is verified directly against the
+        # renderer — a CRLF template must render a non-.sh target with single-CRLF
+        # endings (no \r\r) and a .sh target with LF. Fixture stack files are written
+        # LF by this test; only the template is CRLF — the input the engine must survive.
+        # The second template pins the stray-CR half of the contract (hardening plan
+        # Task 2, decision D2): a line ending \r\r\n must not render as \r\r\n — the
+        # extra CR is collapsed, so the output is still single-CRLF. Feeding only pure
+        # CRLF left the "no \r\r" assertion unable to fail.
         $fs = Join-Path $tmp2 'crlfstack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
@@ -580,30 +586,26 @@ EOF
             [System.IO.File]::WriteAllText((Join-Path $fs $f), $lf, [System.Text.UTF8Encoding]::new($false))
         }
         [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "alpha`r`nbeta`r`n", [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/y.template'), "gamma`r`r`ndelta`r`n", [System.Text.UTF8Encoding]::new($false))
         $cmap = Join-Path $tmp2 'crlf-map.json'
         $mapJson = @{ entries = @(
             @{ source = 'scratch/x.template'; target = 'out.md'; mode = 'render'; class = 'template' }
             @{ source = 'scratch/x.template'; target = 'tool.sh'; mode = 'render'; class = 'template' }
+            @{ source = 'scratch/y.template'; target = 'stray.md'; mode = 'render'; class = 'template' }
         ) } | ConvertTo-Json -Depth 5 -Compress
         [System.IO.File]::WriteAllText($cmap, $mapJson, [System.Text.UTF8Encoding]::new($false))
-        $realAwk = (Invoke-BashArgs @('-c', 'command -v awk') | Out-String).Trim()
-        $wrapDir = Join-Path $tmp2 'binmode-awk'
-        New-Item -ItemType Directory -Path $wrapDir -Force | Out-Null
-        $wrapper = Join-Path $wrapDir 'awk'
-        $wrapperContent = "#!/usr/bin/env bash`n" + ('exec "{0}" -v BINMODE=1 "$@"' -f $realAwk) + "`n"
-        [System.IO.File]::WriteAllText($wrapper, $wrapperContent, [System.Text.UTF8Encoding]::new($false))
-        $null = Invoke-BashArgs @('-c', "chmod +x '$(ConvertTo-BashPath $wrapper)'") 2>&1 | Out-String
-        Assert-Equal 0 $LASTEXITCODE "chmod +x on the awk wrapper failed"
         $cproj = Join-Path $tmp2 'crlfproj'
         New-Item -ItemType Directory -Path $cproj -Force | Out-Null
-        $cmd = "export PATH='$(ConvertTo-BashPath $wrapDir)':`"`$PATH`"; exec bash '$(ConvertTo-BashPath $engine)' -StackRoot '$(ConvertTo-BashPath $fs)' -ProjectRoot '$(ConvertTo-BashPath $cproj)' -Map '$(ConvertTo-BashPath $cmap)'"
-        $out = Invoke-BashArgs @('-c', $cmd) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $cproj, '-Map', $cmap) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "engine exit code. output: $out"
         $md = [System.IO.File]::ReadAllText((Join-Path $cproj 'out.md'))
         Assert-False ($md.Contains("`r`r")) "non-.sh target from a CRLF template contains \r\r: $($md -replace "`r", '<CR>' -replace "`n", '<LF>')"
         Assert-Equal "alpha`r`nbeta`r`n" $md 'non-.sh target keeps single-CRLF line endings'
         $sh = [System.IO.File]::ReadAllText((Join-Path $cproj 'tool.sh'))
         Assert-Equal "alpha`nbeta`n" $sh '.sh target is written with LF endings'
+        $stray = [System.IO.File]::ReadAllText((Join-Path $cproj 'stray.md'))
+        Assert-False ($stray.Contains("`r`r")) "stray-CR target contains \r\r: $($stray -replace "`r", '<CR>' -replace "`n", '<LF>')"
+        Assert-Equal "gamma`r`ndelta`r`n" $stray "a stray extra CR (line ending \r\r\n) collapses to a single CRLF: $($stray -replace "`r", '<CR>' -replace "`n", '<LF>')"
     }
 
     Test-Case 'M-3: SIGTERM mid-render exits 143 and writes no partial project (render-templates.sh)' {
@@ -613,8 +615,8 @@ EOF
         # The fix under test: EXIT-only cleanup trap plus trap 'exit 129' HUP /
         # 'exit 130' INT / 'exit 143' TERM.
         # The huge but VALID -Defaults file passes the engine's -f check (a FIFO would not)
-        # and json.awk parses it char-by-char for many seconds, giving a deterministic
-        # mid-render window in the staging phase.
+        # and jq needs many seconds to parse it, giving a deterministic mid-render
+        # window in the staging phase.
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-m3a-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
@@ -634,9 +636,15 @@ pid=$!
 # there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
 # ($2=PID, $3=PPID).
 kids_of() {
-  local out
-  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
-  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  local out='' pid='' ppid='' rest=''
+  while read -r pid ppid rest; do
+    [[ $ppid == "$1" ]] && out+="$pid "
+  done < <(ps -ax -o pid=,ppid= 2>/dev/null)
+  if [[ -z $out ]]; then
+    while read -r _uid pid ppid rest; do
+      [[ $ppid == "$1" ]] && out+="$pid "
+    done < <(ps -ef 2>/dev/null)
+  fi
   [[ -n $out ]] && printf '%s\n' $out
   return 0
 }
@@ -715,9 +723,15 @@ pid=$!
 # there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
 # ($2=PID, $3=PPID).
 kids_of() {
-  local out
-  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
-  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  local out='' pid='' ppid='' rest=''
+  while read -r pid ppid rest; do
+    [[ $ppid == "$1" ]] && out+="$pid "
+  done < <(ps -ax -o pid=,ppid= 2>/dev/null)
+  if [[ -z $out ]]; then
+    while read -r _uid pid ppid rest; do
+      [[ $ppid == "$1" ]] && out+="$pid "
+    done < <(ps -ef 2>/dev/null)
+  fi
   [[ -n $out ]] && printf '%s\n' $out
   return 0
 }
@@ -767,7 +781,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
-    Test-Case 'L-13: hashjoin.awk unescapes GNU sha256sum escaped filenames when joining' {
+    Test-Case 'L-13: hashjoin.jq unescapes GNU sha256sum escaped filenames when joining' {
         # Regression test for audit finding L-13 (pre-fix: hashjoin parsed sha256sum output with
         # fixed-width substr($0,1,64)/substr($0,67), which breaks on GNU sha256sum's
         # escaped-filename form (line starts with \, backslashes in the name doubled) — the join
@@ -775,16 +789,16 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         # docs/analyses/bash-project-surface-audit.md. The fix under test: strip a leading \,
         # parse hash/name at the same offsets, unescape \\ -> \ and \n -> newline left-to-right.
         # Real backslash filenames cannot exist on Windows, so the sha256sum output is simulated
-        # as text. awk is run through bash -c because Invoke-BashArgs invokes bash itself (bash
-        # has no awk -F/-f flags); the awk argv is exactly -F'\t' -f <awk> <hashes> <write.tsv>
-        # as the engine uses. Case (a) is a pin (passes pre- and post-fix), case (b) is red
+        # as text. jq is run through bash -c because Invoke-BashArgs invokes bash itself; the
+        # argv is exactly what the engine uses: jq -Rnr -f <jq> --rawfile hashes <hashes>
+        # --rawfile writes <write.tsv>. Case (a) is a pin (passes pre- and post-fix), case (b) is red
         # pre-fix; the join-miss abort behavior is covered by the next test.
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
-            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
-            Assert-FileExists $awkFile
+            # the shipped hashjoin.jq (the engine loads it from scripts/jq next to itself)
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             # (a) control: normal filename — joins correctly pre- and post-fix (pin)
@@ -793,7 +807,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             $writeA = Join-Path $t 'write-a.tsv'
             [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
             [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outA = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeA) 2>&1 | Out-String
+            $outA = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeA) 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "control exit. output: $outA"
             $docA = [System.Text.Json.JsonDocument]::Parse($outA.Trim())
             Assert-Equal $knownHash $docA.RootElement.GetProperty('sha256').GetString() 'control: a normal filename joins to the correct sha256'
@@ -804,7 +818,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             $writeB = Join-Path $t 'write-b.tsv'
             [System.IO.File]::WriteAllText($hashesB, ('\' + $knownHash + '  back\\slash.txt' + "`n"), [System.Text.UTF8Encoding]::new($false))
             [System.IO.File]::WriteAllText($writeB, "copy`tback\slash.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outB = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesB, $writeB) 2>&1 | Out-String
+            $outB = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesB, $writeB) 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "escaped-form exit. output: $outB"
             $docB = [System.Text.Json.JsonDocument]::Parse($outB.Trim())
             Assert-Equal $knownHash $docB.RootElement.GetProperty('sha256').GetString() 'escaped filename must unescape and join to the correct sha256 (pre-fix: empty)'
@@ -813,19 +827,19 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
-    Test-Case 'L-13: hashjoin.awk aborts non-zero naming the path on a join miss' {
+    Test-Case 'L-13: hashjoin.jq aborts non-zero naming the path on a join miss' {
         # Regression test for audit finding L-13, second behavior (pre-fix: a write.tsv source
         # path with no hashes.txt entry passed silently — exit 0 and "sha256":"" in the emitted
         # files.jsonl line); see docs/analyses/bash-project-surface-audit.md. The fix under
         # test: abort non-zero with a stderr message naming the path when a source has no hash
         # entry. Same simulated-input setup as the previous test (real backslash filenames
-        # cannot exist on Windows; awk runs through bash -c — see the previous test).
+        # cannot exist on Windows; jq runs through bash -c — see the previous test).
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13b-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
-            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
-            Assert-FileExists $awkFile
+            # the shipped hashjoin.jq (the engine loads it from scripts/jq next to itself)
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             $absA = '/tmp/l13-control/a.txt'
@@ -835,9 +849,34 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             # with a stderr message naming the path (pre-fix: exit 0, silent empty sha256)
             $writeC = Join-Path $t 'write-c.tsv'
             [System.IO.File]::WriteAllText($writeC, "copy`t/tmp/l13-control/missing.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outC = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeC) 2>&1 | Out-String
+            $outC = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeC) 2>&1 | Out-String
             Assert-True ($LASTEXITCODE -ne 0) "a join miss must abort non-zero (pre-fix: exit 0). output: $outC"
             Assert-True ($outC.Contains('/tmp/l13-control/missing.txt')) "the abort message must name the missing path. output: $outC"
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Test-Case 'hashjoin.jq serializes a field carrying a control byte as valid JSON' {
+        # A field carrying a C0 byte the field check does not enumerate (0x01) must still emit
+        # exactly one valid JSON record: the summary and the manifest both parse this line.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-hjctl-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
+            $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
+            $absA = '/tmp/hjctl/a.txt'
+            $hashesA = Join-Path $t 'hashes.txt'
+            # class carries 0x01 — allowed past the engine's TAB/CR/LF field check
+            $writeA = Join-Path $t 'write.tsv'
+            [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tst$([char]1)ack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeA) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "exit. output: $out"
+            Assert-True ($out -notmatch [regex]::Escape([string][char]1)) 'no raw control byte may reach the emitted line'
+            $doc = [System.Text.Json.JsonDocument]::Parse($out.Trim())
+            Assert-Equal "st$([char]1)ack" $doc.RootElement.GetProperty('class').GetString() 'the control byte must survive the round trip as an escape'
         } finally {
             Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
         }

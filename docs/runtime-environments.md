@@ -50,6 +50,19 @@ Consequences of the rule:
   inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils and the engine
   fails with `dirname: command not found` (see [troubleshooting.md](troubleshooting.md)).
 
+### jq version variance (render engine)
+
+The render engine supports **jq >= 1.6** (the init probe floor; Debian 12 ships 1.6). jq 1.7
+changed number-literal preservation: jq 1.6 normalizes exponent-form numbers through IEEE
+doubles (`1e3` → `1000`), while jq 1.7+ preserves the literal (`1e3` → `1E+3`). Raw-class
+numeric values therefore render differently across the two jq lines — an accepted drift, narrow
+in practice (only exponent-form numbers in number-class values; recorded in the
+[jq-only render engine plan](plans/jq-only-render-engine/plan.md), OQ-3 answer and section
+6.12). This repo has no CI matrix (`.github/` does not exist), so the standing cross-version
+check is a manual run: on Debian, run the suite once against jq 1.6 and once against a jq 1.7+
+build. This replaces the old mawk/gawk variance run, which disappeared with the engine's awk
+elimination.
+
 ## Environments and usage examples
 
 The usage model is identical everywhere: install vibe-stack as a user-level **plugin**
@@ -98,6 +111,17 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).
 - **Line endings:** the render engine writes `*.sh` targets with LF (a CRLF shebang/interpreter
   line breaks under bash); the repo pins this with `.gitattributes` (`*.sh text eol=lf`).
+- **Render-engine speed on MSYS.** A full render of the shipped install map (136 files) costs
+  roughly 1.6 s with the pre-rewrite awk engine and 2.1–2.8 s with the jq-only bash engine on
+  Git Bash/MSYS — an accepted cost of about **+25–30%**, not a fixed percentage: interleaved
+  A/B runs on the same 20-core Windows host measured 1549–1770 ms vs 2076–2155 ms in one
+  session and 2.6–2.8 s for the new engine in another, and the earlier rewrite A/B recorded
+  +23% (1847 → 2266 ms). Treat the band as host-load dependent; the decision (accept the cost
+  of dropping awk) is fixed, the number is not a threshold. The limiter is bash line
+  processing on MSYS, not jq: swapping only the escaping/loop internals moves the total by
+  less than the run-to-run spread. Per-platform reference: **no Linux numbers yet** —
+  measuring them needs jq in WSL (`apt-get install -y jq`), so they are not recorded here
+  rather than quoted from MSYS.
 - **Regexes:** ERE only, case-insensitivity via `grep -i` or `[[ =~ ]]` (both ERE), word
   boundaries via `\<`/`\>` (GNU and BSD grep both support these; `\b` does not work on macOS).
 - **Repo tooling (this repo): ps1** under `test/`, run with
