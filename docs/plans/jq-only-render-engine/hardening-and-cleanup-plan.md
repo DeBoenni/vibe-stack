@@ -35,22 +35,28 @@ proved non-vacuous under mutation.
 
 ### Phase 1 — Close the review findings (all small, independent)
 
-- [ ] **Task 1: Pin the full stack-authored-name ban.** Extend the `TOOL_PERMISSIONS`
+- [x] **Task 1: Pin the full stack-authored-name ban.** Extend the `TOOL_PERMISSIONS`
   matrix test in `test/templates-05-validation-h1.tests.ps1:258` to `PERSONA_SCOPE` and
   `ACTIVE_MODEL_LINE` (banned at `render-templates.sh:332` but currently unpinned — a
   mutation removing `PERSONA_SCOPE` from the `case` pattern produced 0 failures).
   **Acceptance:** values.json with either name exits 1 with the `ok:false` contract and
   writes nothing; removing a name from the pattern fails the suite. **Files:** 1 test
   file. **Scope:** XS. **Depends:** none.
+  *(Done: one matrix test over all three names, asserting the exact ok:false line and
+  "nothing written" per name; mutation-verified — dropping `PERSONA_SCOPE` from the case
+  pattern now fails the group.)*
 
-- [ ] **Task 2: Fix the stray-CR (`\r\r`) regression and make H-4 non-vacuous** (D2).
+- [x] **Task 2: Fix the stray-CR (`\r\r`) regression and make H-4 non-vacuous** (D2).
   Collapse `\r\r\n` → `\r\n` in `render_job`'s EOL handling; add a double-CR / stray-CR
   fixture to the H-4 test in `test/templates-10-pins.tests.ps1:569`.
   **Acceptance:** no `\r\r` in any rendered non-`.sh` output; golden-diff stays 9/9 (no
   shipped template contains CR); the new fixture fails if the collapse is removed.
   **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+  *(Done: CR runs collapse before the EOL decision; the H-4 test now also renders
+  `gamma\r\r\ndelta\r\n` and asserts `gamma\r\ndelta\r\n`. RED observed first —
+  `<CR><CR><LF>` — then green; golden-diff 9/9.)*
 
-- [ ] **Task 3: Output-path containment on install-map fields.** At ops-build time
+- [x] **Task 3: Output-path containment on install-map fields.** At ops-build time
   (after `render-templates.sh:766`), resolve `$stage/$tgtRel` and `$ProjectRoot/$tgtRel`
   and refuse `..` segments or rooted paths — makes the tar-path containment deliberate
   and closes the no-tar-fallback `cp` escape (security-auditor LOW; pre-existing, at
@@ -58,16 +64,22 @@ proved non-vacuous under mutation.
   **Acceptance:** pin test with `target: "../escaped.txt"` and an absolute target exits
   non-zero naming the entry on both write paths; a `../`-free map renders unchanged.
   **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+  *(Done: `path_contained` rejects rooted paths, drive prefixes and `..` segments once per
+  plan entry, before anything is staged — one check upstream of both write paths. Pinned
+  with `../escaped.txt`, `a/../../escaped.txt` and `/tmp/escaped.txt` (exit 1, ok:false
+  naming `entries.N`, nothing written) plus a clean map that still renders. Mutation-verified.)*
 
-- [ ] **Task 4: JSON-escape the stdout arrays.** Pipe unresolved names
+- [x] **Task 4: JSON-escape the stdout arrays.** Pipe unresolved names
   (`render-templates.sh:989`) and seen names (`:1038`) through the existing
   `json_err_escape` so `ok:false`/`ok:true` stdout is always valid JSON (a template token
   containing `"` currently emits invalid JSON — pre-existing parity, now a deliberate
   hardening recorded in §6.12).
   **Acceptance:** template with `{{A"B}}` emits parseable JSON (`jq empty` passes); pin
   test added. **Files:** engine + 1 test group. **Scope:** XS–S. **Depends:** none.
+  *(Done: both arrays escaped. Pinned with `{{A"B}}` parsed by System.Text.Json (strict
+  RFC 8259 — stricter than `jq empty`); the pin fails with the escaping removed.)*
 
-- [ ] **Task 5: Strict deep-chain contract** (D1). After the 10-pass loop in
+- [x] **Task 5: Strict deep-chain contract** (D1). After the 10-pass loop in
   `render_job`, run one detection-only pass: any remaining `{{...}}` is logged
   UNRESOLVED → the existing abort fires (exit 1, nothing written). Flip the two pinned
   tests in `test/templates-04-engine-control.tests.ps1` (chain-12 at :403, cyclic at :420)
@@ -75,18 +87,24 @@ proved non-vacuous under mutation.
   **Acceptance:** 12-link chain and cyclic defaults both exit 1 with `ok:false` and write
   nothing; golden-diff 9/9 (its fixtures never reach the cap); suite green.
   **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+  *(Done: `render_mark_leftovers` reuses render_pass's token classification; both pins
+  flipped (RED first: both wrote a file and exited 0) and now assert the abort naming
+  `L11` / `CA`. golden-diff 9/9, suite 158/0.)*
 
-- [ ] **Task 6: Doc/nit batch.** Quote `"${Values:+"$Values"}"` at `render-templates.sh:116`;
+- [x] **Task 6: Doc/nit batch.** Quote `"${Values:+"$Values"}"` at `render-templates.sh:116`;
   record in plan.md §6.12 the raw-NUL error-message drift and the Task-4 stdout-escaping
   hardening; fix the stale "905 lines / lines 137–481" numbers in plan.md §3; record D5
   (strictness tightenings stay documented-only).
   **Files:** engine (1 line) + plan.md. **Scope:** XS. **Depends:** none.
+  *(Done: quote applied; plan.md §1/§3 label the pre-rewrite numbers with the pinned ref;
+  §6.12 gains the raw-NUL stderr drift plus an amendment block covering Tasks 2–5 and D5.)*
 
 ### Checkpoint: after Phase 1
-- [ ] `bash test/golden-diff.sh` 9/9
-- [ ] Full suite green from Git Bash (one suite per worktree); `bash test/vibe-config.tests.sh` 32/0
-- [ ] Mutation spot-checks still caught: boundary inversion in the directive matcher → golden-diff fails; fixpoint cap change → templates-04 fails
-- [ ] Human review of the Phase 1 diff before Phase 2
+- [x] `bash test/golden-diff.sh` 9/9
+- [x] Full suite green from Git Bash (one suite per worktree); `bash test/vibe-config.tests.sh` 32/0
+- [x] Mutation spot-checks still caught: boundary inversion in the directive matcher → golden-diff fails (5 scenarios); fixpoint cap change (10→2) → templates-04 fails
+- [ ] Human review of the Phase 1 diff before Phase 2 — persona reviews run (code-reviewer +
+      security-auditor on `83cae50^..eecdd86`); the human gate is the PR approval
 
 ### Phase 2 — Simplification (each refactor behind the golden-diff gate)
 
