@@ -95,7 +95,7 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer);
   `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, persona names from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
-  templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{PROTECTED_DIR_LIST}}`,
+  templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{READONLY_DIR_LIST}}`,
   `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
   `{{COMMIT_POLICY}}`.
 - `Run-Fast-Checks.sh.template`: post_tool hook on `write_file`/`edit` running

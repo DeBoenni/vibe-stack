@@ -34,7 +34,7 @@ try {
         $proj = Join-Path $tmp2 's8-protected-target'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 's8-protected-values.json'
-        @{ PROTECTED_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
@@ -332,7 +332,7 @@ try {
         $proj = Join-Path $tmp2 'g-audit'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'g-audit-values.json'
-        @{ PROTECTED_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapAudit, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Audit.sh'
@@ -456,7 +456,7 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
         $proj = Join-Path $tmp2 'd-filewrite'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'd-filewrite-values.json'
-        @{ PROTECTED_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapFileWrite, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $proj '.vibe/hooks/Guard-File-Write.sh'
@@ -565,7 +565,7 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
             $projDeg = Join-Path $tmp2 ("d-filewrite-deg-" + $deg[1])
             New-Item -ItemType Directory -Path $projDeg -Force | Out-Null
             $valsDeg = Join-Path $tmp2 ("d-filewrite-deg-" + $deg[1] + ".json")
-            @{ PROTECTED_DIR_LIST = $deg[0] } | ConvertTo-Json | Set-Content -LiteralPath $valsDeg
+            @{ READONLY_DIR_LIST = $deg[0] } | ConvertTo-Json | Set-Content -LiteralPath $valsDeg
             $outDeg = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $projDeg, '-Map', $reducedMapFileWrite, '-Values', $valsDeg) 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "degenerate render exit ($($deg[1])). output: $outDeg"
             $hookDeg = Join-Path $projDeg '.vibe/hooks/Guard-File-Write.sh'

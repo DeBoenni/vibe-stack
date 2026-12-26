@@ -59,13 +59,13 @@ try {
         Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
-    Test-Case 'H-1: a single quote in PROTECTED_DIR_LIST aborts the render' {
+    Test-Case 'H-1: a single quote in READONLY_DIR_LIST aborts the render' {
         $proj = Join-Path $tmp2 'h1-protected-sq'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-protected-sq-values.json'
-        @{ PROTECTED_DIR_LIST = "src/'core', docs/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = "src/'core', docs/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
-        Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in PROTECTED_DIR_LIST. output: $out"
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in READONLY_DIR_LIST. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
         Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
@@ -147,7 +147,7 @@ try {
         $proj = Join-Path $tmp2 'h1-tab-sqsafe'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-tab-sqsafe-values.json'
-        $json = '{"PROTECTED_DIR_LIST": "src' + [char]9 + "'; touch /tmp/h1-tab-pwned; #" + '"}'
+        $json = '{"READONLY_DIR_LIST": "src' + [char]9 + "'; touch /tmp/h1-tab-pwned; #" + '"}'
         [System.IO.File]::WriteAllText($vals, $json, [System.Text.UTF8Encoding]::new($false))
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-embedded injection. output: $out"
@@ -324,7 +324,7 @@ try {
             @{ Name = 'COMMIT_POLICY'; Wire = 'human-commits-only\n'; Message = 'unknown commit policy' },
             @{ Name = 'DISPLAY_NAME'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
             @{ Name = 'TEST_PERSONA'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
-            @{ Name = 'PROTECTED_DIR_LIST'; Wire = 'a\n'; Message = 'single quote, tab or newline not allowed in this value' }
+            @{ Name = 'READONLY_DIR_LIST'; Wire = 'a\n'; Message = 'single quote, tab or newline not allowed in this value' }
         )
         $problems = [System.Collections.Generic.List[string]]::new()
         foreach ($v in $vectors) {

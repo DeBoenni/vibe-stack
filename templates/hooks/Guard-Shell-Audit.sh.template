@@ -18,7 +18,7 @@
 # cannot contain spaces (the list is comma- or space-separated).
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
-# default: PROTECTED_DIR_LIST =
+# default: READONLY_DIR_LIST =
 . "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 json_load tool_input command || exit 0
@@ -32,7 +32,7 @@ if declare -F normalize_cmd >/dev/null; then cmd=$(normalize_cmd "$cmd"); fi
 
 # Protected dirs (comma- or space-separated plain paths; no spaces inside a name),
 # trailing slashes stripped.
-IFS=', ' read -ra auditDirs <<< '{{PROTECTED_DIR_LIST}}'
+IFS=', ' read -ra auditDirs <<< '{{READONLY_DIR_LIST}}'
 matched=''
 shopt -s nocasematch
 for dir in "${auditDirs[@]}"; do

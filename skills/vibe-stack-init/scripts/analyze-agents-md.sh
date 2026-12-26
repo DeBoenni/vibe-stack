@@ -31,7 +31,7 @@ items=(
     'MERGE_POLICY' 'merge policy|pull request|human approval'
     'KNOWLEDGE_MAP' 'knowledge (map|layers)|docs/adr|docs/specs|docs/plans'
     'UNTRUSTED_INPUTS' 'untrusted input'
-    'PROTECTED_DIR_LIST' 'protected|read-only|never write'
+    'READONLY_DIR_LIST' 'protected|read-only|never write'
     'FORBIDDEN_COMMAND_RULES' 'forbidden command|never run|denied|deny rule'
     'FORBIDDEN_PATTERN_LIST' 'staged|must not be committed|forbidden path'
     'FIXTURE_DIR_LIST' 'fixture'
