@@ -20,8 +20,9 @@ recorded `stack.version`.
   4.1; the spawn message-length rule moves to AGENTS.md prose) and Review-Verdict-Notice is
   dropped (human decision; verdicts stay visible in the transcript). Session-Context stays:
   the Task 4.1 verification measured that native project context injects branch + recent
-  commits but no working-tree status. Deferred follow-ups, not in this change: test-speed
-  work (D4/D5) and the render-engine rewrite (plan section 6; ADR-003 stays in force). Minor
+  commits but no working-tree status. Deferred follow-ups at the time of that change:
+  test-speed work (D4/D5) and the render-engine rewrite (plan section 6) — the render-engine
+  rewrite has since landed (see the jq-only bullet below; ADR-003 is superseded). Minor
   version 0.5.1 → 0.6.0 with a migrations note, no migration (no deployed projects); rendered
   hooks and `hooks.toml` are project-owned, so already-initialized projects keep their old
   hooks until they re-render or hand-edit.
@@ -40,7 +41,8 @@ recorded `stack.version`.
   in the plan's section 6.12. Measured on Windows/MSYS: full render 1579 ms → 1949 ms (+23%
   vs the dev baseline), accepted as the cost of awk elimination; the regression is isolated to
   the bash renderer's line-processing floor on MSYS. The analyzer's last awk one-liner
-  (`analyze-agents-md.sh`) is tracked separately (plan Task 3.1).
+  (`analyze-agents-md.sh:115`) was also replaced with a bash while-read loop in this
+  change — awk is eliminated from the entire project surface.
 
 ## 0.5.1 — bash modernization follow-up
 
