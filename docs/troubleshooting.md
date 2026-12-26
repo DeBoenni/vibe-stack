@@ -48,7 +48,7 @@ fix the value by hand and re-run the project's guard tests (`bash test/vibe-conf
 
 Symptom: `pwsh -NoProfile -File test/run-tests.ps1` run from a plain Windows shell (Terminal pwsh
 tab, cmd, Start menu) fails ~100 tests, all with `dirname: command not found` (or `mktemp`,
-`awk`, `seq`, …) inside `render-templates.sh` / `analyze-agents-md.sh`. Cause: the suite executes
+`seq`, …) inside `render-templates.sh` / `analyze-agents-md.sh`. Cause: the suite executes
 the bash render engine via Git's `bash.exe` (located by `Find-Bash` in `test/helpers.ps1`),
 and the child bash inherits the **caller's** PATH. Git Bash sessions have the MSYS coreutils on
 PATH; a plain Windows pwsh typically has only `C:\Program Files\Git\cmd` (git.exe), not
@@ -65,3 +65,11 @@ no diff when nothing changed), then `pwsh -NoProfile -File test/run-tests.ps1` �
 from Git Bash (see the entry above). The suite covers
 skill frontmatter, cross-reference integrity, manifest sha256, template rendering (including
 "no project-specific content ships from `stack/`") and the no-Cursor-residue rule.
+
+## Repo-side: timing-sensitive tests fail while another suite runs
+
+Run one full suite per machine or worktree at a time. Fixtures use GUID-unique temp paths, so
+runs never collide on files, but the signal-handling, process-tree and truncation tests have
+timing margins that two concurrent runs exceed under load: they fail with symptoms unrelated
+to the change (`exit 143` not observed, a truncated file still complete, a hook timing out).
+Re-run on a quiet machine before investigating; the failure is the load, not the diff.

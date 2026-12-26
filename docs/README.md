@@ -36,13 +36,14 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 |---|---|
 | [adr/ADR-001-runtime-environments-and-script-language.md](adr/ADR-001-runtime-environments-and-script-language.md) | Not Windows-only; two-surface rule, repo surface = PowerShell 7 (Accepted; its project-surface language choice is superseded by ADR-002) |
 | [adr/ADR-002-bash-project-surface.md](adr/ADR-002-bash-project-surface.md) | Project surface = bash (`#!/usr/bin/env bash`, `bash .vibe/hooks/<Name>.sh`), repo surface stays PowerShell 7; minor 0.4.0 → 0.5.0, no migration needed (Accepted) |
-| [adr/ADR-003-keep-awk-batch-dont-rewrite.md](adr/ADR-003-keep-awk-batch-dont-rewrite.md) | Template renderer stays in awk — batch into one process instead of rewriting in pure bash; same spawn elimination, zero semantic-drift risk, proven by golden diff (Accepted) |
+| [adr/ADR-003-keep-awk-batch-dont-rewrite.md](adr/ADR-003-keep-awk-batch-dont-rewrite.md) | Template renderer stays in awk — batch into one process instead of rewriting in pure bash; same spawn elimination, zero semantic-drift risk, proven by golden diff (Superseded by the jq-only render engine plan; D4 golden-diff gate carries over as the acceptance method) |
 | [adr/ADR-004-lf-eol-pin-and-manifest-hashing.md](adr/ADR-004-lf-eol-pin-and-manifest-hashing.md) | Canonical sources pinned to LF (`.gitattributes` eol=lf); manifest hashes LF-normalized bytes; render output built from CR-stripped lines — remediates H-3/H-4/L-4, fix slice 1 (Accepted) |
 | [adr/ADR-005-render-time-value-validation.md](adr/ADR-005-render-time-value-validation.md) | Render-time validation of values.json (per-placeholder classes, chaining ban, heredoc-delimiter rules) + `:sq`/`:toml` substitution markers — remediates H-1, fix slice 3 (Accepted) |
 | [adr/ADR-006-deny-matrix-semantics.md](adr/ADR-006-deny-matrix-semantics.md) | Deny matrices see through empty quote concatenations and git global options; staged files listed NUL-separated; evasion classes documented as the residual boundary — remediates M-1/M-2, fix slice 4 (Accepted) |
 | [adr/ADR-007-protected-dir-write-targets.md](adr/ADR-007-protected-dir-write-targets.md) | Protected-dir rules match the write target per verb class (cp/copy last operand, mv/delete verbs any operand, echo redirection target) — reads from a protected dir ALLOW; remediates the slice-1 false-positive residual, fix slice 8 (Accepted) |
 | [adr/ADR-008-jq-required-bash-floor.md](adr/ADR-008-jq-required-bash-floor.md) | jq required + bash >= 5.2 floor for the project surface; awk JSON fallback deleted, one hook-side JSON implementation; runtime without jq warns once and fails open; supersedes ADR-002 D5's jq-optional invariant (Accepted) |
 | [adr/ADR-009-protected-dir-enforcement-in-harness-config.md](adr/ADR-009-protected-dir-enforcement-in-harness-config.md) | Protected dirs are enforced by harness configuration (file-tool `denylist` scoped to writes, `sandbox.filesystem` `read` rules), not by the deny matrix: no path matching, a rule-admission test, asymmetric hook failure modes, no enforcement claim before measurement; amends ADR-007 D3 and ADR-006 D4 (Accepted) |
+| [adr/ADR-010-engine-awk-files-and-batched-parse.md](adr/ADR-010-engine-awk-files-and-batched-parse.md) | Engine awk programs shipped as real files + batched parse driver and manifest spawns (Superseded by the jq-only render engine plan — awk files deleted, replaced by `scripts/jq/hashjoin.jq` and in-process bash) |
 
 ## Ideas (not yet promoted to a plan)
 
@@ -50,6 +51,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 |---|---|
 | [ideas/guard-shell-hook-reshape.md](ideas/guard-shell-hook-reshape.md) | Target shape of Guard-Shell-Command after protected dirs leave it: which rules survive, what gets deleted (223→~165 template lines, 658→~210 lib.sh lines, one spawn), the `PROTECTED_DIR_LIST` removal ripple, and the test changes |
 | [ideas/vibe-project-config-render.md](ideas/vibe-project-config-render.md) | Render a project-owned `.vibe/config.toml` (write-tool denylists + sandbox `read` rules) from the read-only dir list, gated on a sandbox trial with written acceptance criteria |
+| [ideas/known-issues-register.md](ideas/known-issues-register.md) | A known-issues register (`docs/known-issues.md`): one overview table of open bugs + security findings (class / severity / area / status) with per-entry details, reviewed in fresh sessions — for this repo now, as a rendered template in every project when promoted |
 
 ## Historical records
 

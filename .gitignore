@@ -1,4 +1,3 @@
-# ignore references directory
-/references/
+# Ephemeral, rebuilt-per-session working dirs: never committed (AGENTS.md knowledge map).
 /graphify-out/
 /.audit/

@@ -80,8 +80,9 @@ gitignored ephemeral dir) — enforced by the vibe-config guard tests.
   (`\b` is not portable). Hooks fail open: answer via exit code + stdout JSON; jq is required
   (ADR-008 D1) and bash >= 5.2 (ADR-008 D3).
 - No runtime downloads or installs: hooks need bash >= 5.2, jq and git (all other work is
-  bash builtins); the render engine keeps awk (ADR-003); repo tooling needs pwsh 7+
-  (preinstalled on GitHub-hosted runners). The test suite is dependency-free (no Pester).
+  bash builtins); the render engine is jq-only — bash >= 5.2, jq >= 1.6, coreutils, sha256 via
+  sha256sum/shasum/openssl (ADR-003 superseded by the jq-only render engine plan); repo tooling
+  needs pwsh 7+ (preinstalled on GitHub-hosted runners). The test suite is dependency-free (no Pester).
 - After editing anything under `stack/`, regenerate the manifest with
   `pwsh -NoProfile -File test/regenerate-manifest.ps1` and run the suite.
 - Docs in English; design decisions become ADRs under `docs/adr/`; plans under `docs/plans/`.
@@ -116,7 +117,7 @@ clean error messages without stack traces.
 - Windows: run the suite **from Git Bash** (or any shell whose PATH contains Git's usr\bin
   directory). The runner locates Git's `bash.exe` itself (`Find-Bash` in `test/helpers.ps1`), but the
   bash child processes inherit the caller's PATH — a plain Windows pwsh lacks the MSYS coreutils
-  (`dirname`, `awk`, `mktemp`), so the render engine fails with `dirname: command not found` and
+  (`dirname`, `mktemp`), so the render engine fails with `dirname: command not found` and
   ~100 tests cascade-fail. Vibe sessions are unaffected (Vibe's shell tool runs in Git Bash).
   Symptom and fix: `docs/troubleshooting.md`.
 - Fixtures stay synthetic — never real personal data.
