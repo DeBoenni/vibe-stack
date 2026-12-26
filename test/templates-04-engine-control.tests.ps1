@@ -190,7 +190,7 @@ A demo tool.
         Assert-Equal 'present' ([string]$byName['PROJECT_PURPOSE'].status) 'purpose detected'
         Assert-Equal 'present' ([string]$byName['RUN_COMMAND'].status) 'run command detected'
         Assert-Equal 'present' ([string]$byName['TEST_COMMAND'].status) 'test command detected'
-        Assert-Equal 'present' ([string]$byName['PROTECTED_DIR_LIST'].status) 'protected dirs detected'
+        Assert-Equal 'present' ([string]$byName['READONLY_DIR_LIST'].status) 'protected dirs detected'
         Assert-Equal 'present' ([string]$byName['PERSONA_NAMES'].status) 'personas detected'
         Assert-Equal 'auto' ([string]$byName['DEFAULT_BRANCH'].status) 'default branch auto-derived from git'
         Assert-Equal 'auto' ([string]$byName['LAYOUT'].status) 'layout auto'

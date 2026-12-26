@@ -270,7 +270,7 @@ assert_eq 'guard-git-commit-push denies pushes to the default branch' "$(printf 
 protectedLine=$(grep -m1 'read -ra protectedDirs' "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null || true)
 if [[ -n $protectedLine ]]; then
     if [[ $protectedLine == *"<<< ''"* ]]; then
-        echo 'note: PROTECTED_DIR_LIST rendered empty — protected-dir samples skipped'
+        echo 'note: READONLY_DIR_LIST rendered empty — protected-dir samples skipped'
     else
         protectedList=$(printf '%s' "$protectedLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
         if [[ -z $protectedList ]]; then
@@ -310,7 +310,7 @@ fi
 auditLine=$(grep -m1 'read -ra auditDirs' "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null || true)
 if [[ -n $auditLine ]]; then
     if [[ $auditLine == *"<<< ''"* ]]; then
-        echo 'note: PROTECTED_DIR_LIST rendered empty — audit-hook samples skipped'
+        echo 'note: READONLY_DIR_LIST rendered empty — audit-hook samples skipped'
     else
         auditList=$(printf '%s' "$auditLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
         if [[ -z $auditList ]]; then
@@ -399,7 +399,7 @@ fi
 fwLine=$(grep -m1 'read -ra roDirs' "$hooksDir/Guard-File-Write.sh" 2>/dev/null || true)
 if [[ -n $fwLine ]]; then
     if [[ $fwLine == *"<<< ''"* ]]; then
-        echo 'note: PROTECTED_DIR_LIST rendered empty — file-write-guard samples skipped'
+        echo 'note: READONLY_DIR_LIST rendered empty — file-write-guard samples skipped'
     else
         fwList=$(printf '%s' "$fwLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
         if [[ -z $fwList ]]; then

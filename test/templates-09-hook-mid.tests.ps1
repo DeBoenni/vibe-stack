@@ -6,13 +6,13 @@ $reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
 $reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
 
 try {
-    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES and trailing-slash PROTECTED_DIR_LIST render an enforcing hook' {
+    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES and trailing-slash READONLY_DIR_LIST render an enforcing hook' {
         $mproj = Join-Path $tmp2 'multiline'
         New-Item -ItemType Directory -Path $mproj -Force | Out-Null
         $vals = Join-Path $tmp2 'ml-values.json'
         @{
             FORBIDDEN_COMMAND_RULES = "\<sudo[[:space:]]+`tno sudo here`n\<shutdown[[:space:]]+`tno shutdown here"
-            PROTECTED_DIR_LIST = 'docs/adr/'
+            READONLY_DIR_LIST = 'docs/adr/'
         } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $mproj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render with multi-line rules must pass the engine's bash -n guard. output: $out"
