@@ -857,11 +857,29 @@ while IFS= read -r n; do
     decode_token "${planMode[$n]-}" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planSrc[$n]-}" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planTgt[$n]-}" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     # Containment: a source is joined to the stack root and a target to the staging dir and
     # the project root, then handed to cp, tar and the shell. Both must stay inside those
     # roots and must not carry the TAB/CR/LF that would forge extra plan.tsv ops. Every
     # check runs before anything is staged, so the tar pipe and the no-tar cp fallback are
-    # covered alike, and an abort writes nothing anywhere.
+    # covered alike, and an abort writes nothing anywhere. The separator check covers ALL
+    # FOUR fields (mode and class included): plan.tsv is TAB/LF delimited, so a TAB in mode
+    # or an LF in class would append a row whose paths were never checked.
+    for f in mode src tgt cls; do
+        case ${!f} in
+            *$'\t'*|*$'\r'*|*$'\n'*)
+                printf '{"ok":false,"error":"install map field %s contains a control character"}\n' "$f"
+                printf 'install map field %s must not contain TAB, CR or LF: entries.%s\n' "$f" "$n" >&2
+                exit 1 ;;
+        esac
+    done
+    case $mode in
+        render|copy|copy-tree|manifest) ;;
+        *)
+            printf '{"ok":false,"error":"install map entry has an unknown mode"}\n'
+            printf 'install map mode must be render, copy, copy-tree or manifest: entries.%s mode is "%s"\n' "$n" "$(printf '%q' "$mode")" >&2
+            exit 1 ;;
+    esac
     if [[ -z $src ]]; then
         printf '{"ok":false,"error":"install map entry has an empty source"}\n'
         printf 'install map entry must name a source file: entries.%s\n' "$n" >&2
@@ -869,7 +887,7 @@ while IFS= read -r n; do
     fi
     if ! path_contained "$src"; then
         printf '{"ok":false,"error":"install map source escapes the stack root: %s"}\n' "$(json_err_escape "$src")"
-        printf 'install map source must be a stack-relative path: entries.%s source is %s\n' "$n" "$src" >&2
+        printf 'install map source must be a normalised stack-relative path: entries.%s source is %s\n' "$n" "$src" >&2
         exit 1
     fi
     if [[ -z $tgt ]]; then
@@ -879,10 +897,9 @@ while IFS= read -r n; do
     fi
     if ! path_contained "$tgt"; then
         printf '{"ok":false,"error":"install map target escapes the project root: %s"}\n' "$(json_err_escape "$tgt")"
-        printf 'install map target must be a project-relative path: entries.%s target is %s\n' "$n" "$tgt" >&2
+        printf 'install map target must be a normalised project-relative path: entries.%s target is %s\n' "$n" "$tgt" >&2
         exit 1
     fi
-    decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     printf '%s\t%s\t%s\t%s\n' "$mode" "$src" "$tgt" "$cls" >> "$work/plan.tsv"
 done < <(printf '%s\n' "${!planSrc[@]}" | sort -n)
 
@@ -1140,6 +1157,10 @@ if [[ $DryRun -eq 0 ]]; then
         tar -C "$stage" -cf - . | tar -C "$ProjectRoot" -xf - || { echo "write failed (tar)" >&2; exit 1; }
     else
         # Fallback: per-file copy from the staging area.
+        # The containment check is lexical, so it cannot see a symlinked directory that
+        # already exists inside the project; the tar path replaces such a link (GNU tar
+        # unlinks what is in the way) but cp would follow it and write outside the root.
+        # Refuse to write through any symlinked component instead (code-review finding).
         declare -A targetDirSeen=()
         targetDirs=()
         while IFS="$tab" read -r mode src tgtRel class srcRel; do
@@ -1149,6 +1170,11 @@ if [[ $DryRun -eq 0 ]]; then
             while [[ $rest == */* ]]; do
                 d=$d/${rest%%/*}
                 rest=${rest#*/}
+                if [[ -L $d ]]; then
+                    printf '{"ok":false,"error":"write target passes through a symlink: %s"}\n' "$(json_err_escape "$tgtRel")"
+                    printf 'refusing to write through symlink: %s\n' "$d" >&2
+                    exit 1
+                fi
                 if [[ -z ${targetDirSeen[$d]+x} ]]; then targetDirSeen[$d]=1; targetDirs+=("$d"); fi
             done
         done < "$work/write.tsv"
