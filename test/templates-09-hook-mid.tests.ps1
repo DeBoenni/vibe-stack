@@ -4,9 +4,13 @@
 $tmp2 = New-TestWorkspace
 $reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
 $reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
+$reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 
 try {
-    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES and trailing-slash READONLY_DIR_LIST render an enforcing hook' {
+    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES render an enforcing shell hook; trailing-slash READONLY_DIR_LIST renders an enforcing file-write hook' {
+        # Plan Phase 3 Task 3.1: the shell guard no longer consumes READONLY_DIR_LIST
+        # (Guard-File-Write is the only protected-dir enforcement), so the
+        # trailing-slash list check moved from the shell hook to the file-write hook.
         $mproj = Join-Path $tmp2 'multiline'
         New-Item -ItemType Directory -Path $mproj -Force | Out-Null
         $vals = Join-Path $tmp2 'ml-values.json'
@@ -19,10 +23,28 @@ try {
         $hook = Join-Path $mproj '.vibe/hooks/Guard-Shell-Command.sh'
         $null = Invoke-BashArgs @('-n', $hook) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE 'rendered hook must pass bash -n'
-        foreach ($cmd in @('sudo apt update', 'shutdown now', 'rm docs/adr/ADR-001.md')) {
+        foreach ($cmd in @('sudo apt update', 'shutdown now')) {
             $o = ('{"tool_input":{"command":"' + $cmd + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
         }
+        # Trailing-slash READONLY_DIR_LIST retargeted at the file-write hook (the
+        # shell guard no longer consumes the placeholder): the same values file
+        # renders Guard-File-Write, and a write into the trailing-slash dir denies.
+        $fwproj = Join-Path $tmp2 'ml-filewrite'
+        New-Item -ItemType Directory -Path $fwproj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $fwproj, '-Map', $reducedMapFileWrite, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "file-write render with trailing-slash READONLY_DIR_LIST must pass. output: $out"
+        $fwHook = Join-Path $fwproj '.vibe/hooks/Guard-File-Write.sh'
+        Assert-FileExists $fwHook
+        $null = Invoke-BashArgs @('-n', $fwHook) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE 'rendered file-write hook must pass bash -n'
+        Push-Location $fwproj
+        try {
+            $o = '{"tool_input":{"file_path":"docs/adr/probe.md"}}' | & $script:Bash (ConvertTo-BashPath $fwHook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "a write into the trailing-slash protected dir must deny, got: $o"
+            $o = '{"tool_input":{"file_path":"docs/other/probe.md"}}' | & $script:Bash (ConvertTo-BashPath $fwHook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "a write outside the protected dir must allow, got: $o"
+        } finally { Pop-Location }
     }
 
     Test-Case 'L-3: the guard-shell rules loop skips a TAB-less rule line instead of breaking (later rules still fire)' {
