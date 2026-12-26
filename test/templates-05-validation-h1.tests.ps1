@@ -296,7 +296,10 @@ try {
         # it). Decoding must be in-process (nameref out-param) so trailing newlines
         # survive. Every class-checked name must abort on a trailing wire-\n with the
         # exact class message; a raw-class value must still render it (old-engine
-        # parity — raw class has no newline rule).
+        # parity — raw class has no newline rule). Validation fires at parse time,
+        # before any rendering, so the minimal map fixture (created by
+        # New-TestWorkspace) reproduces the identical abort without a full-map render.
+        $trailMiniMap = Join-Path $tmp2 'mini-map.json'
         $vectors = @(
             @{ Name = 'DEFAULT_BRANCH'; Wire = 'main\n'; Message = 'refname characters only, no shell metacharacters' },
             @{ Name = 'HOOK_TIMEOUTS'; Wire = '5\n'; Message = 'number required' },
@@ -311,7 +314,7 @@ try {
             New-Item -ItemType Directory -Path $proj -Force | Out-Null
             $vals = Join-Path $tmp2 ("h1-trailnn-" + $v.Name + ".json")
             [System.IO.File]::WriteAllText($vals, '{"' + $v.Name + '": "' + $v.Wire + '"}', [System.Text.UTF8Encoding]::new($false))
-            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $trailMiniMap, '-Values', $vals) 2>&1 | Out-String
             if ($LASTEXITCODE -ne 1) { $problems.Add("$($v.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
             $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
             $expectedMsg = '{"ok":false,"error":"invalid value for ' + $v.Name + ': ' + $v.Message + '"}'

@@ -52,12 +52,17 @@ else
 fi
 
 mkdir -p "$work/old" "$work/new"
+# git archive honors .gitattributes export-ignore/export-subst; none exist under
+# scripts/ at the pinned ref today (verified), but a future export-ignore there
+# would silently drop files — the OldEngine check below catches the visible effect.
 git -C "$RepoRoot" archive "$GOLDEN_REF" "$ScriptsRel" | tar -x -C "$work/old" \
-    || { echo "setup error: ref $GOLDEN_REF has no $ScriptsRel" >&2; exit 2; }
-( cd "$RepoRoot" && tar -cf - "$ScriptsRel" ) | tar -x -C "$work/new"
+    || { echo "setup error: cannot extract $ScriptsRel from ref $GOLDEN_REF (ref missing or path absent)" >&2; exit 2; }
+( cd "$RepoRoot" && tar -cf - "$ScriptsRel" ) | tar -x -C "$work/new" \
+    || { echo "setup error: cannot copy working-tree $ScriptsRel" >&2; exit 2; }
 OldEngine=$work/old/$ScriptsRel/render-templates.sh
 NewEngine=$work/new/$ScriptsRel/render-templates.sh
 [[ -f $OldEngine ]] || { echo "setup error: ref $GOLDEN_REF has no $ScriptsRel/render-templates.sh" >&2; exit 2; }
+[[ -f $NewEngine ]] || { echo "setup error: working tree has no $ScriptsRel/render-templates.sh" >&2; exit 2; }
 if diff -r "$work/old/$ScriptsRel" "$work/new/$ScriptsRel" > /dev/null 2>&1; then
     printf 'note: old and new engine are byte-identical (expected before Phase 1; if this persists after engine tasks, GOLDEN_REF is mis-pinned)\n'
 fi
