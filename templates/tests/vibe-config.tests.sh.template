@@ -356,6 +356,86 @@ else
     echo 'note: rendered audit hook has no auditDirs line (older hook shape) — audit samples skipped'
 fi
 
+# ---- Part 2b-3: file-tool guard (option D, ADR-011 D1) ------------------------
+# pre_tool on write_file|edit: denies writes into protected dirs by path identity.
+# Pins: a write into a protected dir DENIES; a deeper same-named dir and
+# un-normalizable input ALLOW (fail toward ALLOW). The dir list is extracted from
+# the rendered hook (same fail-loud contract as Part 2b); pins run a COPY of hook
+# + lib.sh from a temp project-root cwd — relative paths resolve against the hook
+# cwd on both sides of the comparison.
+fwLine=$(grep -m1 'read -ra roDirs' "$hooksDir/Guard-File-Write.sh" 2>/dev/null || true)
+if [[ -n $fwLine ]]; then
+    if [[ $fwLine == *"<<< ''"* ]]; then
+        echo 'note: PROTECTED_DIR_LIST rendered empty — file-write-guard samples skipped'
+    else
+        fwList=$(printf '%s' "$fwLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
+        if [[ -z $fwList ]]; then
+            bad 'file-write dir list extracts from the rendered hook' "unparseable line: $fwLine"
+        else
+            IFS=', ' read -ra testFwDirs <<< "$fwList"
+            fwd=0
+            for pd in "${testFwDirs[@]}"; do
+                [[ -n $pd ]] || continue
+                while [[ $pd == */ || $pd == *\\ ]]; do pd=${pd%?}; done
+                [[ -n $pd ]] || continue
+                fwd=$((fwd + 1))
+                frun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fw.XXXXXXXX")
+                mkdir -p "$frun/.vibe/hooks" "$frun/proj"
+                cp "$hooksDir/Guard-File-Write.sh" "$hooksDir/lib.sh" "$frun/.vibe/hooks/"
+                fhook=$frun/.vibe/hooks/Guard-File-Write.sh
+                # write into the protected dir -> DENY
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "$pd/probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                    ok "file-write dir '$pd': a write into it DENIES"
+                else
+                    bad "file-write dir '$pd': a write into it DENIES" "rc=$rc out=$out"
+                fi
+                # deeper same-named dir -> ALLOW (path identity, not name matching)
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape ".vibe/$pd/probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out"; then
+                    ok "file-write dir '$pd': a deeper same-named dir ALLOWs"
+                else
+                    bad "file-write dir '$pd': a deeper same-named dir ALLOWs" "rc=$rc out=$out"
+                fi
+                # un-normalizable input -> skip (ALLOW, fail toward ALLOW)
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "\$HOME/$pd/probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out"; then
+                    ok "file-write dir '$pd': un-normalizable input skips (ALLOW)"
+                else
+                    bad "file-write dir '$pd': un-normalizable input skips (ALLOW)" "rc=$rc out=$out"
+                fi
+                # Windows-form hook cwd (measured 2026-12-26: the local runtime
+                # spawns hooks with PWD=C:/... - plan section 7, Checkpoint 2
+                # anomaly): a Windows-absolute write into the protected dir must
+                # DENY by path identity in Windows form, not skip. bash keeps an
+                # inherited PWD that matches its cwd, so the env prefix below
+                # reproduces the production condition.
+                case $OSTYPE in
+                    msys*|cygwin*|mingw*|win32*)
+                        if command -v cygpath >/dev/null 2>&1; then
+                            winpwd=$(cygpath -w "$frun/proj" | tr '\\' '/')
+                            payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "$winpwd\\${pd}\\probe.md")")
+                            out=$(cd "$frun/proj" && printf '%s' "$payload" | PWD="$winpwd" bash "$fhook" 2>/dev/null); rc=$?
+                            if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                                ok "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES"
+                            else
+                                bad "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES" "rc=$rc out=$out"
+                            fi
+                        fi
+                        ;;
+                esac
+                rm -rf "$frun"
+            done
+            assert_eq 'file-write samples ran for at least one configured dir' "1" "$([ "$fwd" -gt 0 ] && echo 1 || echo 0)"
+        fi
+    fi
+else
+    echo 'note: rendered file-write hook has no roDirs line (older hook shape) — file-write samples skipped'
+fi
+
 # forbidden staged file: run Guard-Git-Commit in a temp git repo with the file staged
 trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
 rel='{{FORBIDDEN_STAGED_FILE}}'

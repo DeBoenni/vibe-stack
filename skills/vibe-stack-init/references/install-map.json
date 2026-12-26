@@ -27,6 +27,7 @@
     { "source": "templates/hooks/hooks.toml.template", "target": ".vibe/hooks.toml", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Guard-Shell-Command.sh.template", "target": ".vibe/hooks/Guard-Shell-Command.sh", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Guard-Shell-Audit.sh.template", "target": ".vibe/hooks/Guard-Shell-Audit.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Guard-File-Write.sh.template", "target": ".vibe/hooks/Guard-File-Write.sh", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Guard-Git-Commit.sh.template", "target": ".vibe/hooks/Guard-Git-Commit.sh", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Run-Tests-After-Test-Engineer.sh.template", "target": ".vibe/hooks/Run-Tests-After-Test-Engineer.sh", "mode": "render", "class": "template" },
     { "source": "templates/hooks/Run-Fast-Checks.sh.template", "target": ".vibe/hooks/Run-Fast-Checks.sh", "mode": "render", "class": "template" },
