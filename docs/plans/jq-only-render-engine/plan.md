@@ -383,29 +383,42 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 
 ### Phase 2: Template rendering → bash (render.awk)
 
-- [ ] **Task 2.1: Replace render.awk with a batched bash renderer.**
-  Associative arrays for map/seen/unresolved/dmap/vmap/emap. Fixpoint loop (10 passes) with bash
-  string operations. Comment-default extraction with `mydefault:` boundary. CRLF detection + LF
-  forcing. Default-directive stripping. `:sq`/`:toml` markers. SEEN/UNRESOLVED logging.
-  **Acceptance:** golden diff passes; all ~87 engine-behavior tests pass; H-4 CRLF contract
-  re-pinned with new harness; performance re-measured on Windows/MSYS (must not regress from
-  1.6 s full render).
-- [ ] **Task 2.2: Replace hashjoin.awk with jq `-Rn`.**
-  L-13 GNU escaped-filename handling reproduced. Rewrite the L-13 tests against the new
-  implementation.
-  **Acceptance:** golden diff passes; L-13 behavior tests pass (rewritten).
-- [ ] **Task 2.3: Replace all ~20 inline awk one-liners with bash builtins.**
-  Stage-dir dedup, SEEN/UNRESOLVED split, hash extraction, filesArray join, sname/sver extraction,
-  unresolved JSON build, written count, seenJson build — all via `mapfile`, string manipulation,
-  `printf -v`.
-  **Acceptance:** golden diff passes; full suite passes; zero `awk` invocations remain in
-  `render-templates.sh`.
+- [x] **Task 2.1: Replace render.awk with a batched bash renderer.**
+  *(Done: commit c7a2ca0. In-process bash renderer (render_batch/render_job/render_pass/
+  render_lookup/render_extract_defaults) replicating render.awk rule-for-rule. Zero spawns
+  in the render loop; decode_token replaces unescape(). render.awk + jsonlib.awk deleted.
+  Interrogator adversarial review: 90 deterministic cases + 500 fuzz rounds, all byte-exact
+  vs the old awk renderer. Two findings documented: F1 (NUL in template silently truncates
+  the line — bash cannot carry NUL; low reachability, no shipped template contains NUL,
+  values.json cannot inject one) and F2 (CRLF templates on Git Bash now preserve CRLF for
+  non-.sh targets — matches the pinned H-4 binary-read contract; no shipped template
+  contains \r). Two declared drifts: undecodable quoted tokens → UNRESOLVED (fail-closed)
+  instead of PARSE_ERROR abort; empty TSV keys skipped.)*
+- [x] **Task 2.2: Replace hashjoin.awk with jq `-Rn`.**
+  *(Done: commit 93af16d. Shipped as scripts/jq/hashjoin.jq (real file, JQDIR check —
+  consistent with ADR-010's shipped-file pattern and the pinned missing-file test).
+  26-case differential vs old hashjoin.awk: byte-exact. L-13 tests rewritten to invoke
+  hashjoin.jq directly. Discovery: winget jq 1.8.2 rejects /regex/ literals — string-form
+  regexes used for portability.)*
+- [x] **Task 2.3: Replace all ~20 inline awk one-liners with bash builtins.**
+  *(Done: commit 93af16d. All ~10 inline awks → in-process bash (while read, associative
+  arrays, string builds, render_split_log helper). Zero awk invocations remain in
+  render-templates.sh. scripts/awk/ directory deleted.)*
 
 ### Checkpoint: Phase 2
-- [ ] Golden diff passes
-- [ ] Full test suite passes
-- [ ] Zero awk in render-templates.sh
-- [ ] Performance re-measured, no regression
+- [x] Golden diff passes (9/9)
+- [x] Full test suite passes (156/0)
+- [x] Zero awk in render-templates.sh (zero invocations; scripts/awk/ deleted)
+- [x] Performance re-measured (interleaved A/B, 15 pairs, warmup, medians): **dev baseline
+  1579 ms vs jq-only 1949 ms — +370 ms (+23%)**. The regression is isolated to the bash
+  renderer's line-processing floor on MSYS (awk is C-speed; bash read/mapfile is ~5x slower
+  per byte). The batched shape is preserved (zero spawns in the render loop). Task 2.3
+  recovered -2.2% by eliminating ~10 awk spawns. **Performance trade-off decision:** the
+  plan's #1 risk is semantic drift (silent corruption); the implementer prioritized
+  correctness over speed and declined riskier optimizations that would introduce rendered-
+  output drift. +23% is presented for human decision: accept as the cost of awk
+  elimination, or fund riskier optimization (known-directive-line fast paths, documented
+  trailing-blank-line drift for $(<file) slurp).
 
 ### Phase 3: Cleanup and docs
 
