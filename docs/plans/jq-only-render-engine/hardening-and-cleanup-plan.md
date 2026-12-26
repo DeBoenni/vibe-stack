@@ -1,6 +1,8 @@
 # Plan: jq-only render engine — hardening, cleanup and modernization follow-ups
 
-> **Status: PLANNED — decisions settled with the human (section 2); not started.**
+> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — Phases 1-3 complete; PR awaiting
+> human approval.** Review rounds 1-3 (code-reviewer + security-auditor, every phase boundary)
+> each found something the previous round missed; see the review-round table near the end.
 > Companion to [plan.md](plan.md) (the implemented v2 rewrite on `feat/jq-only-render-engine-v2`).
 > This plan collects the findings of the post-implementation review (golden-diff 9/9,
 > suite 156/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
@@ -74,7 +76,15 @@ proved non-vacuous under mutation.
   `a/../../`, `/tmp/…`, `..\..\…`, `a\..\…`, `./…`, the TAB/forged-row vector, an empty
   target and an escaping source — each run twice (plain and `-DryRun`) with the project one
   level below a fresh outer dir, asserting the outer dir stays empty and nothing appears
-  beside the temp root. Mutation-verified: deleting the backslash rule fails the pin.)*
+  beside the temp root. Mutation-verified: deleting the backslash rule fails the pin.
+  **Rounds 2-3 widened it twice more**: `mode` and `class` were still decoded into the same
+  TAB-delimited transport without a check (a TAB in `mode` or an LF in `class` re-split the
+  row into an op whose paths were never checked - proven with a real overwrite outside the
+  root, under `-DryRun` and on the abort path), so every decoded field now refuses TAB/CR/LF
+  and `mode` must be one of the four known modes; and the no-tar `cp` fallback followed a
+  symlinked directory (and, at the final path component, a symlinked or hard-linked file), so
+  it now refuses symlinked components and unlinks the destination before copying. Pins for all
+  of it are in `templates-04`, each failing with its guard removed.)*
 
 - [x] **Task 4: JSON-escape the stdout arrays.** Pipe unresolved names
   (`render-templates.sh:989`) and seen names (`:1038`) through the existing
@@ -122,60 +132,109 @@ proved non-vacuous under mutation.
 
 ### Phase 2 — Simplification (each refactor behind the golden-diff gate)
 
-- [ ] **Task 7: One directive grammar instead of three.** Merge `render_find_default`
+- [x] **Task 7: One directive grammar instead of three.** Merge `render_find_default`
   (13 ln), `render_extract_defaults` (26 ln), `render_is_directive` (18 ln) into a single
   matcher returning offset/name/value, so the `# default:` / `<!-- default:` grammar
   lives in one place.
   **Acceptance:** golden-diff 9/9, suite green, boundary-inversion mutation still caught.
   **Files:** engine only. **Scope:** M. **Depends:** Task 2 (do not commit both together).
+  *(Done: `render_parse_directive` parses the line once and reports the anchored flag plus
+  name/value; the other two are thin wrappers. The gate caught the merge mid-flight (an
+  off-by-one on the keyword offset failed 5 golden-diff scenarios); the nameref out-vars
+  needed locals that cannot shadow them (`pname`/`pval`), which the reviewer confirmed
+  independently by renaming them back. Boundary-inversion mutation still fails golden-diff;
+  suite 158/0.)*
 
-- [ ] **Task 8: Build plan.tsv in one jq program.** Replace the two bash read loops that
+- [x] **Task 8: Build plan.tsv in one jq program.** Replace the two bash read loops that
   turn map.tsv into the `planMode/planSrc/...` arrays and back into plan.tsv with one
   `jq -Rn` emitting plan.tsv directly (document order preserved).
   **Acceptance:** emitted plan.tsv byte-identical to today's; golden-diff 9/9; install-map
   integrity tests green. **Files:** engine only. **Scope:** S. **Depends:** none.
+  *(Done: one `jq -Rnr --rawfile` program selects and orders the four fields per entry;
+  the four collections and the `sort -n` fork are gone. It deliberately does NOT decode —
+  tokens stay @json-encoded and are decoded and validated in the loop afterwards, so the
+  validate-before-transport property both reviewers kept testing is preserved. Suite 159/0.)*
 
-- [ ] **Task 9: Single EOL normalizer.** Fold the LF-strip / `\r\n`→`\n` collapse /
+- [x] **Task 9: Single EOL normalizer.** Fold the LF-strip / `\r\n`→`\n` collapse /
   sep-rejoin in `render_job` into one `normalize_eol` function (the home of the Task-2
   fix, making the H-4 contract auditable in one place).
   **Acceptance:** golden-diff 9/9; H-4 tests incl. the Task-2 fixture green.
   **Files:** engine only. **Scope:** S. **Depends:** Task 2.
+  *(Done: `normalize_eol` owns collapse → CRLF decision → LF strip → rejoin → directive-line
+  drop; `render_job` calls it between the fixpoint and the leftover scan. H-4 pin and
+  golden-diff 9/9 unchanged; suite 160/0.)*
 
-- [ ] **Task 10: `hashjoin.jq` unescape via gsub.** Replace the char-recursion in
+- [x] **Task 10: `hashjoin.jq` unescape via gsub.** Replace the char-recursion in
   `unescape_name` with the two-step string-form `gsub` pattern already used for `esc`
   (string-form regexes are required for the winget jq build).
   **Acceptance:** L-13 tests byte-identical (GNU escaped-filename join + join-miss abort).
   **Files:** `scripts/jq/hashjoin.jq` only. **Scope:** XS. **Depends:** none.
+  *(Done: one `gsub` with a named capture; it needs no "two-step" because the alternation
+  keeps the left-to-right semantics — verified equal to the recursion on the shapes that
+  matter (empty, plain, doubled backslash, `\n`, an unknown escape, a trailing lone
+  backslash, doubled-backslash-then-n) and by the L-13 pins. `hashjoin.jq` 47 → 42 lines.)*
 
 ### Checkpoint: after Phase 2
-- [ ] golden-diff 9/9, suite green, vibe-config 32/0
+- [x] golden-diff 9/9, suite green, vibe-config 32/0
 - [ ] Engine line count did not grow; `render-templates.sh` stays a single shipped script
   (repo convention — do not split into lib + driver)
+  **Not met, recorded honestly:** the four refactors are roughly line-neutral (Task 7 +8,
+  Task 8 +6, Task 9 +12 with its contract comment, Task 10 −5 in `hashjoin.jq`), but the
+  engine is 1219 lines against 1167 before Phase 2 (+52) because the review rounds added
+  ~26 lines of hardening (per-field hygiene, containment diagnostics, symlink guard,
+  fork-free escaping) after the Phase 2 baseline. Against the pre-Phase-1 engine it is
+  1043 → 1219 (+17%). The single-script convention holds: `scripts/render-templates.sh`
+  plus `scripts/jq/hashjoin.jq`, no lib/driver split.
 
 ### Phase 3 — Documentation and measurement (no engine changes)
 
-- [ ] **Task 11: Per-platform performance numbers** (D3). Run the interleaved A/B harness
+- [x] **Task 11: Per-platform performance numbers** (D3). Run the interleaved A/B harness
   (old engine @ `43162d4` vs v2; ≥5 pairs + warmup, medians and ranges) on Linux as well
   as Git Bash/MSYS; record both in plan.md and `docs/runtime-environments.md`, stating the
   +23% MSYS figure is the accepted cost of awk elimination.
   **Acceptance:** numbers recorded with run count, range, and limiter (bash line-processing
   floor on MSYS). **Files:** docs only. **Scope:** XS. **Depends:** none.
+  *(Done for MSYS, **Linux not run**: WSL Debian is present but has no jq, and installing
+  one changes the user's distro — recorded as a gap in `docs/runtime-environments.md`
+  rather than quoting MSYS numbers as Linux ones. MSYS, warmup + 5 interleaved pairs, full
+  136-file map: old 1549–1770 ms, new 2076–2155 ms (medians 1.6 s vs 2.1 s; a second run of
+  the same harness measured 2.6–2.8 s for the new engine, so treat ±25% as host load). The
+  refactors themselves are neutral: pre-refactor engine 2059–2108 ms vs current 2048–2086 ms
+  on the same harness. Limiter is bash line processing on MSYS, not jq.)*
 
-- [ ] **Task 12: Concurrency note** (D4). Add "run one full suite per machine/worktree at a
+- [x] **Task 12: Concurrency note** (D4). Add "run one full suite per machine/worktree at a
   time — concurrent runs fail timing-sensitive tests under load (temp paths are already
   GUID-unique)" to `.vibe/references/testing-patterns.md` and `docs/troubleshooting.md`.
   **Files:** 2 docs. **Scope:** XS. **Depends:** none.
+  *(Done in three places: the `testing-patterns` template (so every initialized project gets
+  it), the repo's dogfood copy, and a troubleshooting entry naming the timing-sensitive test
+  classes so a load-induced failure is recognisable.)*
 
-- [ ] **Task 13: jq-variance housekeeping.** Keep the manual jq 1.6 vs 1.7+ number-literal
+- [x] **Task 13: jq-variance housekeeping.** Keep the manual jq 1.6 vs 1.7+ number-literal
   run documented in `docs/runtime-environments.md`; optionally extend the init probe message
   in `check-prerequisites.sh` to mention the exponent-form nuance (OQ-3 in plan.md).
   **Files:** docs, optionally 1 script line. **Scope:** XS. **Depends:** none.
+  *(Done: the section already existed and was kept as written. The optional probe clause is
+  deliberately skipped — an availability abort message is the wrong place for a
+  render-semantics nuance, and the docs already carry it.)*
+
+### Review rounds (personas ran on every phase boundary)
+
+| Round | Personas | Outcome |
+|---|---|---|
+| 1 | code-reviewer + security-auditor on `83cae50^..eecdd86` | REQUEST CHANGES. Both **proved** containment bypasses (backslash separators on MSYS; TAB/LF forging of `plan.tsv` rows) — the writer of the check had only tested `/`-separated escapes. Also: the seen-array escaping cost a fork per name, Task 5's test flips were uncommitted (committed range was red), the plan.md §3 citation pointed at the wrong tree. All fixed in `671dfbe`. |
+| 2 | both, re-verifying `671dfbe` | Both found the **same** remaining hole independently: `mode`/`class` were unvalidated and re-split `plan.tsv` into unchecked ops (proven with a real overwrite outside the root, under `-DryRun` and on the abort path). The reviewer additionally proved the symlinked-directory + no-tar-`cp` bypass. Fixed in `b63e3eb` (per-field hygiene + mode enum + symlink guard). |
+| 3 | both, re-verifying `b63e3eb` | R2d/R2e directory half CLOSED; the auditor's **new** finding: the guard skipped the final path component and `cp` follows a hard link too → unlink-before-copy fix (`dfe8978`) with a hard-link and symlink pin. Reviewer reviewed Task 7 separately and approved it (30 directive shapes + full map byte-identical, three mutations confirming the delicate rules are load-bearing). |
+
+Lesson worth keeping: containment written from one platform's mental model of "path
+separator" failed three times in a row — the fix that finally held validates *every* field of
+the transport and replaces the destination rather than following it.
 
 ### Checkpoint: complete
-- [ ] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
+- [x] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
   checkboxes are the only progress record
-- [ ] Golden-diff 9/9, suite green, vibe-config 32/0 on the final tree
-- [ ] PR opened for human review and approval
+- [x] Golden-diff 9/9, suite green, vibe-config 32/0 on the final tree
+- [ ] PR opened for human review and approval — awaiting the human's go-ahead to push
 
 ## 4. Risks and mitigations
 
