@@ -479,50 +479,71 @@ render_load_tsv() {
     done < "$file"
 }
 
-# render_find_default <line> <out-var> — 0-based offset of the first 'default:'
-# whose preceding char is not [A-Za-z0-9_], or -1 when there is none. Out-var
-# must not collide with the locals (line, off, sub, idx, pos, pre, __fd).
-render_find_default() {
-    local line=$1 off=0 sub idx pos pre
-    local -n __fd=$2
-    __fd=-1
-    while [[ ${line:off} == *default:* ]]; do
-        sub=${line:off}
-        idx=${sub%%default:*}
-        pos=$((off + ${#idx}))
-        if [[ $pos -eq 0 ]]; then pre=' '; else pre=${line:pos-1:1}; fi
-        if [[ $pre != [A-Za-z0-9_] ]]; then __fd=$pos; return 0; fi
-        off=$((pos + 1))
+# render_parse_directive <line> <anchored-var> <name-var> <value-var> — the single
+# 'default: NAME = value' comment grammar. Returns 0 when the line carries a directive: the
+# comment marker ('#' or '<!--') must be its first non-blank text, and the 'default:'
+# keyword must not be preceded by [A-Za-z0-9_] (so 'mydefault:' does not count). The
+# out-vars receive 1 when the keyword sits directly after the marker — a directive line,
+# which is dropped post-render — or 0 when it appears later in the comment (the line then
+# survives), the NAME, and the value with surrounding blanks and one trailing '-->'
+# trimmed. Globs only, no regex compiles. Out-vars must not collide with the locals
+# (line, leading, d, off, tail, blankLead, sub, idx, pos, pre, rest, name, val, __pd_*).
+render_parse_directive() {
+    local line=$1 leading d off cur hit tail before blankLead rest pname pval pre
+    local pos=-1
+    local -n __pd_at=$2 __pd_name=$3 __pd_val=$4
+    __pd_at=0; __pd_name=''; __pd_val=''
+    leading=${line#"${line%%[!$r_blank]*}"}
+    case $leading in
+        '#'*) d=${leading#\#} ;;
+        '<'*) [[ $leading == '<!--'* ]] || return 1; d=${leading#'<!--'} ;;
+        *) return 1 ;;
+    esac
+    # off = offset of the text after the marker; the walk starts there (the marker
+    # itself cannot contain 'default:', and the blanks before it are not [A-Za-z0-9_]).
+    off=$((${#line} - ${#d}))
+    cur=$off
+    while [[ ${line:cur} == *default:* ]]; do
+        tail=${line:cur}
+        before=${tail%%default:*}
+        hit=$((cur + ${#before}))
+        if [[ $hit -eq 0 ]]; then pre=' '; else pre=${line:hit-1:1}; fi
+        if [[ $pre != [A-Za-z0-9_] ]]; then pos=$hit; break; fi
+        cur=$((hit + 1))
     done
+    [[ $pos -ge 0 ]] || return 1
+    rest=${line:pos+8}
+    rest=${rest#"${rest%%[!$r_blank]*}"}
+    pname=${rest%%[!A-Z0-9_]*}
+    [[ -n $pname ]] || return 1
+    rest=${rest:${#pname}}
+    rest=${rest#"${rest%%[!$r_blank]*}"}
+    [[ ${rest:0:1} == '=' ]] || return 1
+    pval=${rest:1}
+    pval=${pval#"${pval%%[!$r_blank]*}"}
+    pval=${pval%"${pval##*[!$r_blank]}"}
+    if [[ $pval == *--'>' ]]; then
+        pval=${pval%--'>'}
+        pval=${pval%"${pval##*[!$r_blank]}"}
+    fi
+    # Anchored form: the keyword is the first text after the marker and its blanks.
+    tail=${line:off}
+    blankLead=${tail#"${tail%%[!$r_blank]*}"}
+    if [[ $pos -eq $((off + ${#tail} - ${#blankLead})) ]]; then __pd_at=1; fi
+    __pd_name=$pname
+    __pd_val=$pval
 }
 
-# render_extract_defaults <lines-array-name> — scan the slurped template lines
-# for 'default: NAME = value' comment directives and set rMap[NAME]=value.
-# Globs only, no regex compiles. Array name must not collide with the locals
-# (line, d, rest, name, val, leading, __la).
+# render_extract_defaults <lines-array-name> — scan the slurped template lines for comment
+# directives and set rMap[NAME]=value (comment defaults win over nothing: they are overlaid
+# by values then extra afterwards). Array name must not collide with the locals
+# (line, at, name, val, __la).
 render_extract_defaults() {
     local -n __la=$1
-    local line d rest name val leading
+    local line at name val
     for line in "${__la[@]}"; do
         line=${line%$'\r'}
-        leading=${line#"${line%%[!$r_blank]*}"}
-        [[ $leading == '#'* || $leading == '<!--'* ]] || continue
-        render_find_default "$line" d
-        [[ $d -ge 0 ]] || continue
-        rest=${line:d+8}
-        rest=${rest#"${rest%%[!$r_blank]*}"}
-        name=${rest%%[!A-Z0-9_]*}
-        [[ -n $name ]] || continue
-        rest=${rest:${#name}}
-        rest=${rest#"${rest%%[!$r_blank]*}"}
-        [[ ${rest:0:1} == '=' ]] || continue
-        val=${rest:1}
-        val=${val#"${val%%[!$r_blank]*}"}
-        val=${val%"${val##*[!$r_blank]}"}
-        if [[ $val == *--'>' ]]; then
-            val=${val%--'>'}
-            val=${val%"${val##*[!$r_blank]}"}
-        fi
+        render_parse_directive "$line" at name val || continue
         rMap[$name]=$val
     done
 }
@@ -580,26 +601,13 @@ escape_toml() {
     __et=$v
 }
 
-# render_is_directive <line> — true (rc 0) when the line matches the
-# default-directive pattern ^[ \t]*(#|<!--)[ \t]*default:[ \t]*[A-Z0-9_]+[ \t]*=
-# (globs only, no regex compile).
+# render_is_directive <line> — true (rc 0) when the line is a default-directive line, i.e.
+# matches ^[ \t]*(#|<!--)[ \t]*default:[ \t]*[A-Z0-9_]+[ \t]*= and is therefore dropped from
+# the rendered output. A directive that appears later inside a comment line still supplies
+# a default but survives (render_parse_directive reports the difference).
 render_is_directive() {
-    local line=$1 leading d name
-    leading=${line#"${line%%[!$r_blank]*}"}
-    case $leading in
-        '#'*) d=${leading#\#} ;;
-        '<'*) [[ $leading == '<!--'* ]] || return 1; d=${leading#'<!--'} ;;
-        *) return 1 ;;
-    esac
-    d=${d#"${d%%[!$r_blank]*}"}
-    [[ $d == default:* ]] || return 1
-    d=${d#default:}
-    d=${d#"${d%%[!$r_blank]*}"}
-    name=${d%%[!A-Z0-9_]*}
-    [[ -n $name ]] || return 1
-    d=${d:${#name}}
-    d=${d#"${d%%[!$r_blank]*}"}
-    [[ ${d:0:1} == '=' ]]
+    local line=$1 at name val
+    render_parse_directive "$line" at name val && [[ $at -eq 1 ]]
 }
 
 # render_pass <text> <out-var> — one substitution pass: every {{NAME}},
