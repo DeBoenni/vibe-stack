@@ -882,6 +882,92 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
+    Test-Case 'ADR-011 D1: normalize_path/path_under_dir path-identity semantics (lib.sh, builtin-only)' {
+        # Plan Phase 2 Task 2.1 (ADR-011 D1): the file-tool guard decides by PATH
+        # IDENTITY, not command-string spelling. normalize_path canonicalizes
+        # (strip ./, collapse .. lexically against the hook cwd, backslash->slash and
+        # case-fold on Windows, strip trailing slashes, drive-absolute -> /x/ form);
+        # un-normalizable input ($, backtick, globs, ~, UNC/\\?\, drive-relative,
+        # 8.3, over-cap, ..-past-root) fails toward ALLOW. path_under_dir returns
+        # 0 under / 1 not-under / 2 skip. Red-green: pre-implementation the functions
+        # do not exist, so every probe line reports 127.
+        $t = Join-Path $tmp2 'normprobe'
+        New-Item -ItemType Directory -Path $t -Force | Out-Null
+        $lib = Join-Path $stackRoot 'stack/hooks/lib.sh'
+        $probe = Join-Path $t 'norm-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+lib=$1; cwd=$2; wincwd=$3
+cd "$cwd" || exit 1
+. "$lib"
+iswin=0
+case $OSTYPE in msys*|cygwin*|mingw*|win32*) iswin=1 ;; esac
+printf 'iswin=%s\n' "$iswin"
+pu() { path_under_dir "$1" "$2"; printf '%s=%s\n' "$3" "$?"; }
+np() { local out; out=$(normalize_path "$1"); printf '%s=%s:%s\n' "$2" "$?" "$out"; }
+pu 'references/x' 'references/' plain
+pu './references/x' 'references/' dotslash
+pu 'sub/../references/x' 'references/' dotdot
+pu '.vibe/references/x' 'references/' deeper
+pu 'references2/x' 'references/' prefix
+pu 'references' 'references/' equal
+pu 'references/x/' 'references/' trailinput
+pu "$cwd/references/x" 'references/' absunder
+pu '/etc/references/x' 'references/' absoutside
+pu '../../references/x' 'references/' escape
+pu 'References/X' 'references/' casevar
+pu 'references\x' 'references/' backslash
+if [[ $iswin -eq 1 ]]; then pu "$wincwd\\references\\x" 'references/' driveabs; fi
+pu '$HOME/references/x' 'references/' skipdollar
+pu '~/references/x' 'references/' skiphome
+pu 'references/*' 'references/' skipglob
+pu 'references/?' 'references/' skipq
+pu 'ref`id`x' 'references/' skipbacktick
+pu '//server/share/x' 'references/' skipunc
+pu '\\?\C:\x' 'references/' skipdevice
+pu 'C:foo/x' 'references/' skipdriverel
+pu 'REFER~1/x' 'references/' skip83
+long=$(printf 'x%.0s' $(seq 1 5000))
+pu "${long}/references/x" 'references/' skipcap
+np 'a/./b/../c' normcollapse
+np '/a//b' normempty
+np 'references/' normtrail
+np '/../x' normpoproot
+np '/a/b/../../../x' normpoproot2
+np '/a/../x' normup
+'@ | Set-Content -LiteralPath $probe
+        $cwdBash = ConvertTo-BashPath $t
+        $out = Invoke-Bash $probe @((ConvertTo-BashPath $lib), $cwdBash, $t) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "probe exit. output: $out"
+        $kv = @{}
+        foreach ($line in ($out -split "`r?`n")) {
+            if ($line -match '^([A-Za-z0-9]+)=(\d+)(?::(.*))?$') { $kv[$Matches[1]] = @{ rc = [int]$Matches[2]; out = $Matches[3] } }
+            elseif ($line -match '^iswin=(\d)$') { $kv['iswin'] = @{ rc = [int]$Matches[1]; out = '' } }
+        }
+        $iswin = $kv['iswin'].rc -eq 1
+        foreach ($c in @(@('plain',0),@('dotslash',0),@('dotdot',0),@('deeper',1),@('prefix',1),@('equal',0),@('trailinput',0),@('absunder',0),@('absoutside',1),@('escape',1))) {
+            Assert-True ($kv.ContainsKey($c[0])) "probe line missing: $($c[0]). output: $out"
+            Assert-Equal $c[1] $kv[$c[0]].rc "path_under_dir case $($c[0])"
+        }
+        Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['casevar'].rc "case variant folds only on Windows"
+        Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['backslash'].rc "backslash converts only on Windows"
+        if ($iswin) { Assert-Equal 0 $kv['driveabs'].rc "drive-absolute form resolves under the dir" }
+        foreach ($c in @('skipdollar','skiphome','skipglob','skipq','skipbacktick','skipunc','skipdevice','skipdriverel','skip83','skipcap')) {
+            Assert-True ($kv.ContainsKey($c)) "probe line missing: $c. output: $out"
+            Assert-Equal 2 $kv[$c].rc "un-normalizable input must skip (fail toward ALLOW): $c"
+        }
+        $fold = { param([string]$s) if ($iswin) { $s.ToLowerInvariant() } else { $s } }
+        Assert-Equal 0 $kv['normcollapse'].rc "normcollapse rc"
+        Assert-Equal (& $fold ("$cwdBash/a/c")) $kv['normcollapse'].out "normcollapse output"
+        Assert-Equal 0 $kv['normempty'].rc; Assert-Equal '/a/b' $kv['normempty'].out "empty segment collapses"
+        Assert-Equal 0 $kv['normtrail'].rc
+        Assert-Equal (& $fold ("$cwdBash/references")) $kv['normtrail'].out "trailing slash stripped"
+        Assert-Equal 1 $kv['normpoproot'].rc ".. past root is un-normalizable"
+        Assert-Equal 1 $kv['normpoproot2'].rc ".. past root is un-normalizable (deep)"
+        Assert-Equal 0 $kv['normup'].rc; Assert-Equal '/x' $kv['normup'].out "lexical .. collapse"
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
