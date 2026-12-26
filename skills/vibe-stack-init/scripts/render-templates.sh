@@ -15,6 +15,8 @@
 #   1. -Values file (init interview + repo analysis)
 #   2. comment defaults in the template itself:   # default: NAME = value
 #      or in markdown:                            <!-- default: NAME = value -->
+#      (a trailing '-->' plus surrounding blanks is trimmed in BOTH forms, so the markdown
+#      form needs no special case and a '#'-form value that ends in '-->' loses it)
 #   3. defaults.json, by dotted key path
 # A default value of the form  ref:defaults.json#key.path  pulls a (multi-line) value from
 # defaults.json by dotted path.
@@ -162,9 +164,10 @@ command -v jq >/dev/null 2>&1 || { echo "jq is required by the render engine (AD
 # out-param). Backslash, quote, \n \r \t first, then every remaining C0 byte as \u00XX
 # (same substitution order and loop as lib.sh json_escape, M-6; NUL cannot occur in a
 # bash variable). The out-var form exists because the stdout arrays escape one value per
-# line: a command substitution there costs a fork per name, which measured +28% on a full
-# render on Git Bash. Reserved names: the out-var must not collide with this function's
-# locals (s, i, hex, ch, __je).
+# line: a command substitution there costs a fork per name, and the loop is fork-free by
+# construction rather than by measurement (a review round measured +28% on one host and no
+# measurable cost on another — see the hardening plan's Task 4 note). Reserved names: the
+# out-var must not collide with this function's locals (s, i, hex, ch, __je).
 json_err_escape_to() {
     local s=$1 i hex ch
     local -n __je=$2
@@ -199,6 +202,9 @@ json_err_escape() {
 #     field could forge extra ops and log lines (validate-then-transport mismatch),
 #   - empty and '.' segments: the reported target name would stop matching the path
 #     actually written.
+# The empty and control-character arms are defence in depth: the per-entry field loop rejects
+# an empty source/target and any TAB/CR/LF before this predicate runs, so those arms cannot
+# fire through the map path today.
 # One check per plan entry, before anything is staged, covers the tar pipe and the no-tar
 # cp fallback alike.
 path_contained() {
@@ -488,7 +494,8 @@ render_load_tsv() {
 # which is dropped post-render — or 0 when it appears later in the comment (the line then
 # survives), the NAME, and the value with surrounding blanks and one trailing '-->'
 # trimmed. Globs only, no regex compiles. Out-vars must not collide with the locals
-# (line, leading, d, off, tail, blankLead, sub, idx, pos, pre, rest, name, val, __pd_*).
+# (line, leading, d, off, cur, hit, tail, before, blankLead, rest, pos, pre, pname, pval,
+# __pd_*).
 render_parse_directive() {
     local line=$1 leading d off cur hit tail before blankLead rest pname pval pre
     local pos=-1
@@ -701,18 +708,21 @@ render_mark_leftovers() {
     done
 }
 
-# normalize_eol <lf-flag> <text> <out-var> — the single end-of-line contract: turn the
-# rendered text into the bytes to write. A CR that runs into a line ending collapses first
-# (a stray extra CR must not double the CRLF; a CR run mid-line is content and stays), then
-# every line is rejoined with the separator the file uses — CRLF when any line ends that way,
-# LF otherwise — and lf-flag 1 (= a *.sh target) strips every CR instead. Default-directive
-# lines are dropped on the way. Stripping every CR that precedes an LF equals the old engine's
-# per-line sub(/\r$/,"") because the text always ends with LF. Out-var must not collide with
-# the locals (lf, text, crlf, sep, parts, rest, line, tmp, __ne).
+# normalize_eol <lf-flag> <text> <out-var> <dropped-var> — the single end-of-line contract:
+# turn the rendered text into the bytes to write. A CR that runs into a line ending collapses
+# first (a stray extra CR must not double the CRLF; a CR run mid-line is content and stays),
+# then every line is rejoined with the separator the file uses — CRLF when any line ends that
+# way, LF otherwise — and lf-flag 1 (= a *.sh target) strips every CR instead. Default-directive
+# lines are dropped on the way; a dropped line that still carries a placeholder is appended to
+# dropped-var, because the caller must report it as unresolved rather than lose it with the
+# line. Stripping every CR that precedes an LF equals the old engine's per-line sub(/\r$/,"")
+# because the text always ends with LF. Out-vars must not collide with the locals (lf, text,
+# crlf, sep, parts, rest, line, tmp, __ne, __nd).
 normalize_eol() {
     local lf=$1 text=$2 crlf=0 sep=$'\n' rest line tmp
     local -a parts=()
     local -n __ne=$3
+    local -n __nd=$4
     while [[ $text == *$'\r\r\n'* ]]; do text=${text//$'\r\r\n'/$'\r\n'}; done
     if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
     if [[ $lf -eq 1 ]]; then
@@ -734,7 +744,12 @@ normalize_eol() {
     while [[ -n $rest ]]; do
         line=${rest%%$'\n'*}
         rest=${rest:${#line}+1}
-        if [[ $line == *default:* ]] && render_is_directive "$line"; then continue; fi
+        if [[ $line == *default:* ]] && render_is_directive "$line"; then
+            # A placeholder can survive on a dropped directive line (it was introduced by the
+            # last pass); keep the line so render_job can still report it as UNRESOLVED.
+            if [[ $line == *"{{"* ]]; then __nd+=$line$'\n'; fi
+            continue
+        fi
         parts+=("$line")
     done
     if [[ ${#parts[@]} -eq 0 ]]; then __ne=''; else printf -v tmp '%s'"$sep" "${parts[@]}"; __ne=$tmp; fi
@@ -745,7 +760,7 @@ normalize_eol() {
 # endings, log SEEN/UNRESOLVED, write.
 render_job() {
     local T=$1 O=$2 LF=$3 log=$4
-    local text='' out newtext p s logbuf
+    local text='' out newtext p s logbuf raw='' dropped=''
     local -a SL=()
     rMap=() rSeen=() rUnresolved=() rUnresolvedEmpty=0
     # Slurp: mapfile splits the file into lines in one pass and the join
@@ -754,6 +769,14 @@ render_job() {
     if [[ -f $T ]]; then
         mapfile -t SL < "$T"
         if [[ ${#SL[@]} -gt 0 ]]; then printf -v text '%s\n' "${SL[@]}"; fi
+        # The join manufactures that final \n, so a template whose LAST line ends with a bare
+        # CR and no LF would look like a CRLF file and flip every line to CRLF. Re-read only
+        # in that case (the file does not end with LF) and drop the content CR: the
+        # pre-rewrite engine stripped a line-trailing CR per line and emitted LF.
+        if [[ $text == *$'\r\n' ]]; then
+            IFS= read -r -d '' raw < "$T" || true
+            if [[ $raw != *$'\n' ]]; then text=${text%$'\r\n'}$'\n'; fi
+        fi
     fi
     render_extract_defaults SL
     for s in "${!rVmap[@]}"; do rMap[$s]=${rVmap[$s]}; done
@@ -763,13 +786,16 @@ render_job() {
         if [[ $newtext == "$text" ]]; then break; fi
         text=$newtext
     done
-    normalize_eol "$LF" "$text" out
+    normalize_eol "$LF" "$text" out dropped
     # Strict cap: the 10-pass fixpoint can leave a placeholder behind (a chain deeper than
     # the cap, or a cycle). Anything still in the OUTPUT is recorded as UNRESOLVED, so the
     # existing abort fires — exit 1, nothing written — instead of writing a file with a live
     # {{...}} in it, which is what the header contract promises. No shipped template reaches
-    # the cap. Detection runs on the final text so dropped directive lines are not reported.
+    # the cap. Detection runs on the written text and, separately, on any dropped directive
+    # line: a placeholder introduced by the LAST pass lands on a line that is then discarded,
+    # so scanning only the output would lose it and report success.
     if [[ $out == *"{{"* ]]; then render_mark_leftovers "$out"; fi
+    if [[ -n $dropped ]]; then render_mark_leftovers "$dropped"; fi
     logbuf=''
     for s in "${!rSeen[@]}"; do logbuf+="SEEN"$'\t'"$s"$'\n'; done
     for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
@@ -845,7 +871,8 @@ fi
 # golden-diff gate normalizes files-array order); entries without a source produce no line.
 # jq only selects and orders: the tokens stay @json-encoded (an encoded scalar cannot
 # contain a raw TAB/CR/LF) and are decoded and validated in the loop below, so nothing
-# unvalidated ever reaches plan.tsv.
+# unvalidated ever reaches plan.tsv. records is the same split the hash join uses
+# (scripts/jq/hashjoin.jq, where the rationale for dropping the final empty record lives).
 if ! jq -Rnr --rawfile map "$work/map.tsv" '
     def records: split("\n") | if .[-1] == "" then .[:-1] else . end;
     reduce (($map | records)[]) as $line ({};
@@ -863,6 +890,7 @@ if ! jq -Rnr --rawfile map "$work/map.tsv" '
     | join("\t")
 ' > "$work/planfields.tsv" 2> "$work/jq.err"; then
     parse_detail "$work/jq.err"
+    printf '{"ok":false,"error":"install map fields are not decodable by the plan builder"}\n'
     exit 1
 fi
 : > "$work/plan.tsv"
@@ -1142,8 +1170,8 @@ fi
 # ---- validate: abort before writing anything if placeholders remain ---------
 # Both stdout arrays are JSON-escaped through the out-var encoder: a placeholder token is
 # raw template text, so it may contain a quote, backslash or control char, and
-# interpolating it raw emitted invalid JSON (escaping via command substitution cost a fork
-# per name — +28% on a full render, measured in review, hence the out-var form).
+# interpolating it raw emitted invalid JSON. The out-var form keeps the loop fork-free
+# (see json_err_escape_to).
 if [[ -s $work/unresolved.txt ]]; then
     u=''; uN=0 esc=''
     while IFS= read -r line || [[ -n $line ]]; do
@@ -1173,11 +1201,12 @@ if [[ $DryRun -eq 0 ]]; then
     else
         # Fallback: per-file copy from the staging area.
         # The containment check is lexical, so it cannot see a link that already exists
-        # inside the project; the tar path replaces whatever is in the way, but cp follows a
-        # symlinked directory and writes through a symlinked or hard-linked destination file.
-        # Two defences: refuse any DIRECTORY component that is a symlink, and unlink the
-        # destination before copying it, so a link (or hard link) at the final component is
-        # replaced rather than followed — matching the tar path.
+        # inside the project; cp follows a symlinked directory and writes through a
+        # symlinked or hard-linked destination file (both measured; GNU tar replaces what is
+        # in the way, which is why the tar path above needs no equivalent guard — the tar
+        # behaviour itself is hand-measured, not pinned). Two defences here: refuse any
+        # DIRECTORY component that is a symlink, and unlink the destination before copying
+        # it, so a link at the final component is replaced rather than followed.
         declare -A targetDirSeen=()
         targetDirs=()
         while IFS="$tab" read -r mode src tgtRel class srcRel; do

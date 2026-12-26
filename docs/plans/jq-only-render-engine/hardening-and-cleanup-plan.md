@@ -1,11 +1,12 @@
 # Plan: jq-only render engine — hardening, cleanup and modernization follow-ups
 
 > **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — Phases 1-3 complete; PR awaiting
-> human approval.** Review rounds 1-3 (code-reviewer + security-auditor, every phase boundary)
-> each found something the previous round missed; see the review-round table near the end.
+> human approval.** Review rounds 1-5 (code-reviewer + security-auditor + interrogator, every
+> phase boundary and a closing adversarial round) each found something the previous round
+> missed; see the review-round table near the end.
 > Companion to [plan.md](plan.md) (the implemented v2 rewrite on `feat/jq-only-render-engine-v2`).
 > This plan collects the findings of the post-implementation review (golden-diff 9/9,
-> suite 156/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
+> suite 162/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
 > personas, mutation probes) into ordered, individually verifiable tasks.
 >
 > **Standing gate after every task:** `bash test/golden-diff.sh` 9/9 ·
@@ -99,9 +100,12 @@ proved non-vacuous under mutation.
   one-shot error paths. `test/templates-04…` pins the `{{A"B}}` case with System.Text.Json
   (strict RFC 8259 — stricter than `jq empty`); the pin fails with the escaping removed. The
   `bash -n` failure line was the one remaining unescaped `ok:false` interpolation and now
-  escapes `$tgtRel` too. Measured after the change (Git Bash, 3 interleaved pairs, full
-  render): out-var 169–173 ms vs fork 172–175 ms — no fork cost left; the reviewer's +28%
-  did not reproduce on this host, but the encoder is fork-free by construction.)*
+  escapes `$tgtRel` too. Microbenchmark after the change (Git Bash, same harness and host
+  state, 3 interleaved pairs): out-var 169–173 ms vs fork 172–175 ms — no fork cost there;
+  the reviewer's +28% did not reproduce on this host, and the same harness later measured
+  1.6–2.1 s for a full render, so these numbers are load-dependent and are presented as
+  "no measurable difference", not as a speedup. The encoder is fork-free by construction,
+  which is the property that was wanted.)*
 
 - [x] **Task 5: Strict deep-chain contract** (D1). After the 10-pass loop in
   `render_job`, run one detection-only pass: any remaining `{{...}}` is logged
@@ -172,19 +176,22 @@ proved non-vacuous under mutation.
   *(Done: one `gsub` with a named capture; it needs no "two-step" because the alternation
   keeps the left-to-right semantics — verified equal to the recursion on the shapes that
   matter (empty, plain, doubled backslash, `\n`, an unknown escape, a trailing lone
-  backslash, doubled-backslash-then-n) and by the L-13 pins. `hashjoin.jq` 47 → 42 lines.)*
+  backslash, doubled-backslash-then-n) and by the L-13 pins. `hashjoin.jq` 48 → 42 lines.)*
 
 ### Checkpoint: after Phase 2
 - [x] golden-diff 9/9, suite green, vibe-config 32/0
 - [ ] Engine line count did not grow; `render-templates.sh` stays a single shipped script
   (repo convention — do not split into lib + driver)
   **Not met, recorded honestly:** the four refactors are roughly line-neutral (Task 7 +8,
-  Task 8 +6, Task 9 +12 with its contract comment, Task 10 −5 in `hashjoin.jq`), but the
-  engine is 1219 lines against 1167 before Phase 2 (+52) because the review rounds added
-  ~26 lines of hardening (per-field hygiene, containment diagnostics, symlink guard,
-  fork-free escaping) after the Phase 2 baseline. Against the pre-Phase-1 engine it is
-  1043 → 1219 (+17%). The single-script convention holds: `scripts/render-templates.sh`
-  plus `scripts/jq/hashjoin.jq`, no lib/driver split.
+  Task 8 +6, Task 9 +8 with its contract comment, Task 10 −6 in `hashjoin.jq`), but the
+  engine is 1248 lines against 1167 before Phase 2 (+81) because the review rounds added
+  ~55 lines of hardening and honest comments after the Phase 2 baseline: ~26 for rounds 1-3
+  (per-field hygiene, containment diagnostics, symlink guard, fork-free escaping), ~9 for
+  round 4's corrected comments, ~20 for round 5 (the EOF-CR re-read, the dropped-line
+  placeholder sink, and its out-var plumbing). Against the pre-Phase-1 engine it is
+  1043 → 1248 (+20%). No line was added for its own sake: each round's additions correspond
+  to a finding with a pin that fails when the code is removed. The single-script convention
+  holds: `scripts/render-templates.sh` plus `scripts/jq/hashjoin.jq`, no lib/driver split.
 
 ### Phase 3 — Documentation and measurement (no engine changes)
 
@@ -224,11 +231,31 @@ proved non-vacuous under mutation.
 |---|---|---|
 | 1 | code-reviewer + security-auditor on `83cae50^..eecdd86` | REQUEST CHANGES. Both **proved** containment bypasses (backslash separators on MSYS; TAB/LF forging of `plan.tsv` rows) — the writer of the check had only tested `/`-separated escapes. Also: the seen-array escaping cost a fork per name, Task 5's test flips were uncommitted (committed range was red), the plan.md §3 citation pointed at the wrong tree. All fixed in `671dfbe`. |
 | 2 | both, re-verifying `671dfbe` | Both found the **same** remaining hole independently: `mode`/`class` were unvalidated and re-split `plan.tsv` into unchecked ops (proven with a real overwrite outside the root, under `-DryRun` and on the abort path). The reviewer additionally proved the symlinked-directory + no-tar-`cp` bypass. Fixed in `b63e3eb` (per-field hygiene + mode enum + symlink guard). |
-| 3 | both, re-verifying `b63e3eb` | R2d/R2e directory half CLOSED; the auditor's **new** finding: the guard skipped the final path component and `cp` follows a hard link too → unlink-before-copy fix (`dfe8978`) with a hard-link and symlink pin. Reviewer reviewed Task 7 separately and approved it (30 directive shapes + full map byte-identical, three mutations confirming the delicate rules are load-bearing). |
+| 3 | both, re-verifying `b63e3eb` | Round-2 findings CLOSED for directory components; the auditor's **new** finding: the guard skipped the final path component and `cp` follows a hard link too → unlink-before-copy fix (`dfe8978`) with a hard-link and symlink pin. Reviewer reviewed Task 7 separately and approved it (30 directive shapes + full map byte-identical, three mutations confirming the delicate rules are load-bearing). |
+| 4 | code-reviewer on `2a1f19d..c8305e4` (closing round) | REQUEST CHANGES on documentation only: two line-count components in the checkpoint note were wrong (`hashjoin.jq` 48 → 42, Task 9 +8, Task 10 −6), two engine comments asserted the reviewer's unreproduced "+28%" as measured fact, and `render_parse_directive`'s reserved-name list still named the deleted functions' locals. Also recommended escaping `class` in the hash join (it was the one field interpolated raw) and cross-referencing the duplicated `records` split. All fixed in the commit that follows this one. |
+| 5 | interrogator on `2a1f19d..c8305e4` (closing round, adversarial) | Five findings, each reproduced against the real engine; every one then re-run against the pre-rewrite engine at `43162d4` (`git archive` into `/tmp/bench`) to separate regressions from parity. **F5 (real regression, fixed):** a template whose last line ended with a bare CR and no LF looked like a CRLF file to the line-join and was written back CRLF — the old engine emitted LF. **F1 (contract violation, fixed):** a value that introduces a placeholder on the *last* substitution pass puts it on a line that is then dropped as a directive, so nothing scanned it and the render reported `ok:true` while its header promises no `{{NAME}}` survives. **F2, F3, F4 (parity, recorded not fixed):** see the follow-ups below. Both new pins were mutation-checked: disabling the fix makes the pin fail with the exact reported symptom. |
 
 Lesson worth keeping: containment written from one platform's mental model of "path
 separator" failed three times in a row — the fix that finally held validates *every* field of
 the transport and replaces the destination rather than following it.
+
+### Follow-ups recorded but not fixed (round 5, verified as pre-rewrite parity)
+
+These behave identically in the pre-rewrite engine at `43162d4`, so they are not regressions
+introduced by this branch. They are written down as candidates for a later change, with the
+measurement that established parity:
+
+- **The tar write path replaces a user file with a directory** when a map target's parent
+  chain collides with an existing regular file. `cp` on the no-tar fallback fails instead.
+  Parity: reproduced on `43162d4` and on this branch.
+- **A failed write in the no-tar fallback can leave earlier files written and print no
+  `{"ok":false}` summary** — the abort after the first successful `cp` is not a transactional
+  write. Parity: same on `43162d4`; the containment checks themselves run before any write.
+- **`-->` is trimmed from a `#`-form comment default too**, not only from the markdown form.
+  Parity, and now documented as the grammar in the header rather than left implicit.
+- Unverified and therefore not claimed either way: a `tar` failure mid-extraction, real
+  (non-junction) symlinks on Linux for the containment pins, and a `sha256sum` line ending in
+  a bare newline. Each needs a host-specific probe before it can become a finding.
 
 ### Checkpoint: complete
 - [x] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
@@ -253,8 +280,10 @@ with a human decision before the affected task proceeds.
 ## 6. References
 
 - [plan.md](plan.md) — the implemented v2 rewrite (accepted drifts in §6.12, OQ answers in §10)
-- Review evidence: golden-diff 9/9, pwsh suite 156/0, vibe-config 32/0, mutation probes
+- Review evidence: golden-diff 9/9, pwsh suite 162/0, vibe-config 32/0, mutation probes
   (boundary inversion → 4/5 golden-diff failures; cap 10→2 → 2 failures in templates-04;
-  PERSONA_SCOPE removal → 0 failures), A/B benchmark (1847 vs 2266 ms median, 7 pairs)
+  PERSONA_SCOPE removal → 0 failures; round 5: disabling the dropped-line scan → the new
+  placeholder pin fails with `ok:true`, disabling the EOF-CR re-read → the bare-CR pin fails
+  with manufactured CRLF), A/B benchmark (1847 vs 2266 ms median, 7 pairs)
 - `.vibe/references/security-checklist.md` — threat model behind Tasks 3 and 4
 - `.vibe/references/testing-patterns.md` — suite conventions (Task 12 target)
