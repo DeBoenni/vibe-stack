@@ -1,3 +1,38 @@
-# Ephemeral, rebuilt-per-session working dirs: never committed (AGENTS.md knowledge map).
-/graphify-out/
 /.audit/
+# Ephemeral session artifacts — rebuilt per session, never committed
+# (AGENTS.md knowledge map; docs/knowledge-layers-convention.md; test/vibe-config.tests.sh)
+/graphify-out/
+
+# Logs and build output — mirror of the generic forbidden staged paths
+# in .vibe/hooks/Guard-Git-Commit.sh ("never commit build output, logs")
+*.log
+/out/
+
+# Real data files — also forbidden staged paths in Guard-Git-Commit.sh
+*.pdf
+*.csv
+*.xlsx
+*.tmp
+*.bak
+*.nupkg
+*.dll
+*.zip
+
+# Secrets / env-style files — never commit (security-checklist.md,
+# security-and-hardening hardening patterns: .env, .env.local, .env.*.local, *.pem, *.key)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Standard exclusions per the git-workflow-and-versioning skill
+# (no node_modules/ or dist/ at repo root today — defense-in-depth)
+node_modules/
+dist/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
