@@ -6,6 +6,20 @@ recorded `stack.version`.
 
 ## Unreleased
 
+- Render-engine hardening and cleanup (`docs/plans/jq-only-render-engine/hardening-and-cleanup-plan.md`,
+  implemented on `feat/jq-only-render-engine-v2`). **Security:** install-map `target` and
+  `source` must be normalised paths inside their roots, and every map field (`mode`, `class`
+  included) refuses TAB/CR/LF, so a crafted map can no longer write outside the project or
+  forge extra ops in the engine's own transport; the no-tar copy fallback refuses symlinked
+  directory components and replaces (rather than follows) a link at the destination. **Contract:**
+  a placeholder still present after the 10-pass fixpoint now aborts (exit 1, nothing written)
+  instead of being written into the project, matching the documented no-placeholder guarantee;
+  `\\r\\r\\n` in a template collapses to one CRLF; both stdout arrays are JSON-escaped, so a
+  token containing a quote no longer breaks the `ok:false`/`ok:true` contract. **Refactors:**
+  one comment-directive grammar instead of three, plan rows built by one jq program, one EOL
+  normalizer, and a single `gsub` for the GNU escaped-filename decode. No shipped template or
+  map entry is affected — golden-diff stays byte-identical (9/9) — so initialized projects need
+  no migration.
 - Render engine is now **jq-only** (`docs/plans/jq-only-render-engine/plan.md`, implemented on
   `feat/jq-only-render-engine-v2`): **awk is eliminated from the render engine**. All JSON
   parsing, values validation, and the manifest hash join run in jq (the join ships as
