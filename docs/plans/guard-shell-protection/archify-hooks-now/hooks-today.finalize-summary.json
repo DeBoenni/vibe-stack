@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\candidate.json",
+    "sha256": "3278ef2f85d765b2f7b7aa1514427398728859ebbc760bdca5eedad555f4b89f",
+    "bytes": 7559
+  },
+  "artifact": {
+    "path": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\hooks-today.html",
+    "sha256": "7a65da66d97a7be0ffd785265f8edfbd892d1c355ec0211a7566b93e6467f12a",
+    "bytes": 1227531
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\hooks-today.finalize.json",
+    "summaryReceipt": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\hooks-today.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\hooks-today.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "c208825565c8f8b4b445777b670d8675aea0b02c",
+    "count": 11
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-26T16:31:29.129Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4996,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

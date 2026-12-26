@@ -75,9 +75,12 @@ If 1–3 fail on a platform, the docs say so per platform, and the `.vibe/config
 
 ## Open questions
 
-1. **What replaces the `PROTECTED_DIR_LIST` placeholder name?** Keeping it would be misleading (it no
+1. **What replaces the `PROTECTED_DIR_LIST` placeholder name?** ~~Keeping it would be misleading (it no
    longer feeds the hook); `READONLY_DIR_LIST` reads true but breaks the init interview's wording and
-   every doc that names it. One name, one meaning.
+   every doc that names it. One name, one meaning.~~ **Answered 2026-12-26** (plan section 6,
+   answer 4): renamed to `READONLY_DIR_LIST` — it now feeds the option-D file-tool hook
+   template (ADR-011 D1, D7 amended); the rename ripples through the init interview wording
+   and every doc that names the old placeholder (plan Task 2.3).
 2. **Who enables `sandbox.enabled`?** It is a user/org-level decision with cross-session effect, so
    likely a documented prerequisite rather than something the project render sets — but a project
    can also set it in its own config layer.

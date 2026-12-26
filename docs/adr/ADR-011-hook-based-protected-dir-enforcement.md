@@ -80,9 +80,13 @@ hook run, word cap; recorded in `CONSTRAINTS.md`. Measured precedent: builtin-on
 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md, Phase 0 record) — the
 ERE patterns were the limiter, not spawns.
 
-**D7 — `PROTECTED_DIR_LIST` survives, re-pointed** at the file-tool hook template; no rename
-in this change. The render validation class, init interview and detection map keep working
-with retargeted wording; the multi-file cut shrinks accordingly.
+**D7 — `PROTECTED_DIR_LIST` re-pointed at the file-tool hook template** *(amended
+2026-12-26 by human decision recorded in
+[plans/guard-shell-protection](../plans/guard-shell-protection/plan.md) section 6, answer 4:
+the placeholder is renamed `READONLY_DIR_LIST`)* — the rename ripples through the render
+validation class, placeholder-parity test, init interview, detection map, test pins and
+docs (plan Task 2.3); the implementation-phase ADR records it. The symlink residual in D1
+was likewise confirmed accepted by human decision 2026-12-26 (answer 3).
 
 **D8 — ADR-009 D3 and D5 unchanged.** Fail-open + loud for guard hooks; `strict = true` only
 for `guard-git-commit-push` after non-zero failure exits. No doc may claim shell-write
