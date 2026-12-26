@@ -10,20 +10,8 @@ $reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 try {
 
     Test-Case 'Phase 3 anti-over-deletion: eval/iex variants still deny' {
-        # Plan Phase 3 Task 3.2 (docs/plans/guard-shell-protection/plan.md): the reshape
-        # removes the protected-dir ERE block from Guard-Shell-Command.sh.template, and
-        # the command-shaped rules must survive the trim. Regression guard, green before
-        # and after the removal: every sample below denies today through the
-        # generic-defaults heredoc rule
-        #   \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+
-        # which sits OUTSIDE the block being removed. Rendered WITHOUT a values file on
-        # purpose — the rule is a generic default, independent of READONLY_DIR_LIST, so
-        # the pin keeps its meaning once the placeholder leaves the template. Bare
-        # eval/iex samples are pinned nowhere else (defaults.json deny_shell_samples
-        # carries only an Invoke-Expression sample). Deny = exit 0 + stdout JSON (hooks
-        # fail open). The 'eval \$x' sample additionally proves the payload helper's
-        # backslash wire-escaping on a deny path — a malformed payload would fail open
-        # silently (lib.sh json_load L-1) and no deny would appear.
+        # Phase 3 regression guard: the eval/iex command-shaped rules sit outside the removed protected-dir block and must still deny.
+        # Liveness control: the 'eval \$x' sample proves the payload helper on a deny path — a malformed payload fails open silently (lib.sh json_load L-1), so no deny would appear.
         $proj = Join-Path $tmp2 'p3-eval-iex'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String

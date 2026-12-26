@@ -49,7 +49,8 @@ IFS= read -r -d '' rules <<'EOF' || true
 \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+	input data is never evaluated as code (security checklist)
 \<rm[[:space:]]+(-[a-z]*[rf][a-z]*[[:space:]]+)+(\.\.?([/][^[:space:]]*|[*])?|\*|/+|~([/][*]?)?|--no-preserve-root|/+\*)[[:space:]]*$	refusing recursive/force delete of the working tree root or everything
 \<rm\>[^|;&]*--no-preserve-root	refusing rm --no-preserve-root
-
+pwsh[^|;&]*-EncodedCommand	PowerShell -EncodedCommand hides the payload in base64; run scripts from files instead
+(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh\>	never pipe a download straight into a shell
 EOF
 rules=${rules%$'\n'}
 # The force-push rule is prepended outside the quoted heredoc so it can interpolate
@@ -71,11 +72,7 @@ deny=''
 while IFS="$VIBE_TAB" read -r pat reason; do
     [[ -n $pat ]] || continue
     if re_match_i "$pat" "$cmd"; then
-        # L-3: a rule line with an empty reason (no TAB, or nothing after the TAB) —
-        # skip it instead of breaking with an empty deny (which also masked every
-        # later rule). Render-time validation at init
-        # rejects both shapes; this is defense in depth for hand-edited
-        # rendered hooks.
+        # L-3: skip a rule line with an empty reason (no TAB or nothing after it) — render-time validation rejects both shapes; this is defense in depth for hand-edited hooks.
         [[ -n $reason ]] || continue
         deny=$reason; break
     fi
