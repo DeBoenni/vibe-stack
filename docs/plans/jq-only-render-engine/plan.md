@@ -1,6 +1,6 @@
 # Plan: jq-only render engine — eliminate awk from render-templates.sh
 
-> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — the render engine is jq-only (awk eliminated from the engine). Phases 0-2 and the Phase 3 docs tasks (3.3-3.5) are complete; Tasks 3.1 (`analyze-agents-md.sh` awk one-liner) and 3.2 (remaining hard-coupled test rewrites) are tracked in the task list.**
+> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — awk is eliminated from the entire project surface (render engine + analyzer). All phases complete. Ready for human review and PR.**
 > Promotes [docs/ideas/jq-only-render-engine.md](../../ideas/jq-only-render-engine.md) from idea to plan.
 > Supersedes [ADR-003](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) D1 (keep awk) and [ADR-010](../../adr/ADR-010-engine-awk-files-and-batched-parse.md) (ship awk files);
 > ADR-003 D4 (golden-diff gate) carries over as the acceptance method, as ADR-008's consequences prescribe.
@@ -271,6 +271,16 @@ files array sorted by path. Every other byte stays byte-exact.
 - **Empty/whitespace/multi-document inputs.** Rejected fail-closed via the slurp-mode
   length check (code-review Critical fix, Phase 1) — this restores the old parser's
   strictness, it is not a drift.
+- **UTF-8 BOM skipped by jq.** jq silently skips a leading UTF-8 BOM (EF BB BF) where the
+  old parser rejected it with PARSE_ERROR. Realistic via a Notepad-saved values.json.
+  Recorded as an accepted drift (final-review Optional, Phase 3): the BOM is not part of
+  the JSON text and jq's leniency is reasonable, but the old engine was stricter.
+- **NaN/Infinity accepted by jq.** jq accepts `NaN`, `Infinity`, `-Infinity` (not
+  RFC-8259 JSON) and mangles them via `@json` (NaN → `null` token, Infinity →
+  `1.7976931348623157e+308`). Class-validated names still fail closed via the class
+  regexes; raw-class names render the mangled literal silently (no injection — the token
+  is always a safe JSON scalar). The old engine aborted loudly on both. Recorded as an
+  accepted drift (final-review Optional, Phase 3).
 
 ## 7. Architecture decisions for the rewrite
 
@@ -385,24 +395,33 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 
 ### Phase 3: Cleanup and docs
 
-- [ ] **Task 3.1: Decide and execute `analyze-agents-md.sh:115`** (per Task 0.3 decision).
-- [ ] **Task 3.2: Rewrite hard-coupled tests** (H-4 CRLF harness, L-13 heredoc extraction,
+- [x] **Task 3.1: Decide and execute `analyze-agents-md.sh:115`** (per Task 0.3 decision).
+  *(Done: commit 6628450 — awk JSONL comma-join replaced with a bash while-read loop;
+  output byte-identical to the old script.)*
+- [x] **Task 3.2: Rewrite hard-coupled tests** (H-4 CRLF harness, L-13 heredoc extraction,
   M-3 ps-parse) against the new implementation.
+  *(Done: commit 6628450 — H-4 test invokes the engine directly (awk BINMODE wrapper
+  removed); L-13 tests invoke hashjoin.jq with the engine's exact argv; M-3 ps-parse
+  helpers rewritten from ps|awk to bash while-read. All non-vacuous.)*
 - [x] **Task 3.3: Update all docs** (section 4.4 table): supersede ADR-003, update ADR-008
   consequences, AGENTS.md, docs/README.md, security-checklist.md dogfood copy, engine header,
   CHANGELOG, troubleshooting.md, Guard-Shell-Command.sh.template comment.
+  *(Done: commit bd0d454.)*
 - [x] **Task 3.4: Update the idea doc status** from "Idea" to "Implemented" and archive.
+  *(Done: commit bd0d454 — status set to Implemented with pointer to plan and branch.)*
 - [x] **Task 3.5: jq-variance note** — the standing "Debian mawk run" gate is replaced by a
   documented jq-variance run (jq 1.6 vs 1.7+ number-literal preservation; see the OQ-3 answer
   and section 6.12). With no CI (`.github/` absent) it is recorded as a manual-run note in
   `docs/runtime-environments.md`.
+  *(Done: commit bd0d454.)*
 
 ### Checkpoint: Complete
-- [ ] All acceptance criteria met
-- [ ] Golden diff passes on all three modes (full render, adopt, dry run)
-- [ ] Full test suite passes from Git Bash
-- [ ] Zero awk in the project surface (engine + analyzer)
-- [ ] Docs current
+- [x] All acceptance criteria met
+- [x] Golden diff passes on all three modes (full render, adopt, dry run) — 9/9 scenarios
+- [x] Full test suite passes from Git Bash — 156/0
+- [x] Zero awk in the project surface (engine + analyzer) — verified by grep
+- [x] Docs current — ADR-003/ADR-010 superseded, ADR-008 consequences updated, AGENTS.md,
+  CHANGELOG, troubleshooting, idea doc all updated (commits bd0d454, 73817ce)
 - [ ] Ready for human review and PR
 
 ## 9. Risks and mitigations
