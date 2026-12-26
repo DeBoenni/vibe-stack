@@ -112,8 +112,17 @@ json_load() {
     local __i=1 __name __val
     for __name in "$@"; do
         __val=${__rec[$__i]-}
-        __val=${__val%%$'\n'*}
-        __val=${__val%$'\r'}
+        # First-line truncation and one trailing-CR strip, each guarded by a
+        # contains-check: the %% / % glob scans are quadratic on a huge value with
+        # no match (measured on this host, MSYS bash 5.3, EPOCHREALTIME: a 600 KB
+        # no-newline value costs 5.5 s unguarded vs 0.07 s guarded; a no-CR value
+        # 5.0 s vs 0.07 s — security-auditor Checkpoint 1, M-2). The guard skips
+        # the scan entirely in that common huge-command shape; the result is
+        # identical (a contains-miss means the removal would no-op anyway).
+        # Residual, recorded: a huge value whose first newline (or only CR) sits
+        # late still pays the old scan cost.
+        if [[ $__val == *$'\n'* ]]; then __val=${__val%%$'\n'*}; fi
+        if [[ $__val == *$'\r'* ]]; then __val=${__val%$'\r'}; fi
         printf -v "JSON_$__name" '%s' "$__val"
         printf -v "JSON_${__name}_PRESENT" '%s' "${__rec[$((__i+1))]-0}"
         __i=$((__i+2))

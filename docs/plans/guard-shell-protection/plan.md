@@ -251,3 +251,87 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
 6. **Keep `post_tool` as an option for fast checks?** **Answered:** "Both could be offered,
    as post_tool can be useful for some type of projects or so, but post_agent should be the
    default." — decided: both triggers offered, `post_agent` default (see D10, Tasks 5.1/5.3).
+
+## 7. Checkpoint 1 review notes (implementation-phase evidence, 2026-12-26)
+
+Self-review gate after Phase 1 (commit f402f1e + the fix round below): four persona seats
+spawned (code-reviewer, security-auditor, interrogator, comment-hunter); all findings below
+were proven by runs against the real rendered hook unless marked unproven. Accepted findings
+were fixed in the Phase 1 fix round; deferred items name their owning task.
+
+**Fixed in the Phase 1 fix round:**
+- R1 (code-reviewer): the one-json_load-per-parsing-hook pin hardcoded two templates; extended
+  to `Guard-Shell-Audit` (test/templates-10-pins.tests.ps1).
+- R2 (code-reviewer): harness-level firing was unverified. Resolved by probe: a fresh headless
+  `vibe -p` session in this repo fired the post_tool audit hook on a real bash call and logged
+  `2026-12-26T21:37:17+0100\treferences\techo "headless probe mentioning the references/ dir" | cat`
+  to `.vibe/guard-audit.log`. The earlier negative result was session-start hook pinning
+  (hooks.toml loads at session start), not breakage.
+- M-1 (security-auditor, proven): quote-fragmented spellings (`ref''erences`) executed as
+  `references` but did not log. Fixed: `normalize_cmd` before matching (guarded, fail-open on
+  older lib.sh), same M-1 class handling as the deny layer. Pin red-verified against the v1
+  template (0 log lines), green after.
+- M-2 (security-auditor, measured): no word cap; json_load's `${v%%$'\n'*}` / `${v%$'\r'}` scans
+  are quadratic on huge no-match values (this host, MSYS bash 5.3: 600 KB no-newline 5.5 s,
+  no-CR 5.0 s unguarded). Fixed: contains-guards in lib.sh json_load (zero behavior change;
+  600 KB no-newline/no-CR now ≈ 0.14 s; residual: late-first-newline / mid-CR huge values keep
+  the old cost) + a 262144-char word cap with skip-on-cap on the audit hook. Interleaved A/B on
+  a 300 KB command, medians of 3: **2.98 s → 0.50 s**. Recorded in CONSTRAINTS.md.
+- L-1/L-3 (security-auditor, proven): cwd-relative log path silently lost data when
+  `<cwd>/.vibe` was absent; failed appends leaked a stderr path. Fixed: log anchors to the
+  hook's own absolute location (`cd -- "${BASH_SOURCE[0]%/*}" && pwd`); stderr redirected
+  before the append. Pins run the hook from a foreign cwd without `.vibe/`.
+- L-2 (security-auditor, hardlink proven / symlink unproven on this host): append followed
+  links. Fixed: `[[ -L $logfile ]] && exit 0` (symlink refused; hardlink residual documented —
+  creating one already requires shell access in the project). Rendered-suite pin, skip-note on
+  hosts that cannot create symlinks.
+- L-5/N1 (security-auditor + code-reviewer, proven): TABs in a command forged extra log
+  columns. Fixed: TABs flatten in the logged command. Pin red-verified (5 fields → 3).
+- O1 (code-reviewer): rendered-suite jq-less pin invoked `PATH=… bash` (resolved against the
+  filtered PATH). Fixed: `"$BASH"` absolute.
+- F1 (interrogator, proven): line-2+ mentions never log (json_load first-line truncation,
+  inherited) while the header claimed "ANYWHERE". Fixed: header now documents the blind spot.
+- F2 (interrogator): CONSTRAINTS.md Checked-by named no producing pin. Fixed: row now names the
+  actual pins (templates-10 one-json_load + lib.sh single-extraction + Task 3.1 no-external-spawn
+  + templates-01 behavior pins).
+- F3/I-1 (interrogator + security-auditor, proven): space-containing dir names split into
+  false-mention tokens. Fixed: header documents that dir names cannot contain spaces; init
+  guidance deferred to Task 2.3 (SKILL.md is edited there anyway).
+- Comment-hunter: comment trims applied (templates-01 banner/inner lines, hooks.toml.template,
+  rendered-suite banner, hook header rewritten tight); dir-normalization drift between hook and
+  test copy fixed (test now strips `/` and `\`); extraction-anchor pin added so renaming
+  `auditDirs` fails loudly in the repo suite instead of silently skipping rendered-suite pins.
+
+**Declined with rationale:**
+- Comment-hunter MUST KILL #1 (jq-hiding PATH-filter triplication): the rendered suite must
+  stay standalone (it renders into any project, no repo helpers); the pwsh copies are per-file
+  test-local probes, consistent with templates-10's pre-existing inline probe.
+- Comment-hunter MUST KILL #3 (tests parse the hook's source text): restructuring to a
+  `--print-dirs` mode would change the plan-specified extraction contract (same as pre-existing
+  Part 2b); mitigated instead with the extraction-anchor pin above.
+
+**Deferred to owning tasks:**
+- O2 (code-reviewer): init/SKILL.md should instruct gitignoring `.vibe/guard-audit.log` (the
+  stack ships no .gitignore template) → Task 2.3.
+- O3 (code-reviewer): ADR-011 D6 / plan risk-table word-cap wording vs the audit hook's cap →
+  Phase 3 docs (Task 3.3).
+- O4 (code-reviewer): dir-list parse/strip duplicated across templates → centralize in lib.sh
+  at Task 2.1 (which adds the normalization helpers anyway).
+- L-4 (security-auditor): substring-mention data cannot predict option D/E false-positive
+  rates; the log is advisory and tamperable — recorded in the hook header; do not use it alone
+  for option-E admission (Task 4.1).
+- Base problems (pre-existing, not introduced by Phase 1): backslash in a dir value decodes to
+  a control byte in the rendered hook (engine decode, shared with Guard-Shell-Command);
+  json_load first-line truncation itself (line-2+ blind spot, all hooks); serial-mode pwsh run
+  shows an environmental path-containment failure that reproduces at the parent commit (the
+  documented parallel default is green).
+- Unverified assumptions, flagged for later probes: the harness hook-cwd contract (now
+  irrelevant — the log anchors to the hook's location).
+- **Resolved after the note was written:** the `process_start` payload shape is VERIFIED
+  (2026-12-26): a headless run with the bash tools disabled made a `process.start` call
+  whose command mentioned a protected dir, and the audit hook logged the exact command text
+  (`2026-12-26T21:55:27+0100\treferences\techo "bg3 probe mentioning the references/ dir"`)
+  — so process-start events fire post_tool hooks matched by `re:…|process_start` and carry
+  `tool_input.command`. Observed tangential harness behavior, not investigated: the
+  `process.start` call itself was denied with the generic "Tool execution denied by approval
+  policy" reason under headless auto-approve while the post_tool hook still fired.
