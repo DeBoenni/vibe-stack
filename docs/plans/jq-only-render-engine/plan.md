@@ -268,6 +268,15 @@ files array sorted by path. Every other byte stays byte-exact.
   non-`.sh` output where the old engine normalized to LF (`.sh` targets still get LF).
   Matches the pinned H-4 binary-read contract; no shipped template contains CR, so no
   current output changes. Accepted.
+- **A template whose last line ends in a bare CR and no LF renders LF (F3).** The slurp joins
+  lines with LF, so such a file looks like a CRLF file and would flip every line; the engine
+  re-reads it and drops the content CR, so the output stays LF. The old engine's bytes for
+  this input were *host-dependent*: it set no `BINMODE`, and its `crlf` test
+  (`index(text,"\r\n")>0`) ran over the same `"\n"`-joined slurp, so a text-mode awk — Git
+  Bash's gawk drops a trailing CR before awk sees it, measured — wrote LF, while a byte-exact
+  awk would have written CRLF. The rewrite exists to remove host-dependent bytes, so LF is
+  the chosen contract on every host. No shipped template contains CR. Accepted (final
+  adversarial review, hardening plan round 5).
 - **Undecodable quoted tokens render UNRESOLVED (fail-closed)** instead of aborting with a
   PARSE_ERROR, and **empty TSV keys are skipped**. Declared drifts from the Phase 2 renderer
   review. Accepted.

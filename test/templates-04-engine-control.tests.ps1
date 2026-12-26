@@ -512,10 +512,15 @@ A demo tool.
 
     Test-Case 'a placeholder that survives on a dropped directive line still aborts (no silent loss)' {
         # interrogator finding: directive-shaped lines are dropped AFTER substitution, so a
-        # value that introduces a placeholder on the LAST pass (here: the 10th link of a
-        # chain) lands a placeholder on a line that is then discarded — no pass ever sees it,
-        # the leftover scan only saw the written text, and the render reported success while
-        # breaking the header's "no {{NAME}} may remain" promise. Dropped lines are scanned.
+        # value that introduces a placeholder on the LAST pass lands a placeholder on a line
+        # that is then discarded — no pass ever sees it, the leftover scan only saw the written
+        # text, and the render reported success while breaking the header's "no {{NAME}} may
+        # remain" promise. Dropped lines are scanned.
+        # The chain length is load-bearing: pass k resolves X(k) and does not rescan what it
+        # inserted, so pass 10 must introduce {{X11}}. A 9-link chain would let pass 10 see it
+        # and this pin would pass with the fix removed. If the 10-pass cap ever changes, re-check
+        # that this pin still discriminates. Its positive twin — a dropped directive line with
+        # no placeholder must still render ok:true — is pinned with the directive grammar.
         $defs = Join-Path $p0 'defaults-dropped.json'
         $chain = New-Object System.Text.StringBuilder
         [void]$chain.Append('{')
@@ -535,11 +540,27 @@ A demo tool.
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
     }
 
+    Test-Case 'a dropped directive line carrying no placeholder still renders ok:true' {
+        # Negative control for the pin above: the dropped-line sink must abort only when a
+        # directive line took a placeholder with it, not on every template that has one.
+        Write-P0Template 'clean.template' "# default: A = hello`nvalue {{A}}`n"
+        $map = Write-P0Map 'map-clean.json' 'clean.template'
+        $proj = Join-Path $p0 'proj-clean'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "a dropped directive line without a placeholder must not abort. output: $out"
+        Assert-True ($out -match '"ok":true') "the summary must report ok:true. output: $out"
+        Assert-Equal "value hello`n" ([System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))) 'the directive line is dropped and the value substituted'
+    }
+
     Test-Case 'a template whose last line ends with a bare CR renders LF (no manufactured CRLF)' {
-        # interrogator finding: the slurp joins lines with LF, so a final line ending in a
-        # bare CR (no LF) looked like a CRLF ending and flipped every line to CRLF, where the
-        # pre-rewrite engine stripped the line-trailing CR and wrote LF (verified against the
-        # old engine). The content CR at EOF is dropped, the file stays LF.
+        # interrogator finding: the slurp joins lines with LF, so a final line ending in a bare
+        # CR (no LF) looked like a CRLF ending and flipped every line to CRLF. The content CR at
+        # EOF is dropped, so the file stays LF. This is a contract choice, not old-engine parity:
+        # the pre-rewrite engine set no BINMODE, so on this host's text-mode awk it saw no CR and
+        # wrote LF, while a byte-exact awk would have written CRLF (its crlf test is
+        # index(text,"\r\n")>0 over the same "\n"-joined slurp). Host-dependent bytes are what
+        # the rewrite removes, so LF is chosen for every host. Scope: one trailing CR.
         $fs = Join-Path $tmp2 'trailcr-stack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
@@ -551,7 +572,7 @@ A demo tool.
         ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $tmap
         $tproj = Join-Path $tmp2 'trailcr-proj'
         New-Item -ItemType Directory -Path $tproj -Force | Out-Null
-        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-Defaults', (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json'), '-ProjectRoot', $tproj, '-Map', $tmap) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-Defaults', $p0defaults, '-ProjectRoot', $tproj, '-Map', $tmap) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "the render must succeed. output: $out"
         $bytes = [System.IO.File]::ReadAllText((Join-Path $tproj 'out.txt'))
         Assert-Equal "l1`nl2`nl3`n" $bytes "a bare CR at EOF must not flip the file to CRLF: $($bytes -replace "`r", '<CR>' -replace "`n", '<LF>')"

@@ -857,6 +857,35 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
+    Test-Case 'hashjoin.jq serializes a field carrying a control byte as valid JSON' {
+        # Closing-review finding: the emitted record was assembled by string interpolation with a
+        # hand-rolled esc that escaped only backslash and quote (matching the awk original), so a
+        # field carrying any other C0 byte produced an invalid JSON line and broke the summary and
+        # the manifest. The record is now built as an object and serialized with tojson, so jq owns
+        # the escaping. Same simulated-input setup as the L-13 pins above.
+        $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-hjctl-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $t | Out-Null
+        try {
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
+            $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
+            $absA = '/tmp/hjctl/a.txt'
+            $hashesA = Join-Path $t 'hashes.txt'
+            # class carries 0x01 — allowed past the engine's TAB/CR/LF field check, and the exact
+            # byte the old esc passed through raw.
+            $writeA = Join-Path $t 'write.tsv'
+            [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tst$([char]1)ack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeA) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "exit. output: $out"
+            Assert-True ($out -notmatch [regex]::Escape([string][char]1)) 'no raw control byte may reach the emitted line'
+            $doc = [System.Text.Json.JsonDocument]::Parse($out.Trim())
+            Assert-Equal "st$([char]1)ack" $doc.RootElement.GetProperty('class').GetString() 'the control byte must survive the round trip as an escape'
+        } finally {
+            Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
