@@ -5,6 +5,7 @@ $tmp2 = New-TestWorkspace
 $reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
 $reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
 $reducedMapAudit = Join-Path $tmp2 'reduced-map-audit.json'
+$reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 
 try {
     Test-Case 'slice 8: protected-dir rule matches the write target, not any path (read ALLOW, write DENY)' {
@@ -442,6 +443,177 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less audit hook must NOT deny, got: $o"
         Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
         Assert-Equal 4 @(Get-Content -LiteralPath $log).Count "the jq-less run must not log"
+    }
+
+    Test-Case 'option D: guard-file-write denies protected-dir writes by path identity (pre_tool write_file|edit)' {
+        # Plan Phase 2 Task 2.2 (ADR-011 D1; hook name Guard-File-Write confirmed by
+        # human 2026-12-26): pre_tool on re:write_file|edit decides from
+        # tool_input.file_path by PATH IDENTITY via lib.sh normalize_path /
+        # path_under_dir — no command-string modelling at this layer.
+        # Un-normalizable input skips (fail toward ALLOW, D5); degenerate list values
+        # fire the loud canary; fail-open + loud on error paths (ADR-008).
+        # Red-green: pre-template the render fails, so every assert below is red.
+        $proj = Join-Path $tmp2 'd-filewrite'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'd-filewrite-values.json'
+        @{ PROTECTED_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapFileWrite, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-File-Write.sh'
+        Assert-FileExists $hook
+        Assert-True ((Get-Content -LiteralPath $hook -Raw) -match 'read -ra roDirs <<<') 'rendered file-write hook must carry the roDirs extraction anchor line'
+
+        # Run from the render project root (production-like: hook cwd = project root,
+        # and both sides of the comparison resolve against the same cwd).
+        $cwdBash = ConvertTo-BashPath $proj
+        $isWinPS = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+        $invokeFW = {
+            param([string]$FilePath, [string]$HookPath = $hook, [string]$Cwd = $proj)
+            $wire = $FilePath.Replace('\', '\\').Replace('"', '\"')
+            $payload = '{"tool_input":{"file_path":"' + $wire + '"}}'
+            Push-Location $Cwd
+            try {
+                $o = $payload | & $script:Bash (ConvertTo-BashPath $HookPath) 2>$null | Out-String
+                return @{ Out = $o; Exit = $LASTEXITCODE }
+            } finally { Pop-Location }
+        }
+        $expectDeny = {
+            param([string]$FilePath, [string]$Because)
+            $r = & $invokeFW $FilePath
+            Assert-Equal 0 $r.Exit "hook must exit 0 (deny travels in stdout JSON): $Because. output: $($r.Out)"
+            Assert-True ($r.Out -match '"decision"\s*:\s*"deny"') "expected DENY: $Because ($FilePath), got: $($r.Out)"
+            Assert-True ($r.Out -match 'references') "deny reason must name the dir: $Because, got: $($r.Out)"
+        }
+        $expectAllow = {
+            param([string]$FilePath, [string]$Because)
+            $r = & $invokeFW $FilePath
+            Assert-Equal 0 $r.Exit "hook must exit 0: $Because. output: $($r.Out)"
+            Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "expected ALLOW: $Because ($FilePath), got: $($r.Out)"
+        }
+
+        & $expectDeny 'references/x.md' 'plain relative write into the protected dir'
+        & $expectDeny './references/x.md' 'dot-slash spelling'
+        & $expectDeny 'sub/../references/x.md' 'dot-dot collapse'
+        & $expectDeny 'references/x.md/' 'trailing slash'
+        & $expectDeny "$cwdBash/references/x.md" 'absolute POSIX form'
+        if ($isWinPS) {
+            & $expectDeny 'References/X.md' 'case variant folds on Windows'
+            & $expectDeny 'references\x.md' 'backslash separator on Windows'
+            # Drive-absolute inputs deny only when the hook cwd uses the physical
+            # /x/ form; under a logical mount (this host maps $TEMP to /tmp) they skip.
+            if ($cwdBash -match '^/[A-Za-z]/') {
+                & $expectDeny ("$proj\references\x.md") 'drive-absolute Windows form under a physical-form cwd'
+            } else {
+                & $expectAllow ("$proj\references\x.md") 'drive-absolute form skips under a logical-mount cwd (fail toward ALLOW)'
+            }
+        } else {
+            & $expectAllow 'References/X.md' 'case-sensitive filesystem: no fold on POSIX'
+            & $expectAllow 'references\x.md' 'backslash is a filename char on POSIX'
+        }
+        # Windows-form hook cwd (measured 2026-12-26: the local runtime spawns hooks
+        # with PWD=C:/... - plan section 7, Checkpoint 2 anomaly; the write that
+        # exposed it passed C:\...\references\probe-accept.md and was ALLOWED).
+        # Reproduced faithfully: bash keeps an inherited PWD that matches its cwd,
+        # so inheriting the Windows form of the project root from that cwd puts the
+        # hook in exactly the production condition.
+        if ($isWinPS) {
+            $projWinForm = ($proj -replace '\\', '/')
+            $invokeFWWinPwd = {
+                param([string]$FilePath, [string]$Because, [bool]$ExpectDeny)
+                $wire = $FilePath.Replace('\', '\\').Replace('"', '\"')
+                $payload = '{"tool_input":{"file_path":"' + $wire + '"}}'
+                Push-Location $proj
+                $oldEnvPwd = $env:PWD
+                try {
+                    $env:PWD = $projWinForm
+                    $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+                    $rc = $LASTEXITCODE
+                } finally {
+                    if ($null -eq $oldEnvPwd) { Remove-Item Env:PWD -ErrorAction SilentlyContinue } else { $env:PWD = $oldEnvPwd }
+                    Pop-Location
+                }
+                Assert-Equal 0 $rc "hook must exit 0 under a Windows-form cwd: $Because. output: $o"
+                if ($ExpectDeny) {
+                    Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected DENY under a Windows-form hook cwd: $Because ($FilePath), got: $o"
+                } else {
+                    Assert-False ($o -match '"decision"\s*:\s*"deny"') "expected ALLOW under a Windows-form hook cwd: $Because ($FilePath), got: $o"
+                }
+            }
+            & $invokeFWWinPwd ("$proj\references\x.md") 'Windows-absolute backslash form under a Windows-form hook cwd' $true
+            & $invokeFWWinPwd ("$projWinForm/references/x.md") 'Windows-absolute forward-slash form under a Windows-form hook cwd' $true
+            & $invokeFWWinPwd 'references/x.md' 'relative form still denies under a Windows-form hook cwd (control)' $true
+            & $invokeFWWinPwd ("$proj\other\x.md") 'Windows-absolute outside the protected dir allows (no over-deny)' $false
+            & $invokeFWWinPwd 'D:\elsewhere\references\x.md' 'Windows-absolute on another drive allows' $false
+            & $invokeFWWinPwd "$cwdBash/references/x.md" 'MSYS-form absolute under a Windows-form cwd allows (accepted residual)' $false
+        }
+
+        & $expectAllow '.vibe/references/x.md' 'deeper same-named dir is NOT the protected dir'
+        & $expectAllow 'references2/x.md' 'prefix collision is not path identity'
+        & $expectAllow 'docs/x.md' 'unrelated path'
+        & $expectAllow '/etc/references/x.md' 'absolute path outside the project'
+        & $expectAllow '$HOME/references/x.md' 'dollar expansion skips (fail toward ALLOW)'
+        & $expectAllow '~/references/x.md' 'tilde skips'
+        & $expectAllow 'references/*.md' 'glob skips'
+        & $expectAllow '//server/share/references/x.md' 'UNC skips'
+        & $expectAllow '\\?\C:\references\x.md' 'device form skips'
+        & $expectAllow 'C:foo/references/x.md' 'drive-relative skips'
+        & $expectAllow 'REFER~1/x.md' '8.3 name skips'
+        & $expectAllow ((('x' * 5000) + '/references/x.md')) 'over-cap path skips'
+
+        # degenerate list values fire the loud canary and still ALLOW the write
+        foreach ($deg in @(@('///', 'slashonly'), @('.', 'cwdresolving'), @('~bad', 'unnormalizable'))) {
+            $projDeg = Join-Path $tmp2 ("d-filewrite-deg-" + $deg[1])
+            New-Item -ItemType Directory -Path $projDeg -Force | Out-Null
+            $valsDeg = Join-Path $tmp2 ("d-filewrite-deg-" + $deg[1] + ".json")
+            @{ PROTECTED_DIR_LIST = $deg[0] } | ConvertTo-Json | Set-Content -LiteralPath $valsDeg
+            $outDeg = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $projDeg, '-Map', $reducedMapFileWrite, '-Values', $valsDeg) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "degenerate render exit ($($deg[1])). output: $outDeg"
+            $hookDeg = Join-Path $projDeg '.vibe/hooks/Guard-File-Write.sh'
+            Assert-FileExists $hookDeg
+            $r = & $invokeFW 'references/x.md' $hookDeg $projDeg
+            Assert-Equal 0 $r.Exit "degenerate list must still exit 0 ($($deg[1])). output: $($r.Out)"
+            Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "degenerate list must fail toward ALLOW ($($deg[1])), got: $($r.Out)"
+            Assert-True ($r.Out -match '"system_message"') "degenerate list must fire the loud canary ($($deg[1])), got: $($r.Out)"
+            Assert-True ($r.Out -match 'NO directory is protected') "canary must say no directory is protected ($($deg[1])), got: $($r.Out)"
+        }
+
+        # empty rendered list -> silent allow (a project with no protected dirs)
+        $projEmpty = Join-Path $tmp2 'd-filewrite-empty'
+        New-Item -ItemType Directory -Path $projEmpty -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $projEmpty, '-Map', $reducedMapFileWrite) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "empty-list render exit. output: $out"
+        $hookEmpty = Join-Path $projEmpty '.vibe/hooks/Guard-File-Write.sh'
+        Assert-FileExists $hookEmpty
+        $r = & $invokeFW 'references/x.md' $hookEmpty $projEmpty
+        Assert-Equal 0 $r.Exit "empty list must exit 0. output: $($r.Out)"
+        Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "empty list must allow, got: $($r.Out)"
+        Assert-False ($r.Out -match '"system_message"') "empty list is a valid config — no canary, got: $($r.Out)"
+
+        # jq-less runtime -> fail open: exit 0, no deny, ONE system_message (ADR-008 D2)
+        $payloadFile = Join-Path $tmp2 'd-filewrite-nojq-payload.json'
+        [System.IO.File]::WriteAllText($payloadFile, '{"tool_input":{"file_path":"references/x.md"}}', [System.Text.UTF8Encoding]::new($false))
+        $probe = Join-Path $tmp2 'd-filewrite-nojq-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+hook=$1; payloadFile=$2; cwd=$3
+jqdir=$(dirname "$(command -v jq)")
+newpath=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$jqdir" | paste -sd: -)
+if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
+  printf 'precondition-fail=jq-still-visible\n'
+  exit 0
+fi
+printf 'precondition-ok=1\n'
+cd "$cwd" || exit 1
+out=$(PATH="$newpath" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
+rc=$?
+printf 'rc=%s\n%s\n' "$rc" "$out"
+'@ | Set-Content -LiteralPath $probe
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile), $cwdBash) 2>&1 | Out-String
+        Assert-True ($o -match 'precondition-ok=1') "the no-jq simulation precondition must hold. output: $o"
+        Assert-True ($o -match 'rc=0') "jq-less file-write hook must exit 0 (fail open). output: $o"
+        Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less file-write hook must NOT deny, got: $o"
+        Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
     }
 
 } finally {

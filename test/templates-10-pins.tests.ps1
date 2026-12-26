@@ -898,7 +898,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         @'
 #!/usr/bin/env bash
 set -u
-lib=$1; cwd=$2; wincwd=$3
+lib=$1; cwd=$2
 cd "$cwd" || exit 1
 . "$lib"
 iswin=0
@@ -918,7 +918,34 @@ pu '/etc/references/x' 'references/' absoutside
 pu '../../references/x' 'references/' escape
 pu 'References/X' 'references/' casevar
 pu 'references\x' 'references/' backslash
-if [[ $iswin -eq 1 ]]; then pu "$wincwd\\references\\x" 'references/' driveabs; fi
+if [[ $iswin -eq 1 ]]; then
+    case $PWD in
+        /[A-Za-z]/*)
+            printf 'cwdform=physical\n'
+            drive="${PWD:1:1}:/${PWD:3}"
+            pu "${drive}\\references\\x" 'references/' driveabs
+            ;;
+        *)
+            printf 'cwdform=logical\n'
+            pu 'C:\\synthetic\\references\\x' 'references/' driveabs
+            ;;
+    esac
+fi
+# --- Windows-form hook cwd (measured 2026-12-26: the local runtime spawns hooks
+# with PWD=C:/... - plan section 7, Checkpoint 2 anomaly). In-process override:
+# normalize_path reads the PWD shell variable, so this simulates the harness
+# condition deterministically on any Windows host, whatever the real cwd form.
+if [[ $iswin -eq 1 ]]; then
+    savePWD=$PWD
+    PWD='C:/Users/benja/projects/vibe-stack'
+    pu 'references/x' 'references/' winpwd-relative
+    pu 'C:/Users/benja/projects/vibe-stack/references/x' 'references/' winpwd-driveabs
+    pu 'C:\Users\benja\projects\vibe-stack\references\x' 'references/' winpwd-driveabs-bs
+    pu 'C:/Users/benja/projects/vibe-stack/other/x' 'references/' winpwd-outside
+    pu 'D:/elsewhere/references/x' 'references/' winpwd-otherdrive
+    pu '/c/Users/benja/projects/vibe-stack/references/x' 'references/' winpwd-msysform
+    PWD=$savePWD
+fi
 pu '$HOME/references/x' 'references/' skipdollar
 pu '~/references/x' 'references/' skiphome
 pu 'references/*' 'references/' skipglob
@@ -938,12 +965,13 @@ np '/a/b/../../../x' normpoproot2
 np '/a/../x' normup
 '@ | Set-Content -LiteralPath $probe
         $cwdBash = ConvertTo-BashPath $t
-        $out = Invoke-Bash $probe @((ConvertTo-BashPath $lib), $cwdBash, $t) 2>&1 | Out-String
+        $out = Invoke-Bash $probe @((ConvertTo-BashPath $lib), $cwdBash) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "probe exit. output: $out"
         $kv = @{}
         foreach ($line in ($out -split "`r?`n")) {
-            if ($line -match '^([A-Za-z0-9]+)=(\d+)(?::(.*))?$') { $kv[$Matches[1]] = @{ rc = [int]$Matches[2]; out = $Matches[3] } }
+            if ($line -match '^([A-Za-z0-9_-]+)=(\d+)(?::(.*))?$') { $kv[$Matches[1]] = @{ rc = [int]$Matches[2]; out = $Matches[3] } }
             elseif ($line -match '^iswin=(\d)$') { $kv['iswin'] = @{ rc = [int]$Matches[1]; out = '' } }
+            elseif ($line -match '^cwdform=(\w+)$') { $kv['cwdform'] = @{ rc = 0; out = $Matches[1] } }
         }
         $iswin = $kv['iswin'].rc -eq 1
         foreach ($c in @(@('plain',0),@('dotslash',0),@('dotdot',0),@('deeper',1),@('prefix',1),@('equal',0),@('trailinput',0),@('absunder',0),@('absoutside',1),@('escape',1))) {
@@ -952,7 +980,24 @@ np '/a/../x' normup
         }
         Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['casevar'].rc "case variant folds only on Windows"
         Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['backslash'].rc "backslash converts only on Windows"
-        if ($iswin) { Assert-Equal 0 $kv['driveabs'].rc "drive-absolute form resolves under the dir" }
+        if ($iswin) {
+            # Drive-absolute inputs convert only when the hook cwd uses the physical
+            # /x/ form; under a logical mount (this host maps $TEMP to /tmp) they skip.
+            $cwdPhysical = $kv.ContainsKey('cwdform') -and $kv['cwdform'].out -eq 'physical'
+            Assert-True ($kv.ContainsKey('cwdform')) "probe must report the cwd form. output: $out"
+            Assert-Equal $(if ($cwdPhysical) { 0 } else { 2 }) $kv['driveabs'].rc "drive-absolute form: under only under a physical-form cwd, else skip"
+        }
+        if ($iswin) {
+            # Windows-form hook cwd (measured 2026-12-26: the local runtime spawns
+            # hooks with PWD=C:/... - plan section 7, Checkpoint 2 anomaly):
+            # drive-absolute inputs canonicalize in Windows form and compare by path
+            # identity - they must NOT skip. winpwd-msysform pins the accepted
+            # residual (an MSYS-form input under a Windows-form cwd allows).
+            foreach ($c in @(@('winpwd-relative',0),@('winpwd-driveabs',0),@('winpwd-driveabs-bs',0),@('winpwd-outside',1),@('winpwd-otherdrive',1),@('winpwd-msysform',1))) {
+                Assert-True ($kv.ContainsKey($c[0])) "probe line missing: $($c[0]). output: $out"
+                Assert-Equal $c[1] $kv[$c[0]].rc "path_under_dir under a Windows-form cwd: $($c[0])"
+            }
+        }
         foreach ($c in @('skipdollar','skiphome','skipglob','skipq','skipbacktick','skipunc','skipdevice','skipdriverel','skip83','skipcap')) {
             Assert-True ($kv.ContainsKey($c)) "probe line missing: $c. output: $out"
             Assert-Equal 2 $kv[$c].rc "un-normalizable input must skip (fail toward ALLOW): $c"
