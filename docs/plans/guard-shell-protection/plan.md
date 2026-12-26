@@ -10,6 +10,8 @@
 > (abandoned-branch measurements), installed-build verification 2026-12-26
 > (`vibe/core/sandbox/` resolver without enforcement backend; `app_server/approvals/gate.py`
 > denylist-before-bypass order; `app_server/_hook_runner.py` has no approval-mode check).
+> Update 2026-12-26: Phase 5 (run-fast-checks once per turn) added after the dogfood
+> hand-edit on this branch (commit c208825); see decision D10.
 
 ## 1. Overview
 
@@ -75,6 +77,15 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
   are an accepted, documented residual.
 - **D9 — Dogfood.** This repo's own `.vibe/hooks/` are project-owned rendered files; the
   plan includes re-rendering/hand-updating them and running `test/vibe-config.tests.sh`.
+- **D10 — Fast checks run once per turn, not once per edit.** The stack templates move
+  `run-fast-checks` from `post_tool` (fires after every edit; tool calls within a turn run
+  concurrently, so a burst of edits spawned one full check per edit at once) to `post_agent`
+  match `main` (once per main-agent turn), with a clean-tree skip, deny-on-hard-failure
+  (post_agent injects a deny as a retry message, so the agent still fixes its own output),
+  warn-only infrastructure problems, and a watchdog on `FAST_CHECK_COMMAND`. This repo's
+  project-owned hook was hand-edited to the same shape first (commit c208825 on this
+  branch). Measured motivation: ~1.9 s per run on a clean tree here, per edit; minutes per
+  edit in projects whose `FAST_CHECK_COMMAND` is a full test suite.
 
 ## 3. Blast radius (researched 2026-12-26)
 
@@ -95,6 +106,10 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 | `docs/runtime-environments.md`, `docs/template-spec.md`, `docs/how-vibe-stack-works.md`, `docs/README.md`, `AGENTS.md` | Hook descriptions; no enforcement claim before measured (D8) |
 | `docs/adr/ADR-007…md`, `docs/adr/ADR-009…md` | Cross-reference ADR-011 (amendment recorded in ADR-011 per convention; originals untouched) |
 | Release | `CHANGELOG.md`, `plugin.json` + manifest version bump, `migrations` note (rendered hooks are project-owned) |
+| `templates/hooks/hooks.toml.template` | run-fast-checks entry → `post_agent` match `main` (Phase 5, D10) |
+| `templates/hooks/Run-Fast-Checks.sh.template` | clean-tree skip, deny/warn emission split, watchdog, seconds contract (Phase 5, D10) |
+| `skills/vibe-stack-init/SKILL.md` + detection scripts | `FAST_CHECK_COMMAND` guidance: seconds budget, never the full suite (Phase 5) |
+| `test/templates-06-l8-coverage.tests.ps1` + rendered suite | pins for the new trigger/emission behavior (Phase 5) |
 
 ## 4. Task list
 
@@ -137,9 +152,42 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 
 **Checkpoint 4:** E shipped only with zero measured false positives and within the perf budget; otherwise recorded as rejected with the data.
 
-### Phase 5 — Release
-- [ ] **Task 5.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump, `migrations` note (projects must re-render hooks; rendered hooks are project-owned and never overwritten).
-- [ ] **Task 5.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
+### Phase 5 — run-fast-checks frequency fix (stack templates)
+
+Context: the dogfood hand-edit (commit c208825 on this branch) moved this repo's
+project-owned hook to once-per-turn; this phase brings the same fix to the stack
+templates so every rendered project benefits, plus the durable guards the template
+lacks today (no debounce, no path filter — the payload is read but unused — no timeout).
+
+- [ ] **Task 5.1:** `templates/hooks/hooks.toml.template`: run-fast-checks entry →
+  `type = "post_agent"`, `match = "main"`, updated comment/description (once per
+  main-agent turn; a hard failure returns as a deny = retry message). Red-green pins first.
+- [ ] **Task 5.2:** `templates/hooks/Run-Fast-Checks.sh.template`: clean-tree skip guard;
+  hard failures (fast-check rc≠0, floor-guard exit 1) → `emit_deny`, infrastructure
+  problems → `emit_sysmsg` warn-only; header contract "`FAST_CHECK_COMMAND` must complete
+  in seconds"; watchdog capping the command's runtime (loud warning + skip on exceed).
+- [ ] **Task 5.3:** Debounce + payload path filter for projects that keep `post_tool`
+  (open question 6): lock + timestamp coalesce; parse the payload via
+  `json_load tool_input file_path` (read but unused today) and skip non-code paths via a
+  rendered skip-list placeholder.
+- [ ] **Task 5.4:** Init guidance: `skills/vibe-stack-init/SKILL.md` + detection scripts —
+  `FAST_CHECK_COMMAND` detection must prefer lint/typecheck/floor-guard and never the full
+  test suite; state the seconds budget at init.
+- [ ] **Task 5.5:** Tests: update the L-8 pins (`test/templates-06-l8-coverage.tests.ps1`)
+  and rendered-suite pins for the new trigger/emission behavior (red-green); dogfood
+  re-render + `bash test/vibe-config.tests.sh`; full pwsh suite.
+- [ ] **Task 5.6:** Docs + decision record: `docs/runtime-environments.md`, the AGENTS.md
+  template hook description, CONSTRAINTS.md wiring text; draft an ADR recording the
+  trigger change (the hook contract changes for every rendered project); CHANGELOG +
+  migrations note (rendered hooks are project-owned — existing projects hand-edit or
+  re-render).
+
+**Checkpoint 5:** a rendered default project runs the fast check once per main-agent turn;
+a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human review.
+
+### Phase 6 — Release
+- [ ] **Task 6.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump, `migrations` note (projects must re-render hooks; rendered hooks are project-owned and never overwritten).
+- [ ] **Task 6.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
 
 ## 5. Risks and mitigations
 
@@ -151,7 +199,8 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 | Perf regression | Medium | D6 budget in CONSTRAINTS.md; builtin-only path; interleaved A/B measurement at Task 4.3 |
 | Dual-shape drift | High (abandoned-branch lesson) | D5: one shape only, no fallback, skip-on-cap |
 | DoS via long commands | Low | Word cap with skip-on-cap (the 251-word shape measured 1773 ms on the abandoned branch) |
-| Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 5.1); "merged" is not "deployed" |
+| Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 6.1); "merged" is not "deployed" |
+| Persistently failing fast check nag-loops the agent (Phase 5) | Low | The harness bounds post_agent retries (shared budget of 3 per turn); the deny text says "fix, do not weaken"; infrastructure problems warn only, never deny |
 
 ## 6. Open questions
 
@@ -166,3 +215,15 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
    question (`READONLY_DIR_LIST`) stays open and is out of scope here.
 5. **Option D hook name:** proposed `Guard-File-Write` (matches `Guard-Shell-Command` /
    `Guard-Git-Commit` naming); confirm at Checkpoint 2.
+6. **Keep `post_tool` as an option for fast checks?** Projects that want mid-turn feedback
+   could keep the old trigger with the Task 5.3 debounce/filter. The template default is
+   `post_agent` (D10); confirm whether both should be offered.
+
+**Answers**
+
+1. Yes, if possible.
+2. Let's go with your proposal
+3. Symlinks are not really a problem for now, as only i would introduce them to the stack. When someone manipulates a local vibe-stack with symlinks and breaks it, it's on them.
+4. READONLY_DIR_LIST is more fitting i think
+5. `Guard-File-Write` is fine
+6. Both could be offered, as post_tool can be useful for some type of projects or so, but post_agent should be the default.
