@@ -604,6 +604,7 @@ EOF
         $sh = [System.IO.File]::ReadAllText((Join-Path $cproj 'tool.sh'))
         Assert-Equal "alpha`nbeta`n" $sh '.sh target is written with LF endings'
         $stray = [System.IO.File]::ReadAllText((Join-Path $cproj 'stray.md'))
+        Assert-False ($stray.Contains("`r`r")) "stray-CR target contains \r\r: $($stray -replace "`r", '<CR>' -replace "`n", '<LF>')"
         Assert-Equal "gamma`r`ndelta`r`n" $stray "a stray extra CR (line ending \r\r\n) collapses to a single CRLF: $($stray -replace "`r", '<CR>' -replace "`n", '<LF>')"
     }
 
