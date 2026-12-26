@@ -48,7 +48,7 @@ fix the value by hand and re-run the project's guard tests (`bash test/vibe-conf
 
 Symptom: `pwsh -NoProfile -File test/run-tests.ps1` run from a plain Windows shell (Terminal pwsh
 tab, cmd, Start menu) fails ~100 tests, all with `dirname: command not found` (or `mktemp`,
-`awk`, `seq`, …) inside `render-templates.sh` / `analyze-agents-md.sh`. Cause: the suite executes
+`seq`, …) inside `render-templates.sh` / `analyze-agents-md.sh`. Cause: the suite executes
 the bash render engine via Git's `bash.exe` (located by `Find-Bash` in `test/helpers.ps1`),
 and the child bash inherits the **caller's** PATH. Git Bash sessions have the MSYS coreutils on
 PATH; a plain Windows pwsh typically has only `C:\Program Files\Git\cmd` (git.exe), not

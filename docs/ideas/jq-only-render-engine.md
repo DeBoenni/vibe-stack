@@ -1,9 +1,12 @@
 # Idea: Rewrite the render engine to eliminate awk — jq-only JSON, bash substitution
 
-**Status:** Idea (not yet a plan). Proposed 2026-12-22.
+**Status:** Implemented. Promoted to the [jq-only render engine plan](../plans/jq-only-render-engine/plan.md)
+and implemented on branch `feat/jq-only-render-engine-v2` — the render engine is jq-only
+(awk eliminated; ADR-003 and ADR-010 superseded, ADR-003's D4 golden-diff gate carried over).
+The record below is the original idea, kept for the decision trail.
 **Related:** [ADR-003](../adr/ADR-003-keep-awk-batch-dont-rewrite.md) (keep awk, batch don't
-rewrite — stays in force until superseded), [ADR-008](../adr/ADR-008-jq-required-bash-floor.md)
-(jq required, bash >= 5.2 floor; names this rewrite as its follow-up),
+rewrite — superseded by the plan above; its D4 gate carries over), [ADR-008](../adr/ADR-008-jq-required-bash-floor.md)
+(jq required, bash >= 5.2 floor; named this rewrite as its follow-up),
 [ADR-004](../adr/ADR-004-lf-eol-pin-and-manifest-hashing.md) (LF pinning, manifest hashing),
 [ADR-005](../adr/ADR-005-render-time-value-validation.md) (render-time value validation),
 [template-spec.md](../template-spec.md) (the `{{PLACEHOLDER}}` engine contract).
@@ -31,10 +34,8 @@ arguments:
    security-relevant logic, and a miss produces silent output corruption. — **This
    argument still stands** and is the main risk of this idea (see Risks).
 
-ADR-008's Consequences already anticipate this follow-up: "The render engine keeps awk
-(ADR-003 stays in force); its rewrite is a separate follow-up plan after this
-simplification, with ADR-003's D4 golden-diff gate as the acceptance method at that
-point."
+ADR-008's Consequences anticipated this follow-up: the render engine's rewrite was named as a
+separate follow-up plan with ADR-003's D4 golden-diff gate as the acceptance method.
 
 ## What awk does in the engine today
 
