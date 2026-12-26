@@ -288,6 +288,60 @@ try {
         Assert-True ($toml -match 'cmd1\\ncmd2') 'the newline must be rendered as a TOML escape, not a raw line break'
     }
 
+    Test-Case 'H-1: a trailing newline cannot bypass class validation (decode must preserve trailing newlines)' {
+        # Security-audit HIGH (jq-only plan Phase 1 Task 1.3): bare $(...) decode
+        # strips trailing newlines, so validation checked a different string than the
+        # renderer substituted — {"DEFAULT_BRANCH": "main\n"} passed the refname check
+        # while rendering a dead push-to-default-branch deny rule (old engine rejects
+        # it). Decoding must be in-process (nameref out-param) so trailing newlines
+        # survive. Every class-checked name must abort on a trailing wire-\n with the
+        # exact class message; a raw-class value must still render it (old-engine
+        # parity — raw class has no newline rule).
+        $vectors = @(
+            @{ Name = 'DEFAULT_BRANCH'; Wire = 'main\n'; Message = 'refname characters only, no shell metacharacters' },
+            @{ Name = 'HOOK_TIMEOUTS'; Wire = '5\n'; Message = 'number required' },
+            @{ Name = 'COMMIT_POLICY'; Wire = 'human-commits-only\n'; Message = 'unknown commit policy' },
+            @{ Name = 'DISPLAY_NAME'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
+            @{ Name = 'TEST_PERSONA'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
+            @{ Name = 'PROTECTED_DIR_LIST'; Wire = 'a\n'; Message = 'single quote, tab or newline not allowed in this value' }
+        )
+        $problems = [System.Collections.Generic.List[string]]::new()
+        foreach ($v in $vectors) {
+            $proj = Join-Path $tmp2 ("h1-trailnn-" + $v.Name)
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $vals = Join-Path $tmp2 ("h1-trailnn-" + $v.Name + ".json")
+            [System.IO.File]::WriteAllText($vals, '{"' + $v.Name + '": "' + $v.Wire + '"}', [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 1) { $problems.Add("$($v.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
+            $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
+            $expectedMsg = '{"ok":false,"error":"invalid value for ' + $v.Name + ': ' + $v.Message + '"}'
+            if ($okLine -ne $expectedMsg) { $problems.Add("$($v.Name): expected '$expectedMsg', got '$okLine'") }
+            if ((Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count -ne 0) { $problems.Add("$($v.Name): files were written on abort") }
+        }
+        # Raw-class positive control: the trailing newline must reach the rendered
+        # output byte-exact (template line + value newline + template newline).
+        $rawStack = Join-Path $tmp2 'h1-trailnn-rawstack'
+        New-Item -ItemType Directory -Path (Join-Path $rawStack 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $rawStack 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $rawStack 'stack/manifest.json')
+        $rawDefaults = Join-Path $rawStack 'defaults.json'
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination $rawDefaults
+        [System.IO.File]::WriteAllText((Join-Path $rawStack 'scratch/rawnl.template'), "p={{PROJECT_PURPOSE}}`n", [System.Text.UTF8Encoding]::new($false))
+        $rawMap = Join-Path $rawStack 'map.json'
+        [System.IO.File]::WriteAllText($rawMap, '{ "entries": [ { "source": "scratch/rawnl.template", "target": "out.txt", "mode": "render", "class": "template" } ] }', [System.Text.UTF8Encoding]::new($false))
+        $proj = Join-Path $tmp2 'h1-trailnn-raw'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'h1-trailnn-raw.json'
+        [System.IO.File]::WriteAllText($vals, '{"PROJECT_PURPOSE": "line one\n"}', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $rawStack, '-Defaults', $rawDefaults, '-ProjectRoot', $proj, '-Map', $rawMap, '-Values', $vals) 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { $problems.Add("raw-class trailing newline must still render, got exit $LASTEXITCODE. output: $out") }
+        else {
+            $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+            if ($rendered -ne "p=line one`n`n") { $problems.Add("raw-class trailing newline lost in render: '$rendered'") }
+        }
+        Assert-Equal 0 $problems.Count "trailing-newline vectors: $($problems -join ' | ')"
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
