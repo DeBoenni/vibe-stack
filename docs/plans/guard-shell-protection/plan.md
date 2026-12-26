@@ -1,0 +1,168 @@
+# Plan: hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape
+
+> **Status: DRAFT — ready for human review (2026-12-26).** Promotes and supersedes in part
+> [ideas/guard-shell-hook-reshape.md](../../ideas/guard-shell-hook-reshape.md) and re-scopes
+> [ideas/vibe-project-config-render.md](../../ideas/vibe-project-config-render.md).
+> Decision record: [ADR-011](../../adr/ADR-011-hook-based-protected-dir-enforcement.md)
+> (amends [ADR-009](../../adr/ADR-009-protected-dir-enforcement-in-harness-config.md) D1;
+> ADR-009 D2/D3/D5 carry over unchanged).
+> Evidence: [analyses/root-aware-target-resolution.md](../../analyses/root-aware-target-resolution.md)
+> (abandoned-branch measurements), installed-build verification 2026-12-26
+> (`vibe/core/sandbox/` resolver without enforcement backend; `app_server/approvals/gate.py`
+> denylist-before-bypass order; `app_server/_hook_runner.py` has no approval-mode check).
+
+## 1. Overview
+
+Protect the project's read-only directories (this repo: `references/`) from writes through
+three hook layers, and reshape `Guard-Shell-Command` to command-shaped catastrophic rules only:
+
+- **Option D — file-tool guard (primary enforcement).** A new `pre_tool` hook on
+  `write_file`/`edit` denies writes into protected dirs by **path identity** — it reads
+  `tool_input.file_path` directly, so no command-string modelling and none of the spelling
+  families that defeated five review rounds on the shell side. Hooks carry no approval-mode
+  check in the harness, so this layer is policy-independent.
+- **Option E — conservative shell rule (gated experiment).** A prove-it-or-allow rule in the
+  shell guard: deny only literal, cwd-anchored, unambiguous write targets; **any ambiguity
+  allows** (never a coarse fallback). Admitted only after a measured false-positive matrix
+  per ADR-009 D2.
+- **Option G — audit hook (instrument).** A `post_tool` hook on the shell tools that **logs,
+  never denies**, commands mentioning protected dirs — real bypass/false-positive data for
+  every future admission decision.
+- **Reshape.** The shell guard keeps only `eval`/`iex`, root-`rm`, force-push and
+  `{{FORBIDDEN_COMMAND_RULES}}`; all path-deciding rules leave it.
+
+Sequencing principle: instrument first (G), protection second (D), removal third (reshape —
+only once D is verified, so file-tool coverage never gaps), experiment last (E).
+
+## 2. Decisions (locked 2026-12-26, human direction in the planning session)
+
+- **D1 — Option D is the primary protected-dir enforcement.** `pre_tool` hook matching
+  `re:write_file|edit`, deciding from `tool_input.file_path`. Normalization is builtin-only
+  (strip `./`, collapse `..` against the hook cwd, case-fold on Windows, strip trailing
+  slashes). **Un-normalizable input allows** (contains `$`, backtick, glob characters, `~`,
+  drive-relative or `\\?\`/UNC forms, 8.3 segments): fail toward ALLOW, never toward DENY.
+  Symlink targets are an accepted residual (documented, fail toward ALLOW). Config
+  `[tools.write_file]/[tools.edit].denylist` becomes optional defense-in-depth, not the
+  primary mechanism (amends ADR-009 D1).
+- **D2 — Reshape re-baselined on mainline.** The idea's artefact table was measured on the
+  abandoned branch. Mainline today: template **127 lines**, `stack/hooks/lib.sh` **177 lines**,
+  already jq-only (one spawn), single textual shape. The reshape removes the protected-dir
+  ERE block (~45 lines) and its header comments; **lib.sh loses nothing** — `regex_escape`
+  stays (called by `Guard-Git-Commit.sh.template` and both test suites; no `-v` nameref form
+  exists on mainline).
+- **D3 — `PROTECTED_DIR_LIST` survives, re-pointed.** The placeholder now feeds the option-D
+  file-tool hook template instead of the shell hook. No rename in this plan (the companion
+  idea's `READONLY_DIR_LIST` question stays open); the render validation class (`sqsafe`),
+  the init interview question and `analyze-agents-md.sh`'s detection map keep working with
+  retargeted wording. The multi-file cut shrinks accordingly.
+- **D4 — Option E is a gated experiment, not a shipped rule.** Probe matrix and
+  false-positive measurement first; implementation only if the measured false-positive rate
+  is zero on the matrix (threshold confirmed by human, see Open Questions). Single shape,
+  builtin-only, word cap with **skip-on-cap** (never a fallback shape).
+- **D5 — One shape only, fail toward ALLOW everywhere.** No coarse fallback, no dual-shape
+  contract, no fail-closed-on-ambiguity path in any new rule (the abandoned branch's core
+  mistake).
+- **D6 — Perf budget as a constraint.** Builtin-only decision path, one jq spawn per hook
+  run, word cap. Recorded in `CONSTRAINTS.md` ("Measured, not yet enforced" → enforced row
+  once measured). Measured precedent: builtin-only proto **84 ms** vs ERE hook **192 ms**
+  (analysis Phase 0 record); the ERE patterns were the limiter, not spawns.
+- **D7 — Failure modes unchanged.** Fail-open + loud for all guard hooks; `strict = true`
+  only for `guard-git-commit-push`, and only after its failure exits return non-zero
+  (ADR-009 D3 unchanged).
+- **D8 — No shell-write enforcement claim before measurement.** ADR-009 D5 carries over: the
+  sandbox trial (companion idea) remains the only path to claiming shell-write enforcement;
+  until a backend exists, shell writes into protected dirs beyond option E's literal shapes
+  are an accepted, documented residual.
+- **D9 — Dogfood.** This repo's own `.vibe/hooks/` are project-owned rendered files; the
+  plan includes re-rendering/hand-updating them and running `test/vibe-config.tests.sh`.
+
+## 3. Blast radius (researched 2026-12-26)
+
+| File | Change |
+|---|---|
+| `templates/hooks/Guard-File-Write.sh.template` | **New** — option D hook (pre_tool `re:write_file|edit`) |
+| `templates/hooks/Guard-Shell-Audit.sh.template` | **New** — option G hook (post_tool `re:bash|git_bash|process_start`), log-only |
+| `templates/hooks/hooks.toml.template` | Two new `[[hooks]]` entries |
+| `templates/hooks/Guard-Shell-Command.sh.template` | Remove protected-dir block + header comments (reshape, D2) |
+| `stack/hooks/lib.sh` | Add builtin-only path normalization/compare helper for option D; manifest regenerated |
+| `skills/vibe-stack-init/scripts/render-templates.sh` | Install map + validation wiring for the two new templates; `PROTECTED_DIR_LIST` retargeted (D3) |
+| `skills/vibe-stack-init/SKILL.md` | Interview question wording (answer now feeds the file-tool hook) |
+| `skills/vibe-stack-init/scripts/analyze-agents-md.sh` | Detection map wording |
+| `templates/tests/vibe-config.tests.sh.template` | Protected-dir section moves from shell Part 2b to file-tool hook pins; new audit-hook pins |
+| `test/templates-01/02/04/05/06/09*.tests.ps1` | Pins retargeted (placeholder now feeds the new template; shell protected-dir pins deleted) |
+| `test/vibe-config.tests.sh` | Dogfood suite updated |
+| `CONSTRAINTS.md` | Perf budget row (D6) |
+| `docs/runtime-environments.md`, `docs/template-spec.md`, `docs/how-vibe-stack-works.md`, `docs/README.md`, `AGENTS.md` | Hook descriptions; no enforcement claim before measured (D8) |
+| `docs/adr/ADR-007…md`, `docs/adr/ADR-009…md` | Cross-reference ADR-011 (amendment recorded in ADR-011 per convention; originals untouched) |
+| Release | `CHANGELOG.md`, `plugin.json` + manifest version bump, `migrations` note (rendered hooks are project-owned) |
+
+## 4. Task list
+
+### Phase 0 — Verify the auto-approve question empirically
+- [ ] **Task 0.1:** Probe the installed build: under `--auto-approve`, does a `[tools.write_file].denylist` deny fire, and does a `pre_tool` hook deny fire? (The `vibe:vibe` skill doc and `app_server/approvals/gate.py` disagree; local runtime unverified.) Record the result in the plan.
+  - Acceptance: written result per runtime (local + target), with the probe commands.
+  - Verification: manual probe on this machine; result appended to section 6.
+
+### Phase 1 — Instrument (option G) + perf budget
+- [ ] **Task 1.1:** `CONSTRAINTS.md`: add the hook perf budget row (builtin-only decision path, ≤1 spawn per hook run, word cap) per D6.
+- [ ] **Task 1.2:** `templates/hooks/Guard-Shell-Audit.sh.template` + `hooks.toml.template` entry: post_tool on `re:bash|git_bash|process_start`, reads `tool_input.command` via `json_load`, appends one line to a gitignored log (e.g. `.vibe/guard-audit.log`) when the command mentions a protected dir; **never denies, never blocks**; fail-open.
+  - Acceptance: rendered hook logs mentions, allows everything, exits 0 on all error paths.
+  - Verification: rendered-suite pins (log line written on mention, none on clean command, fail-open with jq missing); repo suite green.
+- [ ] **Task 1.3:** Dogfood: render/update this repo's `.vibe/hooks/`, run `bash test/vibe-config.tests.sh`.
+
+**Checkpoint 1:** audit hook live in dogfood, logging; CONSTRAINTS.md row present; suites green.
+
+### Phase 2 — File-tool guard (option D, primary enforcement)
+- [ ] **Task 2.1:** `stack/hooks/lib.sh`: builtin-only `normalize_path`/`path_under_dir` helper (D1 normalization rules; un-normalizable → return "skip"). Regenerate manifest.
+- [ ] **Task 2.2:** `templates/hooks/Guard-File-Write.sh.template` + `hooks.toml.template` entry (pre_tool `re:write_file|edit`): read `tool_input.file_path` via `json_load`, normalize, compare against `{{PROTECTED_DIR_LIST}}`, `emit_deny` on match, ALLOW on skip/un-normalizable. Fail-open + loud.
+  - Acceptance: write into `references/x` via write_file denies; read-style paths and deeper same-named dirs (`.vibe/references/`) allow; `./references/x`, `sub/../references/x`, case variants deny; `$`-/glob-/`~`-containing paths allow (skip); degenerate list value fires the loud canary.
+  - Verification: red-green pins in `test/templates-01-hook-heavy.tests.ps1` + rendered suite; probe matrix incl. Windows forms (drive, backslash, 8.3, `\\?\` → skip/allow); repo suite green.
+- [ ] **Task 2.3:** Retarget `PROTECTED_DIR_LIST` wiring (render-templates.sh install map/validation, init SKILL.md wording, analyze-agents-md.sh) from the shell template to the new template (D3).
+- [ ] **Task 2.4:** Dogfood + full suite (`pwsh -NoProfile -File test/run-tests.ps1` from Git Bash).
+
+**Checkpoint 2:** file-tool writes into protected dirs deny in dogfood under every approval policy probed in Task 0.1; human review before Phase 3.
+
+### Phase 3 — Guard-shell reshape (D2)
+- [ ] **Task 3.1:** Remove the protected-dir ERE block + header comments from `templates/hooks/Guard-Shell-Command.sh.template` (127 → ~85 lines); delete the shell protected-dir pins (`test/templates-01/09`, rendered suite Part 2b) and retarget the placeholder-parity/validation pins.
+- [ ] **Task 3.2:** Add the anti-over-deletion pin: the trimmed guard still denies force-push, `rm -rf /` (root forms) and `eval`/`iex`; reads from protected dirs ALLOW through every path.
+- [ ] **Task 3.3:** Update docs (`runtime-environments.md`, `template-spec.md`, `how-vibe-stack-works.md`, `AGENTS.md` hook description, `docs/README.md`) — no shell-write enforcement claim (D8).
+- [ ] **Task 3.4:** Dogfood + full suite + rendered guard suite (default and protected-values renders).
+
+**Checkpoint 3:** shell guard is command-shaped only; file-tool protection (Phase 2) verified live, so no coverage gap for file tools; human review.
+
+### Phase 4 — Option E experiment (gated)
+- [ ] **Task 4.1:** Build the probe matrix (literal root-anchored write targets per verb class; ambiguity classes: `cd`, `$`, globs, backslashes, path-qualified verbs, `~`, 8.3, `\\?\`, >word-cap) and measure false positives of the prove-it-or-allow rule text against it. Human confirms the admission threshold (Open Questions).
+- [ ] **Task 4.2:** Only if admitted: implement in `Guard-Shell-Command.sh.template` — single shape, builtin-only, word cap with skip-on-cap (D4/D5). Pins for every matrix row.
+- [ ] **Task 4.3:** Perf measurement vs the D6 budget (interleaved A/B, medians of 15, EPOCHREALTIME — same method as the analysis Phase 4 record); record in the plan.
+
+**Checkpoint 4:** E shipped only with zero measured false positives and within the perf budget; otherwise recorded as rejected with the data.
+
+### Phase 5 — Release
+- [ ] **Task 5.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump, `migrations` note (projects must re-render hooks; rendered hooks are project-owned and never overwritten).
+- [ ] **Task 5.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
+
+## 5. Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Over-denial in option D normalization (Windows path forms) | High — the dynamic that kills guards | Fail toward ALLOW on anything un-normalizable; probe matrix incl. Windows forms; loud canary for degenerate values; human review at Checkpoint 2 |
+| Auto-approve behavior differs from docs (Task 0.1 finding) | Medium | Empirical probe first; D is policy-independent either way (hook runner has no mode check) |
+| Shell-write coverage gap between Phase 3 and a sandbox backend | Medium (accepted residual) | Documented per D8; option E mitigates literal shapes; option G measures actual bypass attempts |
+| Perf regression | Medium | D6 budget in CONSTRAINTS.md; builtin-only path; interleaved A/B measurement at Task 4.3 |
+| Dual-shape drift | High (abandoned-branch lesson) | D5: one shape only, no fallback, skip-on-cap |
+| DoS via long commands | Low | Word cap with skip-on-cap (the 251-word shape measured 1773 ms on the abandoned branch) |
+| Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 5.1); "merged" is not "deployed" |
+
+## 6. Open questions
+
+1. **Auto-approve (Task 0.1):** does the local runtime consult file-tool denylists under
+   `--auto-approve`? Skill doc says no; `gate.py` (target runtime) checks builtin denylist
+   denies before the bypass. Result recorded here: _pending_.
+2. **Option E admission threshold:** proposed — zero measured false positives on the Task 4.1
+   matrix. Human confirms before Task 4.2.
+3. **Symlink targets in file-tool paths:** accepted residual (fail toward ALLOW) per D1;
+   revisit only if option G data shows real symlink bypasses.
+4. **Placeholder naming:** `PROTECTED_DIR_LIST` kept (D3); the companion idea's rename
+   question (`READONLY_DIR_LIST`) stays open and is out of scope here.
+5. **Option D hook name:** proposed `Guard-File-Write` (matches `Guard-Shell-Command` /
+   `Guard-Git-Commit` naming); confirm at Checkpoint 2.
