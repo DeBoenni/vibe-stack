@@ -12,6 +12,10 @@
 > denylist-before-bypass order; `app_server/_hook_runner.py` has no approval-mode check).
 > Update 2026-12-26: Phase 5 (run-fast-checks once per turn) added after the dogfood
 > hand-edit on this branch (commit c208825); see decision D10.
+> Update 2026-12-26: all six open questions answered by human decision (see section 6);
+> D3 amended — the placeholder is renamed `READONLY_DIR_LIST`.
+> Diagrams (archify workflow, automated gates passed 2026-12-26, not visually reviewed):
+> [today](archify-hooks-now/hooks-today.html) · [target end state](archify-hooks-target/hooks-target.html).
 
 ## 1. Overview
 
@@ -52,15 +56,18 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
   ERE block (~45 lines) and its header comments; **lib.sh loses nothing** — `regex_escape`
   stays (called by `Guard-Git-Commit.sh.template` and both test suites; no `-v` nameref form
   exists on mainline).
-- **D3 — `PROTECTED_DIR_LIST` survives, re-pointed.** The placeholder now feeds the option-D
-  file-tool hook template instead of the shell hook. No rename in this plan (the companion
-  idea's `READONLY_DIR_LIST` question stays open); the render validation class (`sqsafe`),
-  the init interview question and `analyze-agents-md.sh`'s detection map keep working with
-  retargeted wording. The multi-file cut shrinks accordingly.
+- **D3 — The placeholder is renamed `READONLY_DIR_LIST` and re-pointed.** Human decision
+  2026-12-26 (open question 4): `READONLY_DIR_LIST` is more fitting than `PROTECTED_DIR_LIST`.
+  The placeholder feeds the option-D file-tool hook template instead of the shell hook, and
+  the rename ripples through every site that names it: the render validation class (`sqsafe`)
+  and placeholder-parity test, the init interview question, `analyze-agents-md.sh`'s
+  detection map, the rendered guard suite, the repo test pins, `docs/template-spec.md`,
+  `docs/runtime-environments.md`, AGENTS.md and this plan. Amends ADR-011 D7 (which had
+  kept the old name); the implementation-phase ADR records the rename.
 - **D4 — Option E is a gated experiment, not a shipped rule.** Probe matrix and
   false-positive measurement first; implementation only if the measured false-positive rate
-  is zero on the matrix (threshold confirmed by human, see Open Questions). Single shape,
-  builtin-only, word cap with **skip-on-cap** (never a fallback shape).
+  is zero on the matrix (threshold confirmed by human 2026-12-26, open question 2). Single
+  shape, builtin-only, word cap with **skip-on-cap** (never a fallback shape).
 - **D5 — One shape only, fail toward ALLOW everywhere.** No coarse fallback, no dual-shape
   contract, no fail-closed-on-ambiguity path in any new rule (the abandoned branch's core
   mistake).
@@ -96,7 +103,7 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 | `templates/hooks/hooks.toml.template` | Two new `[[hooks]]` entries |
 | `templates/hooks/Guard-Shell-Command.sh.template` | Remove protected-dir block + header comments (reshape, D2) |
 | `stack/hooks/lib.sh` | Add builtin-only path normalization/compare helper for option D; manifest regenerated |
-| `skills/vibe-stack-init/scripts/render-templates.sh` | Install map + validation wiring for the two new templates; `PROTECTED_DIR_LIST` retargeted (D3) |
+| `skills/vibe-stack-init/scripts/render-templates.sh` | Install map + validation wiring for the two new templates; `PROTECTED_DIR_LIST` → `READONLY_DIR_LIST` rename + retarget (D3) |
 | `skills/vibe-stack-init/SKILL.md` | Interview question wording (answer now feeds the file-tool hook) |
 | `skills/vibe-stack-init/scripts/analyze-agents-md.sh` | Detection map wording |
 | `templates/tests/vibe-config.tests.sh.template` | Protected-dir section moves from shell Part 2b to file-tool hook pins; new audit-hook pins |
@@ -129,10 +136,10 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 
 ### Phase 2 — File-tool guard (option D, primary enforcement)
 - [ ] **Task 2.1:** `stack/hooks/lib.sh`: builtin-only `normalize_path`/`path_under_dir` helper (D1 normalization rules; un-normalizable → return "skip"). Regenerate manifest.
-- [ ] **Task 2.2:** `templates/hooks/Guard-File-Write.sh.template` + `hooks.toml.template` entry (pre_tool `re:write_file|edit`): read `tool_input.file_path` via `json_load`, normalize, compare against `{{PROTECTED_DIR_LIST}}`, `emit_deny` on match, ALLOW on skip/un-normalizable. Fail-open + loud.
+- [ ] **Task 2.2:** `templates/hooks/Guard-File-Write.sh.template` + `hooks.toml.template` entry (pre_tool `re:write_file|edit`): read `tool_input.file_path` via `json_load`, normalize, compare against `{{READONLY_DIR_LIST}}`, `emit_deny` on match, ALLOW on skip/un-normalizable. Fail-open + loud. Hook name confirmed by human 2026-12-26 (open question 5).
   - Acceptance: write into `references/x` via write_file denies; read-style paths and deeper same-named dirs (`.vibe/references/`) allow; `./references/x`, `sub/../references/x`, case variants deny; `$`-/glob-/`~`-containing paths allow (skip); degenerate list value fires the loud canary.
   - Verification: red-green pins in `test/templates-01-hook-heavy.tests.ps1` + rendered suite; probe matrix incl. Windows forms (drive, backslash, 8.3, `\\?\` → skip/allow); repo suite green.
-- [ ] **Task 2.3:** Retarget `PROTECTED_DIR_LIST` wiring (render-templates.sh install map/validation, init SKILL.md wording, analyze-agents-md.sh) from the shell template to the new template (D3).
+- [ ] **Task 2.3:** Rename + retarget the placeholder wiring (D3): `PROTECTED_DIR_LIST` → `READONLY_DIR_LIST` in render-templates.sh install map/validation classes, the placeholder-parity test, init SKILL.md interview wording, analyze-agents-md.sh detection map, the rendered guard suite, the repo test pins (`test/templates-01/02/04/05/06/09*`), `docs/template-spec.md`, `docs/runtime-environments.md` and AGENTS.md — from the shell template to the new file-tool template.
 - [ ] **Task 2.4:** Dogfood + full suite (`pwsh -NoProfile -File test/run-tests.ps1` from Git Bash).
 
 **Checkpoint 2:** file-tool writes into protected dirs deny in dogfood under every approval policy probed in Task 0.1; human review before Phase 3.
@@ -146,7 +153,7 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 **Checkpoint 3:** shell guard is command-shaped only; file-tool protection (Phase 2) verified live, so no coverage gap for file tools; human review.
 
 ### Phase 4 — Option E experiment (gated)
-- [ ] **Task 4.1:** Build the probe matrix (literal root-anchored write targets per verb class; ambiguity classes: `cd`, `$`, globs, backslashes, path-qualified verbs, `~`, 8.3, `\\?\`, >word-cap) and measure false positives of the prove-it-or-allow rule text against it. Human confirms the admission threshold (Open Questions).
+- [ ] **Task 4.1:** Build the probe matrix (literal root-anchored write targets per verb class; ambiguity classes: `cd`, `$`, globs, backslashes, path-qualified verbs, `~`, 8.3, `\\?\`, >word-cap) and measure false positives of the prove-it-or-allow rule text against it. Admission threshold confirmed by human 2026-12-26 (open question 2): zero measured false positives.
 - [ ] **Task 4.2:** Only if admitted: implement in `Guard-Shell-Command.sh.template` — single shape, builtin-only, word cap with skip-on-cap (D4/D5). Pins for every matrix row.
 - [ ] **Task 4.3:** Perf measurement vs the D6 budget (interleaved A/B, medians of 15, EPOCHREALTIME — same method as the analysis Phase 4 record); record in the plan.
 
@@ -160,14 +167,17 @@ templates so every rendered project benefits, plus the durable guards the templa
 lacks today (no debounce, no path filter — the payload is read but unused — no timeout).
 
 - [ ] **Task 5.1:** `templates/hooks/hooks.toml.template`: run-fast-checks entry →
-  `type = "post_agent"`, `match = "main"`, updated comment/description (once per
-  main-agent turn; a hard failure returns as a deny = retry message). Red-green pins first.
+  `type = "post_agent"`, `match = "main"` as the **default** (human decision 2026-12-26,
+  open question 6: both triggers offered, `post_agent` default), updated
+  comment/description (once per main-agent turn; a hard failure returns as a deny =
+  retry message). Red-green pins first.
 - [ ] **Task 5.2:** `templates/hooks/Run-Fast-Checks.sh.template`: clean-tree skip guard;
   hard failures (fast-check rc≠0, floor-guard exit 1) → `emit_deny`, infrastructure
   problems → `emit_sysmsg` warn-only; header contract "`FAST_CHECK_COMMAND` must complete
   in seconds"; watchdog capping the command's runtime (loud warning + skip on exceed).
-- [ ] **Task 5.3:** Debounce + payload path filter for projects that keep `post_tool`
-  (open question 6): lock + timestamp coalesce; parse the payload via
+- [ ] **Task 5.3:** Offer `post_tool` as the alternative trigger (human decision
+  2026-12-26, open question 6: both offered, `post_agent` default) with debounce +
+  payload path filter: lock + timestamp coalesce; parse the payload via
   `json_load tool_input file_path` (read but unused today) and skip non-code paths via a
   rendered skip-list placeholder.
 - [ ] **Task 5.4:** Init guidance: `skills/vibe-stack-init/SKILL.md` + detection scripts —
@@ -202,28 +212,21 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
 | Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 6.1); "merged" is not "deployed" |
 | Persistently failing fast check nag-loops the agent (Phase 5) | Low | The harness bounds post_agent retries (shared budget of 3 per turn); the deny text says "fix, do not weaken"; infrastructure problems warn only, never deny |
 
-## 6. Open questions
+## 6. Open questions — all answered (human decision 2026-12-26)
 
 1. **Auto-approve (Task 0.1):** does the local runtime consult file-tool denylists under
    `--auto-approve`? Skill doc says no; `gate.py` (target runtime) checks builtin denylist
-   denies before the bypass. Result recorded here: _pending_.
-2. **Option E admission threshold:** proposed — zero measured false positives on the Task 4.1
-   matrix. Human confirms before Task 4.2.
-3. **Symlink targets in file-tool paths:** accepted residual (fail toward ALLOW) per D1;
+   denies before the bypass. **Answered:** "Yes, if possible." — run the Task 0.1 probe and
+   record the result here.
+2. **Option E admission threshold:** **Answered:** "Let's go with your proposal" — zero
+   measured false positives on the Task 4.1 matrix (see D4 and Task 4.1).
+3. **Symlink targets in file-tool paths:** **Answered:** "Symlinks are not really a problem
+   for now, as only i would introduce them to the stack. When someone manipulates a local
+   vibe-stack with symlinks and breaks it, it's on them." — accepted residual per D1;
    revisit only if option G data shows real symlink bypasses.
-4. **Placeholder naming:** `PROTECTED_DIR_LIST` kept (D3); the companion idea's rename
-   question (`READONLY_DIR_LIST`) stays open and is out of scope here.
-5. **Option D hook name:** proposed `Guard-File-Write` (matches `Guard-Shell-Command` /
-   `Guard-Git-Commit` naming); confirm at Checkpoint 2.
-6. **Keep `post_tool` as an option for fast checks?** Projects that want mid-turn feedback
-   could keep the old trigger with the Task 5.3 debounce/filter. The template default is
-   `post_agent` (D10); confirm whether both should be offered.
-
-**Answers**
-
-1. Yes, if possible.
-2. Let's go with your proposal
-3. Symlinks are not really a problem for now, as only i would introduce them to the stack. When someone manipulates a local vibe-stack with symlinks and breaks it, it's on them.
-4. READONLY_DIR_LIST is more fitting i think
-5. `Guard-File-Write` is fine
-6. Both could be offered, as post_tool can be useful for some type of projects or so, but post_agent should be the default.
+4. **Placeholder naming:** **Answered:** "READONLY_DIR_LIST is more fitting i think" —
+   decided: rename to `READONLY_DIR_LIST` (see D3; amends ADR-011 D7).
+5. **Option D hook name:** **Answered:** "`Guard-File-Write` is fine" — confirmed (Task 2.2).
+6. **Keep `post_tool` as an option for fast checks?** **Answered:** "Both could be offered,
+   as post_tool can be useful for some type of projects or so, but post_agent should be the
+   default." — decided: both triggers offered, `post_agent` default (see D10, Tasks 5.1/5.3).

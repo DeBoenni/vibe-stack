@@ -58,7 +58,9 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 
 | Doc | What it is |
 |---|---|
-| [plans/guard-shell-protection/plan.md](plans/guard-shell-protection/plan.md) | Hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape — DRAFT 2026-12-26, ready for human review (decision: ADR-011) |
+| [plans/guard-shell-protection/plan.md](plans/guard-shell-protection/plan.md) | Hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape + once-per-turn fast checks — DRAFT 2026-12-26, all open questions answered 2026-12-26 (decision: ADR-011) |
+| [plans/guard-shell-protection/archify-hooks-now/hooks-today.html](plans/guard-shell-protection/archify-hooks-now/hooks-today.html) | Archify workflow diagram — the hook pipeline today (what a tool call passes through); automated gates passed 2026-12-26, not visually reviewed |
+| [plans/guard-shell-protection/archify-hooks-target/hooks-target.html](plans/guard-shell-protection/archify-hooks-target/hooks-target.html) | Archify workflow diagram — target end state after the plan; automated gates passed 2026-12-26, not visually reviewed |
 
 ## Historical records
 

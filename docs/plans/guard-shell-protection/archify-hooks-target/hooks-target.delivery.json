@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "87bcc5f9-067f-459e-bf98-ff94d2a33922",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-target-20261226-205430\\candidate.json",
+  "output": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-target-20261226-205430\\hooks-target.html",
+  "specification": {
+    "sha256": "68e356e32eea087c65a412f5cbb13e8714befadb177f6582e69f0ee87ad20dde",
+    "bytes": 7648
+  },
+  "artifact": {
+    "sha256": "17370e5fc96236f67bf929a6fa57699a6fce4b4f0052601ea77e4f99d4086663",
+    "bytes": 1226393
+  }
+}
