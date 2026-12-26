@@ -6,7 +6,7 @@
 > missed; see the review-round table near the end.
 > Companion to [plan.md](plan.md) (the implemented v2 rewrite on `feat/jq-only-render-engine-v2`).
 > This plan collects the findings of the post-implementation review (golden-diff 9/9,
-> suite 162/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
+> suite 164/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
 > personas, mutation probes) into ordered, individually verifiable tasks.
 >
 > **Standing gate after every task:** `bash test/golden-diff.sh` 9/9 ·
@@ -182,16 +182,15 @@ proved non-vacuous under mutation.
 - [x] golden-diff 9/9, suite green, vibe-config 32/0
 - [ ] Engine line count did not grow; `render-templates.sh` stays a single shipped script
   (repo convention — do not split into lib + driver)
-  **Not met, recorded honestly:** the four refactors are roughly line-neutral (Task 7 +8,
-  Task 8 +6, Task 9 +8 with its contract comment, Task 10 −6 in `hashjoin.jq`), but the
-  engine is 1248 lines against 1167 before Phase 2 (+81) because the review rounds added
-  ~55 lines of hardening and honest comments after the Phase 2 baseline: ~26 for rounds 1-3
-  (per-field hygiene, containment diagnostics, symlink guard, fork-free escaping), ~9 for
-  round 4's corrected comments, ~20 for round 5 (the EOF-CR re-read, the dropped-line
-  placeholder sink, and its out-var plumbing). Against the pre-Phase-1 engine it is
-  1043 → 1248 (+20%). No line was added for its own sake: each round's additions correspond
-  to a finding with a pin that fails when the code is removed. The single-script convention
-  holds: `scripts/render-templates.sh` plus `scripts/jq/hashjoin.jq`, no lib/driver split.
+  **Not met, recorded honestly:** measured per commit (`git show <c>:… | wc -l`), 1167 lines
+  before Phase 2 → 1248 now (+81) = refactors **+22** (Task 7 +8, Task 8 +6, Task 9 +8,
+  Task 10 0 in `render-templates.sh` and −6 in `hashjoin.jq`) + reviews **+59** (rounds 1-3
+  +30, round 4 +4, rounds 4-5 documentation and round-5 fixes +29). So the four refactors are
+  roughly line-neutral and the hardening is what grew the file. Against the pre-Phase-1
+  engine it is 1043 → 1248 (+20%). No line was added for its own sake: each round's additions
+  correspond to a finding with a pin that fails when the code is removed. The single-script
+  convention holds: `scripts/render-templates.sh` plus `scripts/jq/hashjoin.jq`, no lib/driver
+  split.
 
 ### Phase 3 — Documentation and measurement (no engine changes)
 
@@ -233,7 +232,7 @@ proved non-vacuous under mutation.
 | 2 | both, re-verifying `671dfbe` | Both found the **same** remaining hole independently: `mode`/`class` were unvalidated and re-split `plan.tsv` into unchecked ops (proven with a real overwrite outside the root, under `-DryRun` and on the abort path). The reviewer additionally proved the symlinked-directory + no-tar-`cp` bypass. Fixed in `b63e3eb` (per-field hygiene + mode enum + symlink guard). |
 | 3 | both, re-verifying `b63e3eb` | Round-2 findings CLOSED for directory components; the auditor's **new** finding: the guard skipped the final path component and `cp` follows a hard link too → unlink-before-copy fix (`dfe8978`) with a hard-link and symlink pin. Reviewer reviewed Task 7 separately and approved it (30 directive shapes + full map byte-identical, three mutations confirming the delicate rules are load-bearing). |
 | 4 | code-reviewer on `2a1f19d..c8305e4` (closing round) | REQUEST CHANGES on documentation only: two line-count components in the checkpoint note were wrong (`hashjoin.jq` 48 → 42, Task 9 +8, Task 10 −6), two engine comments asserted the reviewer's unreproduced "+28%" as measured fact, and `render_parse_directive`'s reserved-name list still named the deleted functions' locals. Also recommended escaping `class` in the hash join (it was the one field interpolated raw) and cross-referencing the duplicated `records` split. All fixed in the commit that follows this one. |
-| 5 | interrogator on `2a1f19d..c8305e4` (closing round, adversarial) | Five findings, each reproduced against the real engine; every one then re-run against the pre-rewrite engine at `43162d4` (`git archive` into `/tmp/bench`) to separate regressions from parity. **F5 (real regression, fixed):** a template whose last line ended with a bare CR and no LF looked like a CRLF file to the line-join and was written back CRLF — the old engine emitted LF. **F1 (contract violation, fixed):** a value that introduces a placeholder on the *last* substitution pass puts it on a line that is then dropped as a directive, so nothing scanned it and the render reported `ok:true` while its header promises no `{{NAME}}` survives. **F2, F3, F4 (parity, recorded not fixed):** see the follow-ups below. Both new pins were mutation-checked: disabling the fix makes the pin fail with the exact reported symptom. |
+| 5 | interrogator on `2a1f19d..c8305e4` (closing round, adversarial) | Five findings, each reproduced against the real engine and then re-run against the pre-rewrite engine at `43162d4` (`git archive` into `/tmp/bench`) to separate regressions from parity. **F5 (defect, fixed):** a template whose last line ended with a bare CR and no LF looked like a CRLF file to the line-join and was written back CRLF. Parity here turned out to be *host-dependent*, not settled: the old engine set no `BINMODE` and tested `index(text,"\r\n")>0` over the same LF-joined slurp, so Git Bash's text-mode awk dropped the CR before awk saw it (measured) and wrote LF, while a byte-exact awk would have written CRLF. LF is therefore a contract choice, recorded as accepted drift F3 in plan.md §6.12, not a restored old behaviour. **F1 (contract violation, fixed):** a value that introduces a placeholder on the *last* substitution pass puts it on a line that is then dropped as a directive, so nothing scanned it and the render reported `ok:true` while its header promises no `{{NAME}}` survives. **F2, F3, F4 (parity, recorded not fixed):** see the follow-ups below. All three new pins were mutation-checked: disabling each fix fails the matching pin with the exact reported symptom. |
 
 Lesson worth keeping: containment written from one platform's mental model of "path
 separator" failed three times in a row — the fix that finally held validates *every* field of
@@ -243,7 +242,9 @@ the transport and replaces the destination rather than following it.
 
 These behave identically in the pre-rewrite engine at `43162d4`, so they are not regressions
 introduced by this branch. They are written down as candidates for a later change, with the
-measurement that established parity:
+measurement that established parity. (The two round-5 findings that did *not* survive the
+parity check were fixed above; F5 turned out to be host-dependent rather than parity, which is
+why it is recorded as accepted drift F3 in plan.md §6.12 instead of a restored behaviour.)
 
 - **The tar write path replaces a user file with a directory** when a map target's parent
   chain collides with an existing regular file. `cp` on the no-tar fallback fails instead.
@@ -256,6 +257,14 @@ measurement that established parity:
 - Unverified and therefore not claimed either way: a `tar` failure mid-extraction, real
   (non-junction) symlinks on Linux for the containment pins, and a `sha256sum` line ending in
   a bare newline. Each needs a host-specific probe before it can become a finding.
+
+Closed from the same review, not left as a follow-up: `hashjoin.jq` built its record by string
+interpolation through a hand-rolled `esc`, so a field carrying a C0 byte the engine's field
+check does not enumerate (anything other than TAB/CR/LF) produced an invalid `files.jsonl`
+line. The record is now an object serialized with `tojson`, which lets jq own the escaping;
+the helper is gone and a pin feeds it a `class` containing `0x01`. Non-vacuity check: the
+pin fails against the previous `esc` version with "no raw control byte may reach the emitted
+line".
 
 ### Checkpoint: complete
 - [x] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
@@ -280,7 +289,7 @@ with a human decision before the affected task proceeds.
 ## 6. References
 
 - [plan.md](plan.md) — the implemented v2 rewrite (accepted drifts in §6.12, OQ answers in §10)
-- Review evidence: golden-diff 9/9, pwsh suite 162/0, vibe-config 32/0, mutation probes
+- Review evidence: golden-diff 9/9, pwsh suite 164/0, vibe-config 32/0, mutation probes
   (boundary inversion → 4/5 golden-diff failures; cap 10→2 → 2 failures in templates-04;
   PERSONA_SCOPE removal → 0 failures; round 5: disabling the dropped-line scan → the new
   placeholder pin fails with `ok:true`, disabling the EOF-CR re-read → the bare-CR pin fails

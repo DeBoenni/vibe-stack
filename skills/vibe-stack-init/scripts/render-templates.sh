@@ -717,7 +717,8 @@ render_mark_leftovers() {
 # dropped-var, because the caller must report it as unresolved rather than lose it with the
 # line. Stripping every CR that precedes an LF equals the old engine's per-line sub(/\r$/,"")
 # because the text always ends with LF. Out-vars must not collide with the locals (lf, text,
-# crlf, sep, parts, rest, line, tmp, __ne, __nd).
+# crlf, sep, parts, rest, line, tmp, __ne, __nd). The caller must initialise dropped-var: this
+# function only appends to it, and returns early on the no-directive fast path.
 normalize_eol() {
     local lf=$1 text=$2 crlf=0 sep=$'\n' rest line tmp
     local -a parts=()
@@ -746,7 +747,8 @@ normalize_eol() {
         rest=${rest:${#line}+1}
         if [[ $line == *default:* ]] && render_is_directive "$line"; then
             # A placeholder can survive on a dropped directive line (it was introduced by the
-            # last pass); keep the line so render_job can still report it as UNRESOLVED.
+            # last pass); hand the line to the caller's dropped sink so render_job can still
+            # report it as UNRESOLVED.
             if [[ $line == *"{{"* ]]; then __nd+=$line$'\n'; fi
             continue
         fi
@@ -770,9 +772,18 @@ render_job() {
         mapfile -t SL < "$T"
         if [[ ${#SL[@]} -gt 0 ]]; then printf -v text '%s\n' "${SL[@]}"; fi
         # The join manufactures that final \n, so a template whose LAST line ends with a bare
-        # CR and no LF would look like a CRLF file and flip every line to CRLF. Re-read only
-        # in that case (the file does not end with LF) and drop the content CR: the
-        # pre-rewrite engine stripped a line-trailing CR per line and emitted LF.
+        # CR and no LF looks like a CRLF file and would flip every line to CRLF. Any text
+        # containing a CRLF is re-read here (one extra read, only for CRLF-bearing templates);
+        # the CR is dropped only when the file itself has no final LF, i.e. when the CR just
+        # before the fabricated \n is the last line's content. This is a contract choice, not
+        # old-engine parity: the pre-rewrite engine set no BINMODE, so under a text-mode awk
+        # it saw no CR at all and wrote LF, while a byte-exact awk would have seen the CR and
+        # written CRLF — host-dependent bytes, which is what this rewrite removes. A line that
+        # ends in a bare CR is not a CRLF file, so the output stays LF everywhere.
+        # Known scope: exactly ONE trailing CR. A template ending 'abc\r\r' with no LF still
+        # reads as CRLF. A template containing a NUL byte is already out of contract (a bash
+        # variable cannot hold NUL, so the slurp loses it too): read stops at the NUL, and the
+        # drop then fires on a truncated raw.
         if [[ $text == *$'\r\n' ]]; then
             IFS= read -r -d '' raw < "$T" || true
             if [[ $raw != *$'\n' ]]; then text=${text%$'\r\n'}$'\n'; fi
