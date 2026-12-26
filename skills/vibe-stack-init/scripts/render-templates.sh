@@ -8,9 +8,8 @@
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
-# Dependencies: bash, jq, awk (render.awk + hashjoin.awk + jsonlib.awk), sed, grep,
-# coreutils; sha256 via sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl
-# as fallback.
+# Dependencies: bash, jq, awk (hashjoin.awk), sed, grep, coreutils; sha256 via
+# sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
 #   1. -Values file (init interview + repo analysis)
@@ -146,15 +145,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 tab=$(printf '\t')
 
-# ---- shipped awk programs ---------------------------------------------------
-# jsonlib.awk (unescape, used by render.awk), render.awk (batch renderer) and
-# hashjoin.awk (sha256 join) live as real files in awk/ next to this script.
+# ---- shipped awk program ----------------------------------------------------
+# hashjoin.awk (sha256 join) lives as a real file in awk/ next to this script.
 # A missing file exits 2 naming the path. The L-13 pins read hashjoin.awk from
 # this directory.
 AWKDIR=$ScriptDir/awk
-for af in jsonlib.awk render.awk hashjoin.awk; do
-    [[ -f $AWKDIR/$af ]] || { echo "engine file missing: $AWKDIR/$af (reinstall or re-clone vibe-stack)" >&2; exit 2; }
-done
+[[ -f $AWKDIR/hashjoin.awk ]] || { echo "engine file missing: $AWKDIR/hashjoin.awk (reinstall or re-clone vibe-stack)" >&2; exit 2; }
 command -v jq >/dev/null 2>&1 || { echo "jq is required by the render engine (ADR-008) but is not on PATH" >&2; exit 2; }
 
 # ---- parse inputs ----------------------------------------------------------
@@ -394,6 +390,303 @@ validate_values() {
     done < "$file"
 }
 
+# ---- batched renderer (in-process bash) -------------------------------------
+# One pass over jobs.tsv (template <TAB> staged-output <TAB> LF-flag per line);
+# no per-job or per-placeholder process spawns. D/V/E are the TSV transports
+# (dotted path or NAME <TAB> raw @json token), loaded once per batch into
+# associative arrays; per-job state (rMap/rSeen/rUnresolved) resets between
+# jobs. Resolution order per job: comment defaults (# default: NAME = value —
+# the char before 'default:' must not be [A-Za-z0-9_], so mydefault: does not
+# count), then values.tsv, then extra.tsv. Substitution runs to a fixpoint (max
+# 10 passes) so values may themselves contain {{OTHER}} placeholders. :sq and
+# :toml escape the substituted value; any other marker, an unknown name or an
+# undecodable token leaves the placeholder in place and logs UNRESOLVED. A
+# value of the form ref:defaults.json#path pulls the dotted path from
+# defaults.tsv (decoded too). SEEN/UNRESOLVED lines are appended to the log
+# file. If the rendered text contains \r\n the output lines are rejoined with
+# \r\n; LF-flag 1 strips all \r first. Output lines matching the
+# default-directive pattern are dropped. A quoted token that fails to decode
+# counts as UNRESOLVED (fail-closed) rather than aborting the render.
+declare -A rMap=() rSeen=() rUnresolved=() rDmap=() rVmap=() rEmap=()
+# {{}} yields an empty token, which awk stores as an empty array key but bash
+# rejects as a subscript; it is recorded in this flag instead and logged as an
+# empty UNRESOLVED name.
+rUnresolvedEmpty=0
+# Blank class for the glob idioms below: awk's [ \t] as an explicit space+TAB
+# ([:blank:] is locale-dependent, so the TAB is literal here).
+r_blank=$' \t'
+
+# render_load_tsv <file> <array-name> — first-TAB split, raw token stored;
+# lines without a TAB are skipped, and so are empty keys (bash rejects them as
+# subscripts; no lookup can produce one — placeholder names match [A-Z0-9_]+).
+# Out-array name must not collide with the locals (file, line, key, __lt).
+render_load_tsv() {
+    local file=$1 line key
+    local -n __lt=$2
+    [[ -n $file && -f $file ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r
+        [[ $line == *$'\t'* ]] || continue
+        key=${line%%$'\t'*}
+        [[ -n $key ]] || continue
+        __lt[$key]=${line#*$'\t'}
+    done < "$file"
+}
+
+# render_find_default <line> <out-var> — 0-based offset of the first 'default:'
+# whose preceding char is not [A-Za-z0-9_], or -1 when there is none. Out-var
+# must not collide with the locals (line, off, sub, idx, pos, pre, __fd).
+render_find_default() {
+    local line=$1 off=0 sub idx pos pre
+    local -n __fd=$2
+    __fd=-1
+    while [[ ${line:off} == *default:* ]]; do
+        sub=${line:off}
+        idx=${sub%%default:*}
+        pos=$((off + ${#idx}))
+        if [[ $pos -eq 0 ]]; then pre=' '; else pre=${line:pos-1:1}; fi
+        if [[ $pre != [A-Za-z0-9_] ]]; then __fd=$pos; return 0; fi
+        off=$((pos + 1))
+    done
+}
+
+# render_extract_defaults <lines-array-name> — scan the slurped template lines
+# for 'default: NAME = value' comment directives and set rMap[NAME]=value.
+# Globs only, no regex compiles. Array name must not collide with the locals
+# (line, d, rest, name, val, leading, __la).
+render_extract_defaults() {
+    local -n __la=$1
+    local line d rest name val leading
+    for line in "${__la[@]}"; do
+        line=${line%$'\r'}
+        leading=${line#"${line%%[!$r_blank]*}"}
+        [[ $leading == '#'* || $leading == '<!--'* ]] || continue
+        render_find_default "$line" d
+        [[ $d -ge 0 ]] || continue
+        rest=${line:d+8}
+        rest=${rest#"${rest%%[!$r_blank]*}"}
+        name=${rest%%[!A-Z0-9_]*}
+        [[ -n $name ]] || continue
+        rest=${rest:${#name}}
+        rest=${rest#"${rest%%[!$r_blank]*}"}
+        [[ ${rest:0:1} == '=' ]] || continue
+        val=${rest:1}
+        val=${val#"${val%%[!$r_blank]*}"}
+        val=${val%"${val##*[!$r_blank]}"}
+        if [[ $val == *--'>' ]]; then
+            val=${val%--'>'}
+            val=${val%"${val##*[!$r_blank]}"}
+        fi
+        rMap[$name]=$val
+    done
+}
+
+# render_lookup <name> <out-var> — resolve NAME through rMap, decoding @json
+# tokens with decode_token; a ref:defaults.json#path value resolves through
+# rDmap (decoded too). Returns 1 when the name is unknown, the ref path is
+# absent, or a token fails to decode. Out-var must not collide with the locals
+# (name, raw, decoded, p, r, __lk).
+render_lookup() {
+    local name=$1 raw decoded p r
+    local -n __lk=$2
+    [[ -v rMap[$name] ]] || return 1
+    raw=${rMap[$name]}
+    if [[ ${#raw} -ge 2 && ${raw:0:1} == '"' && ${raw: -1} == '"' ]]; then
+        decode_token "$raw" decoded || return 1
+    else
+        decoded=$raw
+    fi
+    if [[ $decoded == 'ref:defaults.json#'* ]]; then
+        p=${decoded:18}
+        [[ -v rDmap[$p] ]] || return 1
+        r=${rDmap[$p]}
+        if [[ ${#r} -ge 2 && ${r:0:1} == '"' && ${r: -1} == '"' ]]; then
+            decode_token "$r" decoded || return 1
+        else
+            decoded=$r
+        fi
+    fi
+    __lk=$decoded
+    return 0
+}
+
+# escape_sq <string> <out-var> — ' becomes '\'' (ADR-005 D3). Out-var must not
+# collide with the locals (s, rep, __eq).
+escape_sq() {
+    local s=$1 rep="'\\''"
+    local -n __eq=$2
+    __eq=${s//\'/$rep}
+}
+
+# escape_toml <string> <out-var> — escapes \\, ", \n, \r, \t, \b, \f (ADR-005
+# D3); backslash first so the escapes inserted by later rules are not
+# re-escaped. Out-var must not collide with the locals (s, v, __et).
+escape_toml() {
+    local s=$1 v
+    local -n __et=$2
+    v=${s//\\/\\\\}
+    v=${v//\"/\\\"}
+    v=${v//$'\n'/\\n}
+    v=${v//$'\r'/\\r}
+    v=${v//$'\t'/\\t}
+    v=${v//$'\b'/\\b}
+    v=${v//$'\f'/\\f}
+    __et=$v
+}
+
+# render_is_directive <line> — true (rc 0) when the line matches the
+# default-directive pattern ^[ \t]*(#|<!--)[ \t]*default:[ \t]*[A-Z0-9_]+[ \t]*=
+# (globs only, no regex compile).
+render_is_directive() {
+    local line=$1 leading d name
+    leading=${line#"${line%%[!$r_blank]*}"}
+    case $leading in
+        '#'*) d=${leading#\#} ;;
+        '<'*) [[ $leading == '<!--'* ]] || return 1; d=${leading#'<!--'} ;;
+        *) return 1 ;;
+    esac
+    d=${d#"${d%%[!$r_blank]*}"}
+    [[ $d == default:* ]] || return 1
+    d=${d#default:}
+    d=${d#"${d%%[!$r_blank]*}"}
+    name=${d%%[!A-Z0-9_]*}
+    [[ -n $name ]] || return 1
+    d=${d:${#name}}
+    d=${d#"${d%%[!$r_blank]*}"}
+    [[ ${d:0:1} == '=' ]]
+}
+
+# render_pass <text> <out-var> — one substitution pass: every {{NAME}},
+# {{NAME:sq}} and {{NAME:toml}} is replaced via render_lookup; unknown names,
+# unknown markers and malformed tokens stay in place and are recorded in
+# rUnresolved, resolved names in rSeen. Segments after a match are cut by
+# prefix length (substring), never by ${var#*pattern}, which is quadratic.
+# Out-var must not collide with the locals (text, out, prefix, seg, token,
+# name, marker, val, c, __rp).
+render_pass() {
+    local text=$1 out='' prefix seg token name marker val c
+    local -n __rp=$2
+    while [[ $text == *"{{"* ]]; do
+        prefix=${text%%"{{"*}
+        out+=$prefix
+        seg=${text:${#prefix}+2}
+        if [[ $seg != *"}}"* ]]; then
+            rUnresolved['{{']=1
+            out+='{{'
+            text=$seg
+            continue
+        fi
+        token=${seg%%"}}"*}
+        text=${seg:${#token}+2}
+        name=$token marker='' c=0
+        if [[ $token == *:* ]]; then
+            name=${token%%:*}
+            marker=${token#*:}
+            c=1
+        fi
+        if [[ -n $name && $name != *[!A-Z0-9_]* ]]; then
+            rSeen[$name]=1
+            if ! render_lookup "$name" val; then
+                rUnresolved[$name]=1
+                out+="{{$token}}"
+                continue
+            fi
+            if [[ $marker == sq ]]; then
+                escape_sq "$val" val
+            elif [[ $marker == toml ]]; then
+                escape_toml "$val" val
+            elif [[ $c -eq 1 ]]; then
+                rUnresolved[$token]=1
+                out+="{{$token}}"
+                continue
+            fi
+            out+=$val
+        else
+            if [[ -n $token ]]; then rUnresolved[$token]=1; else rUnresolvedEmpty=1; fi
+            out+="{{$token}}"
+        fi
+    done
+    __rp=$out$text
+}
+
+# render_job <template> <output> <lf-flag> <logfile> — render one job: slurp,
+# extract comment defaults, overlay V then E, substitute to a fixpoint, log
+# SEEN/UNRESOLVED, force LF when asked, drop default-directive lines, write.
+render_job() {
+    local T=$1 O=$2 LF=$3 log=$4
+    local text='' line out sep newtext p s logbuf crlf stripped rest
+    local -a SL=() parts=()
+    rMap=() rSeen=() rUnresolved=() rUnresolvedEmpty=0
+    # Slurp: mapfile splits the file into lines in one pass and the join
+    # re-appends one \n per line, so the text always ends with \n exactly like
+    # awk's slurp(). bash read keeps a CR that gawk's text-mode getline would
+    # strip — the binary-read semantics the H-4 CRLF contract pins.
+    if [[ -f $T ]]; then
+        mapfile -t SL < "$T"
+        if [[ ${#SL[@]} -gt 0 ]]; then printf -v text '%s\n' "${SL[@]}"; fi
+    fi
+    render_extract_defaults SL
+    for s in "${!rVmap[@]}"; do rMap[$s]=${rVmap[$s]}; done
+    for s in "${!rEmap[@]}"; do rMap[$s]=${rEmap[$s]}; done
+    for ((p = 1; p <= 10; p++)); do
+        render_pass "$text" newtext
+        if [[ $newtext == "$text" ]]; then break; fi
+        text=$newtext
+    done
+    logbuf=''
+    for s in "${!rSeen[@]}"; do logbuf+="SEEN"$'\t'"$s"$'\n'; done
+    for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
+    if [[ $rUnresolvedEmpty -eq 1 ]]; then logbuf+="UNRESOLVED"$'\t'$'\n'; fi
+    if [[ -n $logbuf ]]; then printf '%s' "$logbuf" >> "$log"; fi
+    crlf=0
+    if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
+    if [[ $LF == 1 ]]; then
+        text=${text//$'\r'/}
+        crlf=0
+    fi
+    if [[ $crlf -eq 1 ]]; then sep=$'\r\n'; else sep=$'\n'; fi
+    # Stripping every \r that precedes a \n equals awk's per-line sub(/\r$/,""):
+    # the text always ends with \n, so every line-trailing \r precedes a \n.
+    if [[ $text == *$'\r'* ]]; then stripped=${text//$'\r\n'/$'\n'}; else stripped=$text; fi
+    if [[ $stripped != *default:* ]]; then
+        # No line can match the default-directive pattern: one whole-text op.
+        out=${stripped//$'\n'/$sep}
+    else
+        # Drop directive lines (each takes its separator with it, like awk's
+        # continue) and rejoin; the final empty segment after the last \n
+        # contributes nothing, so the loop stops when the rest is consumed.
+        parts=()
+        rest=$stripped
+        while [[ -n $rest ]]; do
+            line=${rest%%$'\n'*}
+            rest=${rest:${#line}+1}
+            if [[ $line == *default:* ]] && render_is_directive "$line"; then continue; fi
+            parts+=("$line")
+        done
+        if [[ ${#parts[@]} -eq 0 ]]; then out=''; else printf -v out '%s'"$sep" "${parts[@]}"; fi
+    fi
+    printf '%s' "$out" > "$O"
+}
+
+# render_batch <jobs.tsv> <defaults.tsv> <values.tsv> <extra.tsv> <logfile> —
+# load D/V/E once, then render every job line in process.
+render_batch() {
+    local jobs=$1 log=$5 jline jT jrest jO jLF
+    rDmap=() rVmap=() rEmap=()
+    render_load_tsv "$2" rDmap
+    render_load_tsv "$3" rVmap
+    render_load_tsv "$4" rEmap
+    while IFS= read -r jline || [[ -n $jline ]]; do
+        jline=${jline%$'\r'}
+        [[ $jline == *$'\t'* ]] || continue
+        jT=${jline%%$'\t'*}
+        jrest=${jline#*$'\t'}
+        [[ $jrest == *$'\t'* ]] || continue
+        jO=${jrest%%$'\t'*}
+        jLF=${jrest#*$'\t'}
+        render_job "$jT" "$jO" "$jLF" "$log" || return 1
+    done < "$jobs"
+}
 # Parse failures answer with the ok:false JSON contract on stdout and the parser
 # detail on stderr with the PARSE_ERROR prefix.
 json_to_tsv "$Map" "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
@@ -478,10 +771,10 @@ while IFS="$tab" read -r mode srcRel tgtRel class; do
 done < "$work/plan.tsv"
 
 # ---- render every render/manifest op into the staging area ------------------
-# Batch strategy: collect all render jobs into jobs.tsv, render them in ONE awk
-# process, then run the bash -n guard over the staged .sh files. Everything is
-# staged at its FINAL relative path under $stage/ so the write phase is a single
-# tar pipe instead of one mkdir+cp spawn per file.
+# Batch strategy: collect all render jobs into jobs.tsv, render them in ONE
+# in-process bash pass, then run the bash -n guard over the staged .sh files.
+# Everything is staged at its FINAL relative path under $stage/ so the write
+# phase is a single tar pipe instead of one mkdir+cp spawn per file.
 : > "$work/write.tsv"      # mode <TAB> contentSrc(staged or abs) <TAB> tgtRel <TAB> class <TAB> srcRel
 : > "$work/seen.txt"
 : > "$work/unresolved.txt"
@@ -496,7 +789,7 @@ manifestOp=''
 
 # Pre-create ALL staging parent directories in ONE mkdir -p call (dedup in awk).
 # ops.tsv column 3 is tgtRel for every mode; the staged path is $stage/$tgtRel.
-# This covers both render targets (written by the batched awk) and copy targets
+# This covers both render targets (written by the batch renderer) and copy targets
 # (written by cp in the loop below), eliminating ~110 per-copy mkdir spawns.
 mapfile -t stageDirs < <(awk -F'\t' -v st="$stage" '
     {
@@ -558,11 +851,10 @@ while IFS="$tab" read -r mode src tgtRel class srcRel; do
     esac
 done < "$work/ops.tsv"
 
-# One awk process renders all jobs; SEEN/UNRESOLVED go to the shared log.
+# One in-process bash pass renders all jobs; SEEN/UNRESOLVED go to the shared log.
 if [[ -s $work/jobs.tsv ]]; then
-    awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/render.awk" \
-        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
-        -v J="$work/jobs.tsv" -v LOG="$work/render.log" \
+    render_batch "$work/jobs.tsv" "$work/defaults.tsv" "$work/values.tsv" \
+        "$work/extra.tsv" "$work/render.log" \
         || { echo "render failed" >&2; exit 1; }
 fi
 
@@ -642,9 +934,8 @@ if [[ -n $manifestOp ]]; then
     case $mtgt in *.sh) lf=1 ;; *) lf=0 ;; esac
     : > "$work/render.log"  # truncate: manifest SEEN/UNRESOLVED extracted separately below
     printf '%s\n' "$msrc$tab$staged$tab$lf" > "$work/manifest-job.tsv"
-    awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/render.awk" \
-        -v D="$work/defaults.tsv" -v V="$work/values.tsv" -v E="$work/extra.tsv" \
-        -v J="$work/manifest-job.tsv" -v LOG="$work/render.log" \
+    render_batch "$work/manifest-job.tsv" "$work/defaults.tsv" "$work/values.tsv" \
+        "$work/extra.tsv" "$work/render.log" \
         || { echo "render failed for $msrcRel" >&2; exit 1; }
     # SEEN/UNRESOLVED split in one awk (>> append semantics).
     awk -F'\t' -v SF="$work/seen.txt" -v UF="$work/unresolved.txt" '

@@ -109,12 +109,12 @@ try {
         $iso = Join-Path $tmp2 'iso-missing-awk'
         New-Item -ItemType Directory -Path $iso -Force | Out-Null
         Copy-Item -Recurse -LiteralPath (Split-Path $engine) -Destination (Join-Path $iso 'scripts')
-        Remove-Item -LiteralPath (Join-Path $iso 'scripts/awk/jsonlib.awk') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $iso 'scripts/awk/hashjoin.awk') -Force -ErrorAction SilentlyContinue
         $iproj = Join-Path $iso 'proj'
         New-Item -ItemType Directory -Path $iproj | Out-Null
         $out = Invoke-Bash (Join-Path $iso 'scripts/render-templates.sh') @('-StackRoot', $stackRoot, '-ProjectRoot', $iproj) 2>&1 | Out-String
         Assert-Equal 2 $LASTEXITCODE "expected exit 2 when a shipped awk program is missing. output: $out"
-        Assert-True ($out -match 'jsonlib\.awk') "error must name the missing file. output: $out"
+        Assert-True ($out -match 'hashjoin\.awk') "error must name the missing file. output: $out"
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $iproj -Recurse -File).Count 'nothing may be written'
     }
 
