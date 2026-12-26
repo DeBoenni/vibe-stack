@@ -767,7 +767,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
-    Test-Case 'L-13: hashjoin.awk unescapes GNU sha256sum escaped filenames when joining' {
+    Test-Case 'L-13: hashjoin.jq unescapes GNU sha256sum escaped filenames when joining' {
         # Regression test for audit finding L-13 (pre-fix: hashjoin parsed sha256sum output with
         # fixed-width substr($0,1,64)/substr($0,67), which breaks on GNU sha256sum's
         # escaped-filename form (line starts with \, backslashes in the name doubled) — the join
@@ -775,16 +775,16 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         # docs/analyses/bash-project-surface-audit.md. The fix under test: strip a leading \,
         # parse hash/name at the same offsets, unescape \\ -> \ and \n -> newline left-to-right.
         # Real backslash filenames cannot exist on Windows, so the sha256sum output is simulated
-        # as text. awk is run through bash -c because Invoke-BashArgs invokes bash itself (bash
-        # has no awk -F/-f flags); the awk argv is exactly -F'\t' -f <awk> <hashes> <write.tsv>
-        # as the engine uses. Case (a) is a pin (passes pre- and post-fix), case (b) is red
+        # as text. jq is run through bash -c because Invoke-BashArgs invokes bash itself; the
+        # argv is exactly what the engine uses: jq -Rnr -f <jq> --rawfile hashes <hashes>
+        # --rawfile writes <write.tsv>. Case (a) is a pin (passes pre- and post-fix), case (b) is red
         # pre-fix; the join-miss abort behavior is covered by the next test.
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
-            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
-            Assert-FileExists $awkFile
+            # the shipped hashjoin.jq (the engine loads it from scripts/jq next to itself)
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             # (a) control: normal filename — joins correctly pre- and post-fix (pin)
@@ -793,7 +793,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             $writeA = Join-Path $t 'write-a.tsv'
             [System.IO.File]::WriteAllText($hashesA, "$knownHash  $absA`n", [System.Text.UTF8Encoding]::new($false))
             [System.IO.File]::WriteAllText($writeA, "copy`t$absA`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outA = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeA) 2>&1 | Out-String
+            $outA = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeA) 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "control exit. output: $outA"
             $docA = [System.Text.Json.JsonDocument]::Parse($outA.Trim())
             Assert-Equal $knownHash $docA.RootElement.GetProperty('sha256').GetString() 'control: a normal filename joins to the correct sha256'
@@ -804,7 +804,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             $writeB = Join-Path $t 'write-b.tsv'
             [System.IO.File]::WriteAllText($hashesB, ('\' + $knownHash + '  back\\slash.txt' + "`n"), [System.Text.UTF8Encoding]::new($false))
             [System.IO.File]::WriteAllText($writeB, "copy`tback\slash.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outB = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesB, $writeB) 2>&1 | Out-String
+            $outB = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesB, $writeB) 2>&1 | Out-String
             Assert-Equal 0 $LASTEXITCODE "escaped-form exit. output: $outB"
             $docB = [System.Text.Json.JsonDocument]::Parse($outB.Trim())
             Assert-Equal $knownHash $docB.RootElement.GetProperty('sha256').GetString() 'escaped filename must unescape and join to the correct sha256 (pre-fix: empty)'
@@ -813,19 +813,19 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         }
     }
 
-    Test-Case 'L-13: hashjoin.awk aborts non-zero naming the path on a join miss' {
+    Test-Case 'L-13: hashjoin.jq aborts non-zero naming the path on a join miss' {
         # Regression test for audit finding L-13, second behavior (pre-fix: a write.tsv source
         # path with no hashes.txt entry passed silently — exit 0 and "sha256":"" in the emitted
         # files.jsonl line); see docs/analyses/bash-project-surface-audit.md. The fix under
         # test: abort non-zero with a stderr message naming the path when a source has no hash
         # entry. Same simulated-input setup as the previous test (real backslash filenames
-        # cannot exist on Windows; awk runs through bash -c — see the previous test).
+        # cannot exist on Windows; jq runs through bash -c — see the previous test).
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-l13b-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
-            # the shipped hashjoin.awk (phase 3: awk programs are real files next to the engine)
-            $awkFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/awk/hashjoin.awk'
-            Assert-FileExists $awkFile
+            # the shipped hashjoin.jq (the engine loads it from scripts/jq next to itself)
+            $jqFile = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/jq/hashjoin.jq'
+            Assert-FileExists $jqFile
             # sha256 of the single byte "y" (verified with sha256sum)
             $knownHash = 'a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa'
             $absA = '/tmp/l13-control/a.txt'
@@ -835,7 +835,7 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
             # with a stderr message naming the path (pre-fix: exit 0, silent empty sha256)
             $writeC = Join-Path $t 'write-c.tsv'
             [System.IO.File]::WriteAllText($writeC, "copy`t/tmp/l13-control/missing.txt`tname`tstack`tstack/name`n", [System.Text.UTF8Encoding]::new($false))
-            $outC = Invoke-BashArgs @('-c', 'awk -F''\t'' -f "$1" "$2" "$3"', 'hashjoin', $awkFile, $hashesA, $writeC) 2>&1 | Out-String
+            $outC = Invoke-BashArgs @('-c', 'jq -Rnr -f "$1" --rawfile hashes "$2" --rawfile writes "$3"', 'hashjoin', $jqFile, $hashesA, $writeC) 2>&1 | Out-String
             Assert-True ($LASTEXITCODE -ne 0) "a join miss must abort non-zero (pre-fix: exit 0). output: $outC"
             Assert-True ($outC.Contains('/tmp/l13-control/missing.txt')) "the abort message must name the missing path. output: $outC"
         } finally {

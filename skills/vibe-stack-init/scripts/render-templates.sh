@@ -8,7 +8,7 @@
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
-# Dependencies: bash, jq, awk (hashjoin.awk), sed, grep, coreutils; sha256 via
+# Dependencies: bash, jq, sed, grep, coreutils; sha256 via
 # sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
@@ -145,12 +145,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 tab=$(printf '\t')
 
-# ---- shipped awk program ----------------------------------------------------
-# hashjoin.awk (sha256 join) lives as a real file in awk/ next to this script.
-# A missing file exits 2 naming the path. The L-13 pins read hashjoin.awk from
+# ---- shipped jq program ------------------------------------------------------
+# hashjoin.jq (sha256 join) lives as a real file in jq/ next to this script.
+# A missing file exits 2 naming the path. The L-13 pins read hashjoin.jq from
 # this directory.
-AWKDIR=$ScriptDir/awk
-[[ -f $AWKDIR/hashjoin.awk ]] || { echo "engine file missing: $AWKDIR/hashjoin.awk (reinstall or re-clone vibe-stack)" >&2; exit 2; }
+JQDIR=$ScriptDir/jq
+[[ -f $JQDIR/hashjoin.jq ]] || { echo "engine file missing: $JQDIR/hashjoin.jq (reinstall or re-clone vibe-stack)" >&2; exit 2; }
 command -v jq >/dev/null 2>&1 || { echo "jq is required by the render engine (ADR-008) but is not on PATH" >&2; exit 2; }
 
 # ---- parse inputs ----------------------------------------------------------
@@ -687,6 +687,36 @@ render_batch() {
         render_job "$jT" "$jO" "$jLF" "$log" || return 1
     done < "$jobs"
 }
+
+# render_split_log <logfile> <truncate-flag> — append the field-2 of every
+# SEEN/UNRESOLVED line to seen.txt / unresolved.txt (field 2 cut at the next
+# TAB, so a token containing TABs keeps only its first segment; a TAB-less
+# SEEN line appends an empty line). truncate-flag 1 empties both files first
+# (the batch-phase split); 0 appends (the manifest-phase split).
+# Out-vars must not collide with the locals (log, trunc, line, tag, rest, f2).
+render_split_log() {
+    local log=$1 trunc=$2 line tag rest f2
+    if [[ $trunc == 1 ]]; then
+        : > "$work/seen.txt"; : > "$work/unresolved.txt"
+    fi
+    while IFS= read -r line || [[ -n $line ]]; do
+        tag=${line%%$tab*}
+        case $tag in
+            SEEN|UNRESOLVED) ;;
+            *) continue ;;
+        esac
+        if [[ $line == *$tab* ]]; then
+            rest=${line#*$tab}; f2=${rest%%$tab*}
+        else
+            f2=''
+        fi
+        if [[ $tag == SEEN ]]; then
+            printf '%s\n' "$f2" >> "$work/seen.txt"
+        else
+            printf '%s\n' "$f2" >> "$work/unresolved.txt"
+        fi
+    done < "$log"
+}
 # Parse failures answer with the ok:false JSON contract on stdout and the parser
 # detail on stderr with the PARSE_ERROR prefix.
 json_to_tsv "$Map" "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
@@ -787,20 +817,21 @@ mkdir -p "$stage"
 kept=0
 manifestOp=''
 
-# Pre-create ALL staging parent directories in ONE mkdir -p call (dedup in awk).
+# Pre-create ALL staging parent directories in ONE mkdir -p call (dedup in process).
 # ops.tsv column 3 is tgtRel for every mode; the staged path is $stage/$tgtRel.
 # This covers both render targets (written by the batch renderer) and copy targets
 # (written by cp in the loop below), eliminating ~110 per-copy mkdir spawns.
-mapfile -t stageDirs < <(awk -F'\t' -v st="$stage" '
-    {
-        n = split($3, parts, "/")
-        if (n > 1) {
-            d = st
-            for (i = 1; i < n; i++) d = d "/" parts[i]
-            if (!seen[d]++) print d
-        }
-    }
-' "$work/ops.tsv")
+declare -A stageDirSeen=()
+stageDirs=()
+while IFS="$tab" read -r mode src tgtRel class srcRel; do
+    [[ $tgtRel == */* ]] || continue
+    d=$stage rest=$tgtRel
+    while [[ $rest == */* ]]; do
+        d=$d/${rest%%/*}
+        rest=${rest#*/}
+        if [[ -z ${stageDirSeen[$d]+x} ]]; then stageDirSeen[$d]=1; stageDirs+=("$d"); fi
+    done
+done < "$work/ops.tsv"
 if [[ ${#stageDirs[@]} -gt 0 ]]; then
     mkdir -p "${stageDirs[@]}" || { echo "stage mkdir failed" >&2; exit 1; }
 fi
@@ -864,10 +895,9 @@ while IFS="$tab" read -r staged tgtRel; do
     bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
 done < "$work/shTargets.tsv"
 
-# Split the shared render log into seen.txt / unresolved.txt (2 spawns total).
+# Split the shared render log into seen.txt / unresolved.txt (in process).
 if [[ -s $work/render.log ]]; then
-    awk -F'\t' '$1 == "SEEN" { print $2 }' "$work/render.log" > "$work/seen.txt"
-    awk -F'\t' '$1 == "UNRESOLVED" { print $2 }' "$work/render.log" > "$work/unresolved.txt"
+    render_split_log "$work/render.log" 1
 fi
 
 # ---- manifest entry: rendered last, engine supplies STACK_NAME/STACK_VERSION/GENERATED_FILES
@@ -879,52 +909,60 @@ if [[ -n $manifestOp ]]; then
     : > "$work/files.jsonl"
     if [[ -s $work/write.tsv ]]; then
         # Hash every source file in ONE sha256sum/shasum call, then join with
-        # write.tsv in one awk process. Replaces ~3 spawns per file (sha256sum +
-        # 2x sed) with ~2 total. openssl has no multi-file mode: fall back to a
-        # per-file loop that emits the same hashes.txt format.
+        # write.tsv in one jq process (hashjoin.jq). openssl has no multi-file
+        # mode: fall back to a per-file loop that emits the same hashes.txt format.
+        # hashSrcs is write.tsv column 2 (the content source) per line, cut at the
+        # next TAB; a TAB-less line yields an empty entry.
+        hashSrcs=()
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line == *$tab* ]]; then
+                rest=${line#*$tab}; hashSrcs+=("${rest%%$tab*}")
+            else
+                hashSrcs+=("")
+            fi
+        done < "$work/write.tsv"
         if command -v sha256sum >/dev/null 2>&1; then
-            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
             sha256sum "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
         elif command -v shasum >/dev/null 2>&1; then
-            mapfile -t hashSrcs < <(awk -F'\t' '{ print $2 }' "$work/write.tsv")
             shasum -a 256 "${hashSrcs[@]}" > "$work/hashes.txt" 2>"$work/sha.err" || { cat "$work/sha.err" >&2; exit 1; }
         elif command -v openssl >/dev/null 2>&1; then
             : > "$work/hashes.txt"
             while IFS="$tab" read -r mode src tgtRel class srcRel; do
-                h=$(openssl dgst -sha256 -r -- "$src" 2>/dev/null | awk '{print $1}')
+                read -r h _ < <(openssl dgst -sha256 -r -- "$src" 2>/dev/null) || :
                 printf '%s  %s\n' "$h" "$src" >> "$work/hashes.txt"
             done < "$work/write.tsv"
         else
             echo 'no sha256 tool found (need sha256sum, shasum or openssl)' >&2; exit 1
         fi
-        awk -F'\t' -f "$AWKDIR/hashjoin.awk" "$work/hashes.txt" "$work/write.tsv" > "$work/files.jsonl"
+        jq -Rnr -f "$JQDIR/hashjoin.jq" --rawfile hashes "$work/hashes.txt" \
+            --rawfile writes "$work/write.tsv" > "$work/files.jsonl"
     fi
-    # filesArray + STACK_NAME + STACK_VERSION in one awk; value files read via $(<file).
-    awk -v FJ="$work/files.jsonl" -v SM="$work/stackmanifest.tsv" \
-        -v FA="$work/fa.txt" -v SN="$work/sname.txt" -v SV="$work/sver.txt" '
-        BEGIN {
-            inner = ""; n = 0
-            while ((getline line < FJ) > 0) { if (n > 0) inner = inner ","; inner = inner line; n++ }
-            close(FJ)
-            printf "%s", inner > FA; close(FA)
-            sname = ""; sver = ""
-            while ((getline line < SM) > 0) {
-                i = index(line, "\t")
-                if (i == 0) continue
-                k = substr(line, 1, i - 1)
-                rest = substr(line, i + 1)
-                j = index(rest, "\t")
-                v = (j > 0) ? substr(rest, 1, j - 1) : rest
-                if (k == "name")    sname = (sname == "" ? v : sname "\n" v)
-                if (k == "version") sver  = (sver  == "" ? v : sver  "\n" v)
-            }
-            close(SM)
-            printf "%s", sname > SN; close(SN)
-            printf "%s", sver  > SV; close(SV)
-        }' < /dev/null
-    filesArray="[$(<"$work/fa.txt")]"
-    sname=$(<"$work/sname.txt")
-    sver=$(<"$work/sver.txt")
+    # filesArray + STACK_NAME + STACK_VERSION in process. files.jsonl lines are
+    # joined with ","; both files are jq output, so the CR of MSYS CRLF is
+    # stripped per line like every other jq-output consumer. sname/sver keep the
+    # RAW @json token (field 2, cut at the next TAB): extra.tsv transports tokens
+    # that render_lookup decodes. Repeated name/version keys accumulate with \n
+    # between values.
+    filesInner=''; fjN=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        if [[ $fjN -gt 0 ]]; then filesInner+=","; fi
+        filesInner+=$line
+        fjN=$((fjN + 1))
+    done < "$work/files.jsonl"
+    filesArray="[$filesInner]"
+    sname=''; sver=''
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        [[ $line == *$tab* ]] || continue
+        k=${line%%$tab*}
+        rest=${line#*$tab}
+        if [[ $rest == *$tab* ]]; then v=${rest%%$tab*}; else v=$rest; fi
+        case $k in
+            name)    if [[ -n $sname ]]; then sname+=$'\n'; fi; sname+=$v ;;
+            version) if [[ -n $sver ]]; then sver+=$'\n'; fi; sver+=$v ;;
+        esac
+    done < "$work/stackmanifest.tsv"
     : > "$work/extra.tsv"
     printf 'STACK_NAME\t%s\n' "$sname" >> "$work/extra.tsv"
     printf 'STACK_VERSION\t%s\n' "$sver" >> "$work/extra.tsv"
@@ -937,18 +975,20 @@ if [[ -n $manifestOp ]]; then
     render_batch "$work/manifest-job.tsv" "$work/defaults.tsv" "$work/values.tsv" \
         "$work/extra.tsv" "$work/render.log" \
         || { echo "render failed for $msrcRel" >&2; exit 1; }
-    # SEEN/UNRESOLVED split in one awk (>> append semantics).
-    awk -F'\t' -v SF="$work/seen.txt" -v UF="$work/unresolved.txt" '
-        $1 == "SEEN"       { print $2 >> SF }
-        $1 == "UNRESOLVED" { print $2 >> UF }
-    ' "$work/render.log"
+    # SEEN/UNRESOLVED split, appending to the batch-phase files.
+    render_split_log "$work/render.log" 0
     jq empty "$staged" 2> "$work/jq.err" || { parse_detail "$work/jq.err"; printf '{"ok":false,"error":"rendered manifest is not valid JSON: %s"}\n' "$(json_err_escape "$mtgt")"; echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
 if [[ -s $work/unresolved.txt ]]; then
-    u=$(sort -u "$work/unresolved.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 }')
+    u=''; uN=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $uN -gt 0 ]]; then u+=","; fi
+        u+="\"$line\""
+        uN=$((uN + 1))
+    done < <(sort -u "$work/unresolved.txt")
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
     exit 1
 fi
@@ -962,21 +1002,25 @@ fi
 # when tar is unavailable.
 written=0
 if [[ $DryRun -eq 0 ]]; then
-    written=$(awk -F'\t' '$1 != "keep" { n++ } END { print n+0 }' "$work/write.tsv")
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ ${line%%$tab*} == keep ]] || written=$((written + 1))
+    done < "$work/write.tsv"
     if command -v tar >/dev/null 2>&1; then
         tar -C "$stage" -cf - . | tar -C "$ProjectRoot" -xf - || { echo "write failed (tar)" >&2; exit 1; }
     else
         # Fallback: per-file copy from the staging area.
-        mapfile -t targetDirs < <(awk -F'\t' -v pr="$ProjectRoot" '
-            $1 != "keep" {
-                n = split($3, parts, "/")
-                if (n > 1) {
-                    d = pr
-                    for (i = 1; i < n; i++) d = d "/" parts[i]
-                    if (!seen[d]++) print d
-                }
-            }
-        ' "$work/write.tsv")
+        declare -A targetDirSeen=()
+        targetDirs=()
+        while IFS="$tab" read -r mode src tgtRel class srcRel; do
+            if [[ $mode == keep ]]; then continue; fi
+            [[ $tgtRel == */* ]] || continue
+            d=$ProjectRoot rest=$tgtRel
+            while [[ $rest == */* ]]; do
+                d=$d/${rest%%/*}
+                rest=${rest#*/}
+                if [[ -z ${targetDirSeen[$d]+x} ]]; then targetDirSeen[$d]=1; targetDirs+=("$d"); fi
+            done
+        done < "$work/write.tsv"
         if [[ ${#targetDirs[@]} -gt 0 ]]; then
             mkdir -p "${targetDirs[@]}" || { echo "mkdir failed" >&2; exit 1; }
         fi
@@ -988,7 +1032,12 @@ if [[ $DryRun -eq 0 ]]; then
     fi
 fi
 
-seenJson=$(sort -u "$work/seen.txt" | awk '{ printf "%s\"%s\"", (NR > 1 ? "," : ""), $1 }')
+seenJson=''; sjN=0
+while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $sjN -gt 0 ]]; then seenJson+=","; fi
+    seenJson+="\"${line%%$tab*}\""
+    sjN=$((sjN + 1))
+done < <(sort -u "$work/seen.txt")
 if [[ $DryRun -eq 1 ]]; then dryJson=true; else dryJson=false; fi
 printf '{"ok":true,"dryRun":%s,"written":%s,"kept":%s,"placeholders":[%s],"files":%s}\n' "$dryJson" "$written" "$kept" "$seenJson" "$filesArray"
 exit 0
