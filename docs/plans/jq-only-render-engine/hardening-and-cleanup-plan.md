@@ -1,0 +1,169 @@
+# Plan: jq-only render engine — hardening, cleanup and modernization follow-ups
+
+> **Status: PLANNED — decisions settled with the human (section 2); not started.**
+> Companion to [plan.md](plan.md) (the implemented v2 rewrite on `feat/jq-only-render-engine-v2`).
+> This plan collects the findings of the post-implementation review (golden-diff 9/9,
+> suite 156/0, vibe-config guard 32/0, code-reviewer + interrogator + security-auditor
+> personas, mutation probes) into ordered, individually verifiable tasks.
+>
+> **Standing gate after every task:** `bash test/golden-diff.sh` 9/9 ·
+> `pwsh -NoProfile -File test/run-tests.ps1` all green (one suite per worktree, from Git
+> Bash) · `bash test/vibe-config.tests.sh` 32/0. One conventional commit per task;
+> PR + human approval to merge.
+
+## 1. Overview
+
+The v2 rewrite eliminated awk from the project surface at a measured, human-accepted cost of
++23% full-render time on Windows/MSYS (old 1847 ms vs new 2266 ms median, 7 interleaved
+pairs, non-overlapping ranges). The review found the port faithful — every accepted drift in
+plan.md §6.12 reproduced exactly under adversarial probing — with a short list of leftovers:
+test-coverage gaps, one unguarded contract corner, two pre-existing hardening warts, and a
+set of simplification opportunities now safe to attempt because the golden-diff gate
+proved non-vacuous under mutation.
+
+## 2. Decisions (settled with the human, 2026-12, review session)
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Deep-chain contract: the 10-pass cap leaves `{{L11}}`/`{{CA}}` in the output with exit 0, contradicting the header's "no `{{NAME}}` may remain … exits 1, writes NOTHING" | **Strict:** any `{{...}}` remaining after the cap is logged UNRESOLVED → exit 1, nothing written. Matches the header; fail-closed. The two pinned tests flip to expect the abort. No shipped template hits the cap, so no real render changes. |
+| D2 | H-4 stray-CR: `gamma\r\r\n` in a non-`.sh` template renders `\r\r\n` (old MSYS awk stripped one CR); the rewritten H-4 test only feeds pure CRLF | **Fix the renderer:** collapse `\r\r\n` → `\r\n` in the EOL handling, and add a double-CR fixture so the "no `\r\r` out" half is actually pinned. No conflict with accepted drift F2. |
+| D3 | Retry the declined perf fast paths (directive-line fast path, `$(<file)` slurp) | **Skip.** Measurement-only: re-measure on Linux and record per-platform numbers. The +23% on MSYS stays the accepted cost of awk elimination. |
+| D4 | Test-suite concurrency: all temp paths are GUID-unique; concurrent full-suite runs fail only from load (timing-sensitive tests) | **Document only:** "one full suite per machine/worktree at a time" in `testing-patterns.md` + `troubleshooting.md`. No code change. |
+| D5 | Optional strictness tightenings (UTF-8 BOM, NaN/Infinity, duplicate keys, JSON input size cap) | **Documented, not enforced.** They remain accepted drifts in plan.md §6.12; no enforcement code. |
+
+## 3. Task list
+
+### Phase 1 — Close the review findings (all small, independent)
+
+- [ ] **Task 1: Pin the full stack-authored-name ban.** Extend the `TOOL_PERMISSIONS`
+  matrix test in `test/templates-05-validation-h1.tests.ps1:258` to `PERSONA_SCOPE` and
+  `ACTIVE_MODEL_LINE` (banned at `render-templates.sh:332` but currently unpinned — a
+  mutation removing `PERSONA_SCOPE` from the `case` pattern produced 0 failures).
+  **Acceptance:** values.json with either name exits 1 with the `ok:false` contract and
+  writes nothing; removing a name from the pattern fails the suite. **Files:** 1 test
+  file. **Scope:** XS. **Depends:** none.
+
+- [ ] **Task 2: Fix the stray-CR (`\r\r`) regression and make H-4 non-vacuous** (D2).
+  Collapse `\r\r\n` → `\r\n` in `render_job`'s EOL handling; add a double-CR / stray-CR
+  fixture to the H-4 test in `test/templates-10-pins.tests.ps1:569`.
+  **Acceptance:** no `\r\r` in any rendered non-`.sh` output; golden-diff stays 9/9 (no
+  shipped template contains CR); the new fixture fails if the collapse is removed.
+  **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+
+- [ ] **Task 3: Output-path containment on install-map fields.** At ops-build time
+  (after `render-templates.sh:766`), resolve `$stage/$tgtRel` and `$ProjectRoot/$tgtRel`
+  and refuse `..` segments or rooted paths — makes the tar-path containment deliberate
+  and closes the no-tar-fallback `cp` escape (security-auditor LOW; pre-existing, at
+  parity with the old engine).
+  **Acceptance:** pin test with `target: "../escaped.txt"` and an absolute target exits
+  non-zero naming the entry on both write paths; a `../`-free map renders unchanged.
+  **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+
+- [ ] **Task 4: JSON-escape the stdout arrays.** Pipe unresolved names
+  (`render-templates.sh:989`) and seen names (`:1038`) through the existing
+  `json_err_escape` so `ok:false`/`ok:true` stdout is always valid JSON (a template token
+  containing `"` currently emits invalid JSON — pre-existing parity, now a deliberate
+  hardening recorded in §6.12).
+  **Acceptance:** template with `{{A"B}}` emits parseable JSON (`jq empty` passes); pin
+  test added. **Files:** engine + 1 test group. **Scope:** XS–S. **Depends:** none.
+
+- [ ] **Task 5: Strict deep-chain contract** (D1). After the 10-pass loop in
+  `render_job`, run one detection-only pass: any remaining `{{...}}` is logged
+  UNRESOLVED → the existing abort fires (exit 1, nothing written). Flip the two pinned
+  tests in `test/templates-04-engine-control.tests.ps1` (chain-12 at :403, cyclic at :420)
+  to expect exit 1 + no write; the header text then becomes true as written.
+  **Acceptance:** 12-link chain and cyclic defaults both exit 1 with `ok:false` and write
+  nothing; golden-diff 9/9 (its fixtures never reach the cap); suite green.
+  **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
+
+- [ ] **Task 6: Doc/nit batch.** Quote `"${Values:+"$Values"}"` at `render-templates.sh:116`;
+  record in plan.md §6.12 the raw-NUL error-message drift and the Task-4 stdout-escaping
+  hardening; fix the stale "905 lines / lines 137–481" numbers in plan.md §3; record D5
+  (strictness tightenings stay documented-only).
+  **Files:** engine (1 line) + plan.md. **Scope:** XS. **Depends:** none.
+
+### Checkpoint: after Phase 1
+- [ ] `bash test/golden-diff.sh` 9/9
+- [ ] Full suite green from Git Bash (one suite per worktree); `bash test/vibe-config.tests.sh` 32/0
+- [ ] Mutation spot-checks still caught: boundary inversion in the directive matcher → golden-diff fails; fixpoint cap change → templates-04 fails
+- [ ] Human review of the Phase 1 diff before Phase 2
+
+### Phase 2 — Simplification (each refactor behind the golden-diff gate)
+
+- [ ] **Task 7: One directive grammar instead of three.** Merge `render_find_default`
+  (13 ln), `render_extract_defaults` (26 ln), `render_is_directive` (18 ln) into a single
+  matcher returning offset/name/value, so the `# default:` / `<!-- default:` grammar
+  lives in one place.
+  **Acceptance:** golden-diff 9/9, suite green, boundary-inversion mutation still caught.
+  **Files:** engine only. **Scope:** M. **Depends:** Task 2 (do not commit both together).
+
+- [ ] **Task 8: Build plan.tsv in one jq program.** Replace the two bash read loops that
+  turn map.tsv into the `planMode/planSrc/...` arrays and back into plan.tsv with one
+  `jq -Rn` emitting plan.tsv directly (document order preserved).
+  **Acceptance:** emitted plan.tsv byte-identical to today's; golden-diff 9/9; install-map
+  integrity tests green. **Files:** engine only. **Scope:** S. **Depends:** none.
+
+- [ ] **Task 9: Single EOL normalizer.** Fold the LF-strip / `\r\n`→`\n` collapse /
+  sep-rejoin in `render_job` into one `normalize_eol` function (the home of the Task-2
+  fix, making the H-4 contract auditable in one place).
+  **Acceptance:** golden-diff 9/9; H-4 tests incl. the Task-2 fixture green.
+  **Files:** engine only. **Scope:** S. **Depends:** Task 2.
+
+- [ ] **Task 10: `hashjoin.jq` unescape via gsub.** Replace the char-recursion in
+  `unescape_name` with the two-step string-form `gsub` pattern already used for `esc`
+  (string-form regexes are required for the winget jq build).
+  **Acceptance:** L-13 tests byte-identical (GNU escaped-filename join + join-miss abort).
+  **Files:** `scripts/jq/hashjoin.jq` only. **Scope:** XS. **Depends:** none.
+
+### Checkpoint: after Phase 2
+- [ ] golden-diff 9/9, suite green, vibe-config 32/0
+- [ ] Engine line count did not grow; `render-templates.sh` stays a single shipped script
+  (repo convention — do not split into lib + driver)
+
+### Phase 3 — Documentation and measurement (no engine changes)
+
+- [ ] **Task 11: Per-platform performance numbers** (D3). Run the interleaved A/B harness
+  (old engine @ `43162d4` vs v2; ≥5 pairs + warmup, medians and ranges) on Linux as well
+  as Git Bash/MSYS; record both in plan.md and `docs/runtime-environments.md`, stating the
+  +23% MSYS figure is the accepted cost of awk elimination.
+  **Acceptance:** numbers recorded with run count, range, and limiter (bash line-processing
+  floor on MSYS). **Files:** docs only. **Scope:** XS. **Depends:** none.
+
+- [ ] **Task 12: Concurrency note** (D4). Add "run one full suite per machine/worktree at a
+  time — concurrent runs fail timing-sensitive tests under load (temp paths are already
+  GUID-unique)" to `.vibe/references/testing-patterns.md` and `docs/troubleshooting.md`.
+  **Files:** 2 docs. **Scope:** XS. **Depends:** none.
+
+- [ ] **Task 13: jq-variance housekeeping.** Keep the manual jq 1.6 vs 1.7+ number-literal
+  run documented in `docs/runtime-environments.md`; optionally extend the init probe message
+  in `check-prerequisites.sh` to mention the exponent-form nuance (OQ-3 in plan.md).
+  **Files:** docs, optionally 1 script line. **Scope:** XS. **Depends:** none.
+
+### Checkpoint: complete
+- [ ] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
+  checkboxes are the only progress record
+- [ ] Golden-diff 9/9, suite green, vibe-config 32/0 on the final tree
+- [ ] PR opened for human review and approval
+
+## 4. Risks and mitigations
+
+| Risk | Impact | Likelihood | Mitigation |
+|---|---|---|---|
+| Task 5 (strict cap abort) breaks a real project template that chains >10 deep | High | Low (no shipped template does; golden-diff proves it) | golden-diff 9/9 gate; the abort names the leftover placeholder |
+| Task 2/9 EOL changes alter bytes for some CRLF template | Medium | Low (no shipped template contains CR) | golden-diff 9/9 + the new double-CR fixture + H-4 pin |
+| Phase 2 refactors reintroduce semantic drift | High | Medium | each refactor is its own commit with golden-diff + mutation spot-check; revert the commit, not a fix-forward |
+| Task 3 containment check rejects a legitimate map entry | Medium | Low | check only `..` segments and rooted paths after resolution; pin test covers the allowed shapes |
+
+## 5. Open questions
+
+None — all decisions settled in section 2. New questions raised during implementation go here
+with a human decision before the affected task proceeds.
+
+## 6. References
+
+- [plan.md](plan.md) — the implemented v2 rewrite (accepted drifts in §6.12, OQ answers in §10)
+- Review evidence: golden-diff 9/9, pwsh suite 156/0, vibe-config 32/0, mutation probes
+  (boundary inversion → 4/5 golden-diff failures; cap 10→2 → 2 failures in templates-04;
+  PERSONA_SCOPE removal → 0 failures), A/B benchmark (1847 vs 2266 ms median, 7 pairs)
+- `.vibe/references/security-checklist.md` — threat model behind Tasks 3 and 4
+- `.vibe/references/testing-patterns.md` — suite conventions (Task 12 target)

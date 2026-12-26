@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-Rewrite `skills/vibe-stack-init/scripts/render-templates.sh` (905 lines) so that **awk disappears
+Rewrite `skills/vibe-stack-init/scripts/render-templates.sh` (905 lines before the rewrite) so that **awk disappears
 from the engine entirely**. Every JSON parse, validation, and join moves to **jq** (required
 prerequisite since ADR-008 D1); template text substitution moves to **bash** (bash >= 5.2 floor
 per ADR-008 D3). The engine's dependency list shrinks from `bash, awk, sed, grep, coreutils` to
@@ -30,9 +30,12 @@ ADR-003 (2026-12-21) rejected a rewrite with two arguments:
 ADR-008's consequences anticipated this follow-up: the render engine's rewrite was named as a
 separate follow-up plan with ADR-003's D4 golden-diff gate as the acceptance method.
 
-## 3. Current state — how awk is used in the engine
+## 3. Current state (pre-rewrite) — how awk was used in the engine
 
-Six embedded awk programs plus ~20 inline awk call sites in `render-templates.sh`:
+The line numbers in this table are those of the engine **before** the rewrite
+(`git show 43162d402597f76d0288f6b2456455e1086f6f64:skills/vibe-stack-init/scripts/render-templates.sh`),
+not of the rendered 1043-line file on the branch. Six embedded awk programs plus ~20 inline awk
+call sites in `render-templates.sh`:
 
 | Program | Lines | Role | Proposed replacement |
 |---|---|---|---|
@@ -281,6 +284,19 @@ files array sorted by path. Every other byte stays byte-exact.
   regexes; raw-class names render the mangled literal silently (no injection — the token
   is always a safe JSON scalar). The old engine aborted loudly on both. Recorded as an
   accepted drift (final-review Optional, Phase 3).
+- **Raw-NUL input error text comes from jq.** A raw NUL byte in a JSON input still aborts
+  fail-closed, but the stderr detail is jq's parser message under the `PARSE_ERROR:` prefix
+  instead of the old awk parser's wording. `test/golden-diff.sh` treats parser stderr as
+  advisory for exactly this reason; stdout, exit code and the written tree stay byte-exact.
+
+**Amendment (hardening plan, `hardening-and-cleanup-plan.md`):** four deliberate changes to
+this contract were decided and shipped after the rewrite, all pinned by the suite:
+strict deep-chain abort (a placeholder still present after the 10-pass cap is UNRESOLVED →
+exit 1, nothing written — Task 5/D1); `\r\r\n` collapse so no non-`.sh` output carries `\r\r`
+(Task 2/D2); install-map targets must stay inside the project root (Task 3); and both stdout
+arrays are JSON-escaped, so a token containing a quote no longer emits invalid JSON (Task 4).
+The BOM/NaN/Infinity/duplicate-key/size-cap strictness tightenings stay **documented only**
+(no enforcement code) — hardening plan decision D5.
 
 ## 7. Architecture decisions for the rewrite
 
