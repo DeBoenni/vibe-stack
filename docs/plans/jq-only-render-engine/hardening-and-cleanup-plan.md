@@ -270,7 +270,9 @@ line".
 - [x] All Phase 1–3 checkboxes done; CHANGELOG (Unreleased) entry written; this plan's
   checkboxes are the only progress record
 - [x] Golden-diff 9/9, suite green, vibe-config 32/0 on the final tree
-- [ ] PR opened for human review and approval — awaiting the human's go-ahead to push
+- [x] PR opened for human review and approval: [#1](https://github.com/DeBoenni/vibe-stack/pull/1)
+  against `dev` (the branch fork point and the ref golden-diff pins; `main` is still the initial
+  commit). Merge waits for the human.
 
 ## 4. Risks and mitigations
 
