@@ -105,16 +105,16 @@ try {
         }
     }
 
-    Test-Case 'engine exits 2 naming the missing file when a shipped awk program is absent (phase 3)' {
-        $iso = Join-Path $tmp2 'iso-missing-awk'
+    Test-Case 'engine exits 2 naming the missing file when a shipped jq program is absent' {
+        $iso = Join-Path $tmp2 'iso-missing-jq'
         New-Item -ItemType Directory -Path $iso -Force | Out-Null
         Copy-Item -Recurse -LiteralPath (Split-Path $engine) -Destination (Join-Path $iso 'scripts')
-        Remove-Item -LiteralPath (Join-Path $iso 'scripts/awk/hashjoin.awk') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $iso 'scripts/jq/hashjoin.jq') -Force -ErrorAction SilentlyContinue
         $iproj = Join-Path $iso 'proj'
         New-Item -ItemType Directory -Path $iproj | Out-Null
         $out = Invoke-Bash (Join-Path $iso 'scripts/render-templates.sh') @('-StackRoot', $stackRoot, '-ProjectRoot', $iproj) 2>&1 | Out-String
-        Assert-Equal 2 $LASTEXITCODE "expected exit 2 when a shipped awk program is missing. output: $out"
-        Assert-True ($out -match 'hashjoin\.awk') "error must name the missing file. output: $out"
+        Assert-Equal 2 $LASTEXITCODE "expected exit 2 when a shipped jq program is missing. output: $out"
+        Assert-True ($out -match 'hashjoin\.jq') "error must name the missing file. output: $out"
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $iproj -Recurse -File).Count 'nothing may be written'
     }
 
