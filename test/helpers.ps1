@@ -189,6 +189,12 @@ function New-TestWorkspace {
         @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
         @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
     ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapAudit
+    $reducedMapFileWrite = Join-Path $dir 'reduced-map-filewrite.json'
+    @{ entries = @(
+        @{ source = 'templates/hooks/Guard-File-Write.sh.template'; target = '.vibe/hooks/Guard-File-Write.sh'; mode = 'render'; class = 'template' }
+        @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+        @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+    ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapFileWrite
 
     return $dir
 }

@@ -176,8 +176,12 @@ normalize_cmd() {
 # Canonical form: absolute against the hook cwd ($PWD), lexicographically collapsed
 # ('.' segments dropped, '..' pops one segment; '..' past the root is
 # un-normalizable), backslashes converted to slashes and the result case-folded on
-# Windows (OSTYPE msys/cygwin/mingw/win32), drive-absolute X:/... converted to the
-# Git Bash /x/... form, trailing slashes stripped. Un-normalizable (ADR-011 D1):
+# Windows (OSTYPE msys/cygwin/mingw/win32), drive-absolute X:/... canonicalized to
+# the hook cwd's own form: converted to /x/... under a physical MSYS cwd, kept in
+# Windows form under a Windows-form cwd (C:/... — measured 2026-12-26: the local
+# runtime spawns hooks that way; plan section 7, Checkpoint 2 anomaly), skipped
+# under a logical mount like /tmp (the forms could never compare equal there — fail
+# toward ALLOW). Trailing slashes stripped. Un-normalizable (ADR-011 D1):
 # empty, over 4096 chars, contains $ ` * ? [ ] ~ (globs, expansions, home, 8.3
 # names all carry these), starts with // or \\ (UNC / \\?\ forms), drive-relative
 # (X:foo). Symlink targets are NOT resolved (lexical only) — accepted residual per
@@ -197,7 +201,20 @@ normalize_path() {
     if (( iswin )); then
         p=${p//\\//}
         case $p in
-            [A-Za-z]:/*) p="/${p:0:1}${p:2}" ;;   # drive-absolute -> /x/...
+            [A-Za-z]:/*)
+                # Drive-absolute: the hook cwd form decides the canonical form.
+                # Physical MSYS cwd (/x/...): convert the input to /x/ form.
+                # Windows-form cwd (C:/...): keep the input in Windows form — PWD-
+                # derived paths canonicalize to the same /x:/... shape (drive letter
+                # + colon as the first segment), so both sides compare lexically
+                # with no mount-namespace assumption. Logical mount (e.g. /tmp):
+                # the forms could never compare equal there — skip (fail toward ALLOW).
+                case $PWD in
+                    /[A-Za-z]/*) p="/${p:0:1}${p:2}" ;;
+                    [A-Za-z]:/*) : ;;
+                    *) return 1 ;;
+                esac
+                ;;
             [A-Za-z]:*) return 1 ;;                # drive-relative X:foo
         esac
     else
@@ -207,6 +224,7 @@ normalize_path() {
     fi
     case $p in
         /*) ;;              # already absolute (POSIX form, incl. converted drives)
+        [A-Za-z]:/*) ;;     # Windows-form absolute, kept under a Windows-form cwd
         *) p=$PWD/$p ;;     # relative -> against the hook cwd
     esac
     # lexical collapse over the segments (p is absolute here)

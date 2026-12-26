@@ -62,6 +62,17 @@ match = "re:bash|git_bash|process_start"
 description = "Log shell commands mentioning protected read-only dirs (never denies)."
 command = "bash .vibe/hooks/Guard-Shell-Audit.sh"
 
+# File-tool guard (option D, ADR-011 D1 — the PRIMARY protected-dir enforcement):
+# denies write_file/edit calls whose target path is inside a protected read-only
+# dir, by path identity (no command-string modelling). Un-normalizable paths skip
+# (fail toward ALLOW); degenerate list entries fire a loud canary. Fail-open + loud.
+[[hooks]]
+name = "guard-file-write"
+type = "pre_tool"
+match = "re:write_file|edit"
+description = "Deny file writes into protected read-only dirs (path identity)."
+command = "bash .vibe/hooks/Guard-File-Write.sh"
+
 # Git guard: no commits staging forbidden paths, and no pushes to the default branch
 # (pull request + human approval, per AGENTS.md / Definition of Done).
 [[hooks]]

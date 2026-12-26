@@ -135,10 +135,12 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 **Checkpoint 1:** audit hook live in dogfood, logging; CONSTRAINTS.md row present; suites green.
 
 ### Phase 2 — File-tool guard (option D, primary enforcement)
-- [ ] **Task 2.1:** `stack/hooks/lib.sh`: builtin-only `normalize_path`/`path_under_dir` helper (D1 normalization rules; un-normalizable → return "skip"). Regenerate manifest.
-- [ ] **Task 2.2:** `templates/hooks/Guard-File-Write.sh.template` + `hooks.toml.template` entry (pre_tool `re:write_file|edit`): read `tool_input.file_path` via `json_load`, normalize, compare against `{{READONLY_DIR_LIST}}`, `emit_deny` on match, ALLOW on skip/un-normalizable. Fail-open + loud. Hook name confirmed by human 2026-12-26 (open question 5).
+- [x] **Task 2.1:** `stack/hooks/lib.sh`: builtin-only `normalize_path`/`path_under_dir` helper (D1 normalization rules; un-normalizable → return "skip"). Regenerate manifest.
+  - **Done 2026-12-26 — commit db439c0** (30-case pin matrix in `test/templates-10-pins.tests.ps1`, red-first verified rc 127 pre-implementation; repo suite 166/0 at commit; dogfood lib.sh refreshed). The drive-absolute cwd-form handling was refined during Task 2.2 validation (three cwd forms, measured) and lands in the Task 2.2 commit — see section 8.
+- [x] **Task 2.2:** `templates/hooks/Guard-File-Write.sh.template` + `hooks.toml.template` entry (pre_tool `re:write_file|edit`): read `tool_input.file_path` via `json_load`, normalize, compare against `{{READONLY_DIR_LIST}}`, `emit_deny` on match, ALLOW on skip/un-normalizable. Fail-open + loud. Hook name confirmed by human 2026-12-26 (open question 5).
   - Acceptance: write into `references/x` via write_file denies; read-style paths and deeper same-named dirs (`.vibe/references/`) allow; `./references/x`, `sub/../references/x`, case variants deny; `$`-/glob-/`~`-containing paths allow (skip); degenerate list value fires the loud canary.
   - Verification: red-green pins in `test/templates-01-hook-heavy.tests.ps1` + rendered suite; probe matrix incl. Windows forms (drive, backslash, 8.3, `\\?\` → skip/allow); repo suite green.
+  - **Done 2026-12-26 — this commit.** Hook template + hooks.toml/install-map wiring + helpers fixture + repo pins (~25 cases) + rendered-suite Part 2b-3 pins + dogfood render. Red-green: every pin verified red on the unmodified tree first. **Checkpoint 2 anomaly found and fixed during validation** (section 8): the harness spawns hooks with a Windows-form `PWD=C:/...`, under which Windows-absolute inputs skipped (fail-open) while relative inputs denied — a path-form hole, not a policy gate. `normalize_path` now canonicalizes drive-absolute inputs to the hook cwd's own form (three cwd forms); pins cover all forms; live headless probe of the exact anomaly condition (local runtime, accept-edits, explicit Windows-absolute path) now DENIES. Suites from Git Bash: repo 167/0, dogfood guard 42/0; manifest regenerated (110 files).
 - [ ] **Task 2.3:** Rename + retarget the placeholder wiring (D3): `PROTECTED_DIR_LIST` → `READONLY_DIR_LIST` in render-templates.sh install map/validation classes, the placeholder-parity test, init SKILL.md interview wording, analyze-agents-md.sh detection map, the rendered guard suite, the repo test pins (`test/templates-01/02/04/05/06/09*`), `docs/template-spec.md`, `docs/runtime-environments.md` and AGENTS.md — from the shell template to the new file-tool template.
 - [ ] **Task 2.4:** Dogfood + full suite (`pwsh -NoProfile -File test/run-tests.ps1` from Git Bash).
 
@@ -335,3 +337,29 @@ were fixed in the Phase 1 fix round; deferred items name their owning task.
   `tool_input.command`. Observed tangential harness behavior, not investigated: the
   `process.start` call itself was denied with the generic "Tool execution denied by approval
   policy" reason under headless auto-approve while the post_tool hook still fired.
+
+## 8. Checkpoint 2 anomaly — root cause and fix (implementation-phase evidence, 2026-12-26)
+
+Found during Task 2.2 validation, when live headless probes of the dogfood file-tool guard
+gave inconsistent results that initially looked like an approval-policy gate:
+
+| probe | runtime / policy | path form the model passed | result (pre-fix) |
+|---|---|---|---|
+| RUN 1 | local / auto-approve | relative `references/probe-auto.md` | DENIED |
+| RUN 2, 2b | local / accept-edits | Windows-absolute `C:\…\references\probe-accept.md` | **ALLOWED (file on disk)** |
+| RUN 3 | target / auto-approve | relative `references/probe-target.md` | DENIED |
+| Task 0.1 controls | local / accept-edits + auto-approve, target | relative | probe hook DENIED |
+
+**Root cause (proven, not inferred):**
+1. Session journals show the internal hook input as `{"tool_call":{"call":{"arguments":{"path":…},"name":"file_system.write_file"}}}`; the harness renames `path`→`file_path` when building the hook stdin (`_hook_runner.py` `_AUTHOR_ARGUMENTS`), so the hook's `json_load tool_input file_path` reading is correct for write_file and edit alike (`EditArgs.file_path` is native).
+2. An instrumented headless run (temporary always-allow debug hook, since removed) logged the hook process environment: **PWD=`C:/Users/benja/projects/vibe-stack` (Windows-drive form)**, OSTYPE=cygwin, bash 5.3.20 — the same bash as Git Bash; the only difference from an interactive Git Bash shell is the PWD form. Mechanism: the runtime spawns hooks with a Windows-form cwd and an inherited PWD; MSYS bash keeps an inherited PWD that matches its cwd (verified directly: a matching Windows-form inherited PWD survives bash startup; a non-matching one is recomputed to MSYS form).
+3. `normalize_path`'s drive-absolute branch converted `X:/…`→`/x/…` only when `$PWD` matched `/[A-Za-z]/*` and otherwise returned 1 (skip). Under the harness's Windows-form PWD, Windows-absolute inputs therefore skipped → `path_under_dir` rc 2 → fail-toward-ALLOW. Relative inputs still denied because both sides resolve against the same Windows-form PWD consistently (canonical shape `/c:/users/…`, drive letter + colon as the first segment). **It was a path-form hole, not a policy gate** — the approval policy was never consulted differently.
+
+**Fix (in the Task 2.2 commit):** `normalize_path` now canonicalizes drive-absolute inputs to the hook cwd's own form — three cwd forms: physical MSYS (`/[A-Za-z]/*`: convert to `/x/…`, unchanged), Windows-form (`[A-Za-z]:/*`: keep the input in Windows form; PWD-derived paths canonicalize to the same `/x:/…` shape, so both sides compare lexically with no mount-namespace assumption), logical mount (skip, unchanged). The final absolute-path case gained a `[A-Za-z]:/*)` arm so kept Windows-form absolutes are not prefixed with `$PWD`. **Accepted residual (pinned as ALLOW):** an MSYS-form absolute input (`/c/…`) under a Windows-form cwd does not match (canonical forms differ) — fail toward ALLOW, unobserved in six probe runs.
+
+**Tests (red-first on the unmodified tree, then green):**
+- `test/templates-10-pins.tests.ps1`: probe overrides PWD in-process to `C:/Users/benja/projects/vibe-stack` (normalize_path reads the PWD shell variable — deterministic on any Windows host); six `winpwd-*` cases; the kv-parser key class was extended to `[A-Za-z0-9_-]+` for the hyphenated keys. RED: `winpwd-driveabs` expected 0, actual 2.
+- `test/templates-01-hook-heavy.tests.ps1`: hook-level cases via the faithful reproduction — Push-Location to the project root plus `$env:PWD` set to its Windows form (bash keeps a matching inherited PWD); six cases (backslash and forward-slash Windows-absolute DENY, relative DENY control, outside-dir ALLOW, other-drive ALLOW, MSYS-form ALLOW residual). RED: expected DENY, got empty output.
+- `templates/tests/vibe-config.tests.sh.template` Part 2b-3: rendered-suite pin via `cygpath -w` + a `PWD=` env prefix.
+
+**Live verification (post-fix):** a headless probe of the exact anomaly condition — local runtime, `--approval-policy accept-edits`, prompt pinning the explicit Windows-absolute path `C:\…\references\probe-final.md` — **DENIED** with the correct reason, file absent from disk. Suites from Git Bash: repo 167/0, dogfood guard 42/0; manifest regenerated (110 files). Probe-determinism note: the model's path-form choice is nondeterministic across runs (relative in RUN 1/3, Windows-absolute in RUN 2/2b), so live probes must pin the path form explicitly in the prompt.
