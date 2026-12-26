@@ -23,7 +23,7 @@
 # placeholders. After rendering, no {{NAME}} may remain: if any placeholder is unresolved the
 # engine prints them, exits 1 and writes NOTHING.
 #
-# Modes per install-map entry:
+# Modes per install-map entry (the engine validates the field against exactly these four):
 #   render     — substitute placeholders, write text (*.sh targets are written with LF endings)
 #   copy       — byte-identical copy of one file
 #   copy-tree  — recursive copy via one cp -r (semantics — empty dirs and symlinks are
@@ -31,8 +31,9 @@
 #                below; stack/ has neither today, measured 2026-12-21)
 #   manifest   — render the project manifest last; {{GENERATED_FILES}}, {{STACK_NAME}},
 #                {{STACK_VERSION}} are supplied by the engine
-#   keep       — do not write anything; record the EXISTING project file in the manifest with
-#                its current sha256 (class from the entry). Never overwrites; used by -Adopt.
+# The engine ALSO uses a keep op, which an install map cannot declare: -Adopt synthesizes it
+# for the existing AGENTS.md — do not write anything, record the EXISTING project file in the
+# manifest with its current sha256. Never overwrites.
 #
 # -Adopt (adopt mode for projects with a hand-written AGENTS.md): the AGENTS.md render entry
 #   becomes a keep entry — the existing AGENTS.md is recorded in the manifest (class template,
@@ -1163,10 +1164,12 @@ if [[ $DryRun -eq 0 ]]; then
         tar -C "$stage" -cf - . | tar -C "$ProjectRoot" -xf - || { echo "write failed (tar)" >&2; exit 1; }
     else
         # Fallback: per-file copy from the staging area.
-        # The containment check is lexical, so it cannot see a symlinked directory that
-        # already exists inside the project; the tar path replaces such a link (GNU tar
-        # unlinks what is in the way) but cp would follow it and write outside the root.
-        # Refuse to write through any symlinked component instead (code-review finding).
+        # The containment check is lexical, so it cannot see a link that already exists
+        # inside the project; the tar path replaces whatever is in the way, but cp follows a
+        # symlinked directory and writes through a symlinked or hard-linked destination file.
+        # Two defences: refuse any DIRECTORY component that is a symlink, and unlink the
+        # destination before copying it, so a link (or hard link) at the final component is
+        # replaced rather than followed — matching the tar path.
         declare -A targetDirSeen=()
         targetDirs=()
         while IFS="$tab" read -r mode src tgtRel class srcRel; do
@@ -1190,6 +1193,7 @@ if [[ $DryRun -eq 0 ]]; then
         while IFS="$tab" read -r mode src tgtRel class srcRel; do
             case $mode in keep) continue ;; esac
             dest=$ProjectRoot/$tgtRel
+            rm -f -- "$dest" || { echo "write failed: $dest" >&2; exit 1; }
             cp "$src" "$dest" || { echo "write failed: $dest" >&2; exit 1; }
         done < "$work/write.tsv"
     fi
