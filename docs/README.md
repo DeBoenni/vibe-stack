@@ -51,6 +51,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 |---|---|
 | [ideas/guard-shell-hook-reshape.md](ideas/guard-shell-hook-reshape.md) | Target shape of Guard-Shell-Command after protected dirs leave it: which rules survive, what gets deleted (223→~165 template lines, 658→~210 lib.sh lines, one spawn), the `PROTECTED_DIR_LIST` removal ripple, and the test changes |
 | [ideas/vibe-project-config-render.md](ideas/vibe-project-config-render.md) | Render a project-owned `.vibe/config.toml` (write-tool denylists + sandbox `read` rules) from the read-only dir list, gated on a sandbox trial with written acceptance criteria |
+| [ideas/known-issues-register.md](ideas/known-issues-register.md) | A known-issues register (`docs/known-issues.md`): one overview table of open bugs + security findings (class / severity / area / status) with per-entry details, reviewed in fresh sessions — for this repo now, as a rendered template in every project when promoted |
 
 ## Historical records
 
