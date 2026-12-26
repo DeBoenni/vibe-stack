@@ -293,8 +293,12 @@ files array sorted by path. Every other byte stays byte-exact.
 this contract were decided and shipped after the rewrite, all pinned by the suite:
 strict deep-chain abort (a placeholder still present after the 10-pass cap is UNRESOLVED →
 exit 1, nothing written — Task 5/D1); `\r\r\n` collapse so no non-`.sh` output carries `\r\r`
-(Task 2/D2); install-map targets must stay inside the project root (Task 3); and both stdout
-arrays are JSON-escaped, so a token containing a quote no longer emits invalid JSON (Task 4).
+(Task 2/D2); install-map validation (Task 3 — every field of an entry must survive the
+transport: `source` and `target` must be normalised paths inside their roots, `mode` must be
+one of the four declared modes, and no field may carry TAB/CR/LF, which would forge extra ops
+in the engine's own `plan.tsv`; the no-tar write fallback also refuses symlinked directory
+components and replaces a link at the destination); and both stdout arrays are JSON-escaped,
+so a token containing a quote no longer emits invalid JSON (Task 4).
 The BOM/NaN/Infinity/duplicate-key/size-cap strictness tightenings stay **documented only**
 (no enforcement code) — hardening plan decision D5.
 
