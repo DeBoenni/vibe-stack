@@ -84,3 +84,12 @@ For every recorded test run, capture at least:
 
 Do not infer test results from code inspection or from previous runs.
 If the test suite cannot be executed, record that explicitly instead of reporting it as green.
+
+## One suite run at a time
+
+Run one full suite per machine (or per git worktree) at a time. Test fixtures use GUID-unique
+temporary paths, so two runs never collide on files — but the suite contains timing-sensitive
+tests (signal handling, process-tree enumeration, truncation windows), and two runs under load
+push those past their margins, producing failures that do not reproduce on a quiet machine.
+When a run must happen while another is active, expect and re-check timing failures; do not
+"fix" them.
