@@ -24,7 +24,7 @@ try {
     Test-Case 'H-1: \u0027-encoded DEFAULT_BRANCH is validated on the decoded value (render aborts)' {
         # The JSON wire form must not bypass validation: \u0027 decodes to a single quote,
         # so the decoded value is just as injectable as a literal one. Validation must run
-        # on the decoded value (same unescape() as lookup()).
+        # on the decoded value (same decode_token as the renderer's lookup).
         $proj = Join-Path $tmp2 'h1-u0027-branch'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-u0027-branch-values.json'
@@ -136,13 +136,13 @@ try {
     }
 
     Test-Case 'H-1: a literal tab inside a values.json string cannot truncate validation (sqsafe vector)' {
-        # Pre-L-9 json.awk accepted raw control bytes in strings, so values.tsv could
+        # Pre-L-9 the old parser accepted raw control bytes in strings, so values.tsv could
         # hold a token with an embedded tab; validation had to split on the FIRST tab
         # only (like the renderer's loadinto), or it would inspect a truncated token
         # while rendering used the full value — the tab vector bypassed the
         # single-quote rule. Post-L-9 (slice 6c) the parser itself rejects raw control
         # chars in strings and decoded keys, so this vector now aborts at PARSE time
-        # with the ok:false contract; the validate.awk first-tab split remains as
+        # with the ok:false contract; the validate_values first-tab split remains as
         # defense in depth (its header comment records the layering).
         $proj = Join-Path $tmp2 'h1-tab-sqsafe'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -159,7 +159,7 @@ try {
         # Layering (comment-hunter re-measurement at HEAD): pre-slice-3 (before the
         # first-tab split) the raw tab truncated the token validation inspected and hid
         # the {{...}} chaining; at HEAD the slice-3 first-tab split already let
-        # validate.awk catch it (measured: ok:false 'must not contain {{ or }}');
+        # the validator catch it (measured: ok:false 'must not contain {{ or }}');
         # post-L-9 (slice 6c) the parser rejects the raw control char at parse time
         # (ok:false contract).
         $proj = Join-Path $tmp2 'h1-tab-chaining'

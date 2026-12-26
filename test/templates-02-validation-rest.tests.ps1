@@ -14,7 +14,7 @@ try {
         # checked the rule-line shape, so a custom rule line without a TAB rendered fine
         # (exit 0) and then silently no-opped at runtime — a matching TAB-less line even
         # breaks the rule loop with an empty deny, masking every later rule); see
-        # docs/analyses/bash-project-surface-audit.md. The fix under test: validate.awk
+        # docs/analyses/bash-project-surface-audit.md. The fix under test: validate_values
         # rejects any non-empty FORBIDDEN_COMMAND_RULES line without a TAB (or with an
         # empty pattern/reason side) before anything is written. The miniMap render is
         # enough: validation runs on the values entries before the ops.
@@ -71,7 +71,7 @@ try {
 
     Test-Case 'L-17: a TAB in PROTECTED_DIR_LIST aborts the render (exit 1, ok:false, names the value, nothing written)' {
         # Regression test for audit finding L-17 (docs/analyses/bash-project-surface-audit.md).
-        # Pre-fix (measured on HEAD 174f0bb): validate.awk's sqsafe class rejected ',\n,\r
+        # Pre-fix (measured on HEAD 174f0bb): the old engine's sqsafe class rejected ',\n,\r
         # but not TAB, so a values.json entry whose DECODED value contains a TAB — the JSON
         # escape form "a\t" (raw TAB bytes in the JSON source are already rejected at parse
         # time by the L-9 hardening, so the escape form is the gap) — rendered fine
@@ -79,8 +79,8 @@ try {
         # rule lines: the runtime rules loop (IFS=$VIBE_TAB read -r pat reason) split
         # pattern/reason early, truncating the pattern (probe: cp /tmp/x apple/y → false
         # DENY whose reason is the post-TAB pattern remainder; sanity controls allow).
-        # The fix under test: validate.awk rejects TAB in the sqsafe class (render-templates.sh
-        # classof) before anything is written.
+        # The fix under test: validate_values rejects TAB in the sqsafe class
+        # (render-templates.sh) before anything is written.
         $proj = Join-Path $tmp2 'l17-tab'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'l17-tab-values.json'
@@ -128,7 +128,7 @@ try {
         Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $out"
     }
 
-    Test-Case 'engine rejects invalid JSON escapes in -Values (strict unescape, nothing written)' {
+    Test-Case 'engine rejects invalid JSON escapes in -Values (strict parse, nothing written)' {
         $bproj = Join-Path $tmp2 'badjson'
         New-Item -ItemType Directory -Path $bproj -Force | Out-Null
         $badVals = Join-Path $tmp2 'bad-values.json'
@@ -179,24 +179,24 @@ try {
         Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; non-ASCII decodes to UTF-8 (jq-only rewrite decision)'
     }
 
-    # ---- L-9: engine strict-JSON parse hardening (parse_string_raw) --------------------
-    # Pre-fix (measured at HEAD e8fdd6e): parse_string_raw copies any escape character
-    # and any raw control byte inside a string without validating. Consumers decode at
-    # different points per input: validate.awk decodes every -Values entry and plan.awk
-    # every -Map entry field, while -Defaults entries are decoded only on lookup; the
-    # TSV transport truncates at raw newlines. Post-fix: parse_string_raw validates
-    # escape chars and rejects raw control chars below 0x20 inside strings (and
-    # parse_object rejects control chars in decoded keys), so the render aborts
+    # ---- L-9: engine strict-JSON parse hardening (jq via json_to_tsv) ------------------
+    # Pre-fix (measured at HEAD e8fdd6e, old engine): the parser copied any escape
+    # character and any raw control byte inside a string without validating. Consumers
+    # decoded at different points per input: the validator decoded every -Values entry
+    # and the plan builder every -Map entry field, while -Defaults entries were decoded
+    # only on lookup; the TSV transport truncates at raw newlines. Post-fix: the jq
+    # parse (json_to_tsv) rejects invalid escape chars and raw control chars below 0x20
+    # inside strings (and control chars in decoded keys), so the render aborts
     # non-zero with a PARSE_ERROR on stderr and 0 files written.
 
     Test-Case 'L-9: an invalid escape letter in an unreferenced values entry aborts the render (non-zero exit, nothing written)' {
         # Finding L-9: "JSON inputs are parsed strictly" was overstated — an invalid
         # escape in an UNREFERENCED value was never validated (slice-0 measurement:
-        # render exit 0). NOTE measured at HEAD e8fdd6e: slice-3 validate.awk already
-        # decodes every values entry with the strict unescape(), so this vector already
-        # aborts via that path (exit 1, PARSE_ERROR: invalid escape); the parse_string_raw
-        # hardening under test moves the rejection into the parser itself so it also
-        # covers the -Defaults/-Map inputs validate.awk never sees.
+        # render exit 0). NOTE measured at HEAD e8fdd6e: the slice-3 validator already
+        # decoded every values entry with the strict decoder, so this vector already
+        # aborted via that path (exit 1, PARSE_ERROR: invalid escape); the parser
+        # hardening under test moved the rejection into the jq parse itself so it also
+        # covers the -Defaults/-Map inputs the validator never saw.
         $proj = Join-Path $s6c 'l9-badescape'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $s6c 'l9-badescape-values.json'
@@ -204,7 +204,7 @@ try {
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-True ($LASTEXITCODE -ne 0) "render must abort on an invalid escape in an unreferenced value. output: $(Limit-S6cOut $out)"
         # Regression assertion (comment-hunter): pre-fix this vector aborted via
-        # unescape() inside validate.awk with raw PARSE_ERROR on stderr and NO ok:false
+        # the old engine's strict decoder with raw PARSE_ERROR on stderr and NO ok:false
         # line on stdout (measured at HEAD); post-fix the parser rejects it and the
         # wrapper emits the ok:false contract — so this line distinguishes pre/post.
         $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
@@ -213,11 +213,11 @@ try {
     }
 
     Test-Case 'L-9: an invalid \u escape with bad hex in a values entry aborts the render (non-zero exit, nothing written)' {
-        # Pre-fix (measured at HEAD): unescape() passes an invalid \uXXXX through
-        # literally (hexval returns -1), so a value holding "bad\u00ZZ" renders exit 0
-        # with 138 files written — the parser never rejects the malformed escape.
-        # Post-fix: parse_string_raw validates the \u hex digits and the render aborts
-        # non-zero before anything is written.
+        # Pre-fix (measured at HEAD, old engine): the decoder passed an invalid \uXXXX
+        # through literally (bad hex was not rejected), so a value holding "bad\u00ZZ"
+        # rendered exit 0 with 138 files written — the parser never rejected the
+        # malformed escape. Post-fix: the jq parse rejects the invalid \u hex digits
+        # and the render aborts non-zero before anything is written.
         $proj = Join-Path $s6c 'l9-badhex'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $s6c 'l9-badhex-values.json'
@@ -228,12 +228,12 @@ try {
     }
 
     Test-Case 'L-9: a raw newline byte inside a values string aborts the render (non-zero exit, PARSE_ERROR, nothing written)' {
-        # Pre-fix (measured at HEAD): parse_string_raw accepts a raw LF inside a string;
-        # the value then truncates silently via the TSV transport (the values.tsv line
-        # splits at the raw newline) and the render exits 0 with all files written —
+        # Pre-fix (measured at HEAD, old engine): the parser accepted a raw LF inside a
+        # string; the value then truncates silently via the TSV transport (the values.tsv
+        # line splits at the raw newline) and the render exits 0 with all files written —
         # here with an UNREFERENCED key, so the truncated value is never even looked up.
-        # Post-fix: parse_string_raw rejects raw control chars below 0x20 inside strings,
-        # so json.awk fails with PARSE_ERROR and the render aborts before writing.
+        # Post-fix: the jq parse rejects raw control chars below 0x20 inside strings,
+        # so the render aborts with PARSE_ERROR before writing.
         $proj = Join-Path $s6c 'l9-rawnewline'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $s6c 'l9-rawnewline-values.json'
@@ -248,10 +248,10 @@ try {
     Test-Case 'L-9: an invalid escape in an unreferenced -Defaults entry aborts the render (non-zero exit, nothing written)' {
         # Same parser-level gap on the -Defaults input (measured at HEAD e8fdd6e by the
         # test-engineer: defaults entries are only decoded on lookup, so an invalid
-        # escape in an UNREFERENCED defaults entry renders exit 0 — validate.awk never
-        # sees defaults). The file is the real defaults.json plus one injected
+        # escape in an UNREFERENCED defaults entry renders exit 0 — the old validator
+        # never saw defaults). The file is the real defaults.json plus one injected
         # unreferenced key holding an invalid escape (text surgery, so the backslash
-        # stays a single raw byte). Post-fix: parse_string_raw validates every string
+        # stays a single raw byte). Post-fix: the jq parse validates every string
         # token of every JSON input, so the render aborts before anything is written.
         $proj = Join-Path $s6c 'l9-defaults-badescape'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -267,19 +267,18 @@ try {
     }
 
     Test-Case 'L-9 review round: a raw NUL byte inside a values string aborts the render (non-zero exit, nothing written)' {
-        # Security-auditor MEDIUM (slice 6c review round, measured): gawk 5.4.2 carries
+        # Security-auditor MEDIUM (slice 6c review round, measured): the old gawk parser carried
         # a raw NUL through substr/index, so a raw NUL byte inside a string passed the
         # 0x01-0x1f control check and rendered exit 0. The vector uses a REFERENCED
         # raw-class key (FORBIDDEN_PATTERN_LIST) so the pre-fix claim is exact:
         # measured at HEAD, the NUL reached the rendered Guard-Git-Commit.sh heredoc
         # past the bash -n guard (comment-hunter re-measurement; an unreferenced key
         # renders exit 0 but writes no NUL anywhere). Post-fix: a RAW NUL byte in any
-        # input file is rejected — in the parser (CTRL includes sprintf("%c",0),
-        # measured on gawk) and awk-agnostically before parsing (bash tr/cmp pre-check,
-        # covers mawk). Scope note: the WIRE-FORM \u0000 escape (valid JSON) still
-        # decodes to a NUL in rendered values — the engine-side instance of the
-        # documented H-2a residual class; rejecting valid-JSON \u0000 is a product
-        # decision flagged to the human, not fixed here.
+        # input file is rejected — in the current engine by jq's own parser (the
+        # slice-6c fix used a parser CTRL-class check plus a bash tr/cmp pre-check).
+        # Scope note: the WIRE-FORM \u0000 escape (valid JSON) is rejected fail-closed
+        # too — json_to_tsv errors on a decoded NUL byte in a string value (measured:
+        # exit 1 with the ok:false contract), so no NUL reaches rendered values.
         $proj = Join-Path $s6c 'l9-rawnul'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $s6c 'l9-rawnul-values.json'
@@ -292,10 +291,10 @@ try {
 
     Test-Case 'L-9 review round: an escaped control char in a JSON KEY aborts the render (phantom-entry injection)' {
         # Security-auditor MEDIUM (slice 6c review round, measured): object keys are
-        # DECODED (unescape) before entering the TSV path column, so an escaped \n or
+        # DECODED before entering the TSV path column, so an escaped \n or
         # \t in a key forged field/line boundaries — {"ZZ\nDEFAULT_BRANCH": "evil"}
         # rendered exit 0 with a phantom DEFAULT_BRANCH entry (defaultBranch='evil').
-        # Post-fix: parse_object rejects decoded keys containing control chars.
+        # Post-fix: the jq parse rejects decoded keys containing control chars.
         $proj = Join-Path $s6c 'l9-keyctrl'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $s6c 'l9-keyctrl-values.json'
@@ -316,7 +315,7 @@ try {
         # JSON on stdout; post-fix: strict-parses). The full vector runs off-Windows
         # in this test; on Windows it exercises the same ok:false contract on the
         # reachable vector — red pre-fix, green post-fix (regression test, not a pin:
-        # measured at HEAD, the pre-fix validate.awk/unescape abort emitted no ok:false
+        # measured at HEAD, the pre-fix parser abort emitted no ok:false
         # line on stdout for this vector shape).
         $proj = Join-Path $s6c 'l9-quotedpath-proj'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -331,7 +330,7 @@ try {
         }
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the invalid values file. output: $(Limit-S6cOut $out)"
-        # Select the ok:false line, not the first non-empty line: awk's PARSE_ERROR
+        # Select the ok:false line, not the first non-empty line: the parser's PARSE_ERROR
         # (stderr) is chronologically written BEFORE the wrapper's stdout line in the
         # merged 2>&1 capture (measured in the slice-6c review round).
         $jsonLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
@@ -385,8 +384,8 @@ try {
     }
 
     Test-Case 'L-9 pin: a multi-line values file with newlines BETWEEN tokens still renders (exit 0)' {
-        # Pin: newlines between JSON tokens are whitespace, not string content — ws()
-        # eats them and the hardening (which rejects control chars only INSIDE strings)
+        # Pin: newlines between JSON tokens are whitespace, not string content — jq
+        # skips them and the hardening (which rejects control chars only INSIDE strings)
         # must keep accepting them.
         $proj = Join-Path $s6c 'l9-multiline'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -397,9 +396,9 @@ try {
         Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $(Limit-S6cOut $out)"
     }
 
-    Test-Case 'L-9 pin: a CRLF-line-ending values file still renders (exit 0, ws eats CR between tokens)' {
+    Test-Case 'L-9 pin: a CRLF-line-ending values file still renders (exit 0, CR between tokens is whitespace)' {
         # Pin: on Windows a values file may carry CRLF line endings; the CR sits between
-        # tokens (never inside a string here), ws() eats it, and the render must stay
+        # tokens (never inside a string here), jq skips it, and the render must stay
         # green pre- and post-fix.
         $proj = Join-Path $s6c 'l9-crlf'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -456,8 +455,8 @@ try {
 
     Test-Case 'Phase 1 accepted drift pin: duplicate keys collapse last-wins (jq semantic parse)' {
         # Code-review Required (Phase 1 v2): jq parses semantically, so duplicate
-        # keys collapse last-wins before validation — the old awk parser emitted
-        # both occurrences and validate.awk checked both. Recorded as an accepted
+        # keys collapse last-wins before validation — the old parser emitted
+        # both occurrences and the old validator checked both. Recorded as an accepted
         # drift in the plan (section 6.12); pinned here so the behavior is
         # deliberate, not accidental. The render path is unaffected (loadinto is
         # last-wins on both engines).
