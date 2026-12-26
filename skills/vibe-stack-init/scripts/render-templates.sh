@@ -830,34 +830,40 @@ else
     : > "$work/values.tsv"
 fi
 # Build plan.tsv from map.tsv: one line per install-map entry that has a source —
-# mode <TAB> srcRel <TAB> tgtRel <TAB> class, fields decoded with decode_token.
-# Entries emit in install-map document order (ascending array index; deterministic
-# — the golden-diff gate normalizes files-array order). Entries without a source
-# produce no line.
-declare -A planMode=() planSrc=() planTgt=() planClass=()
-while IFS= read -r line; do
-    line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r
-    [[ $line == *$'\t'* ]] || continue
-    path=${line%%$'\t'*}
-    token=${line#*$'\t'}
-    [[ $path == entries.* ]] || continue
-    rest=${path#entries.}
-    n=${rest%.*}
-    [[ $n =~ ^[0-9]+$ ]] || continue
-    case ${rest##*.} in
-        source) planSrc[$n]=$token ;;
-        target) planTgt[$n]=$token ;;
-        mode)   planMode[$n]=$token ;;
-        class)  planClass[$n]=$token ;;
-    esac
-done < "$work/map.tsv"
+# mode <TAB> srcRel <TAB> tgtRel <TAB> class, fields decoded with decode_token and validated
+# before they reach the transport. One jq program selects the four fields per entry and
+# emits them in install-map document order (ascending array index; deterministic — the
+# golden-diff gate normalizes files-array order); entries without a source produce no line.
+# jq only selects and orders: the tokens stay @json-encoded (an encoded scalar cannot
+# contain a raw TAB/CR/LF) and are decoded and validated in the loop below, so nothing
+# unvalidated ever reaches plan.tsv.
+if ! jq -Rnr --rawfile map "$work/map.tsv" '
+    def records: split("\n") | if .[-1] == "" then .[:-1] else . end;
+    reduce (($map | records)[]) as $line ({};
+        ($line | split("\t")) as $f
+        | ($f[0] // "") as $p
+        | if ($p | test("^entries\\.[0-9]+\\.(source|target|mode|class)$"))
+          then ($p | capture("^entries\\.(?<n>[0-9]+)\\.(?<k>source|target|mode|class)$")) as $c
+               | setpath([$c.n, $c.k]; ($f[1] // ""))
+          else . end)
+    | to_entries
+    | map(select(.value | has("source")))
+    | sort_by(.key | tonumber)
+    | .[]
+    | [.key, (.value.mode // ""), (.value.source // ""), (.value.target // ""), (.value.class // "")]
+    | join("\t")
+' > "$work/planfields.tsv" 2> "$work/jq.err"; then
+    parse_detail "$work/jq.err"
+    exit 1
+fi
 : > "$work/plan.tsv"
-while IFS= read -r n; do
+while IFS="$tab" read -r n modeToken srcToken tgtToken clsToken; do
     [[ -n $n ]] || continue
-    decode_token "${planMode[$n]-}" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
-    decode_token "${planSrc[$n]-}" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
-    decode_token "${planTgt[$n]-}" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
-    decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    clsToken=${clsToken%$'\r'}  # MSYS jq writes \r\n; the CR lands on the last field
+    decode_token "$modeToken" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "$srcToken" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "$tgtToken" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "$clsToken" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     # Containment: a source is joined to the stack root and a target to the staging dir and
     # the project root, then handed to cp, tar and the shell. Both must stay inside those
     # roots and must not carry the TAB/CR/LF that would forge extra plan.tsv ops. Every
@@ -901,7 +907,7 @@ while IFS= read -r n; do
         exit 1
     fi
     printf '%s\t%s\t%s\t%s\n' "$mode" "$src" "$tgt" "$cls" >> "$work/plan.tsv"
-done < <(printf '%s\n' "${!planSrc[@]}" | sort -n)
+done < "$work/planfields.tsv"
 
 # ---- build the op list (copy-tree expanded per file) ------------------------
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
