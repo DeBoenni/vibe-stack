@@ -6,26 +6,6 @@ recorded `stack.version`.
 
 ## Unreleased
 
-- Bash surface simplification (`docs/plans/bash-project-surface/bash-surface-simplification/plan.md`, decision
-  record: `docs/adr/ADR-008-jq-required-bash-floor.md`, supersedes ADR-002 D5's jq-optional
-  invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it or
-  with a non-functional one (functional probe), naming the per-OS install command; at runtime
-  a missing or broken jq emits one system_message warning per hook run and the hooks fail open
-  per the contract. **bash >= 5.2 is enforced at init** and the
-  bash <= 4.3 compatibility idioms (the L-14 empty-array form) are deleted. Hook-side JSON
-  parsing becomes jq-only: the awk fallback in `stack/hooks/lib.sh` is removed (one JSON
-  implementation, single-pass extraction, roughly halved `lib.sh`). Hooks drop from 7 to 5:
-  Validate-Subagent-Spawn is deleted (native Vibe rejects undefined config names and narrows
-  spawn availability via `enabled_agents`/`disabled_agents` — verified at runtime, plan Task
-  4.1; the spawn message-length rule moves to AGENTS.md prose) and Review-Verdict-Notice is
-  dropped (human decision; verdicts stay visible in the transcript). Session-Context stays:
-  the Task 4.1 verification measured that native project context injects branch + recent
-  commits but no working-tree status. Deferred follow-ups at the time of that change:
-  test-speed work (D4/D5) and the render-engine rewrite (plan section 6) — the render-engine
-  rewrite has since landed (see the jq-only bullet below; ADR-003 is superseded). Minor
-  version 0.5.1 → 0.6.0 with a migrations note, no migration (no deployed projects); rendered
-  hooks and `hooks.toml` are project-owned, so already-initialized projects keep their old
-  hooks until they re-render or hand-edit.
 - Render engine is now **jq-only** (`docs/plans/jq-only-render-engine/plan.md`, implemented on
   `feat/jq-only-render-engine-v2`): **awk is eliminated from the render engine**. All JSON
   parsing, values validation, and the manifest hash join run in jq (the join ships as
@@ -43,6 +23,28 @@ recorded `stack.version`.
   the bash renderer's line-processing floor on MSYS. The analyzer's last awk one-liner
   (`analyze-agents-md.sh:115`) was also replaced with a bash while-read loop in this
   change — awk is eliminated from the entire project surface.
+
+## 0.6.0 — bash surface simplification
+
+- Bash surface simplification (`docs/plans/bash-project-surface/bash-surface-simplification/plan.md`, decision
+  record: `docs/adr/ADR-008-jq-required-bash-floor.md`, supersedes ADR-002 D5's jq-optional
+  invariant): **jq is now a required prerequisite** — `vibe-stack-init` aborts without it or
+  with a non-functional one (functional probe), naming the per-OS install command; at runtime
+  a missing or broken jq emits one system_message warning per hook run and the hooks fail open
+  per the contract. **bash >= 5.2 is enforced at init** and the
+  bash <= 4.3 compatibility idioms (the L-14 empty-array form) are deleted. Hook-side JSON
+  parsing becomes jq-only: the awk fallback in `stack/hooks/lib.sh` is removed (one JSON
+  implementation, single-pass extraction, roughly halved `lib.sh`). Hooks drop from 7 to 5:
+  Validate-Subagent-Spawn is deleted (native Vibe rejects undefined config names and narrows
+  spawn availability via `enabled_agents`/`disabled_agents` — verified at runtime, plan Task
+  4.1; the spawn message-length rule moves to AGENTS.md prose) and Review-Verdict-Notice is
+  dropped (human decision; verdicts stay visible in the transcript). Session-Context stays:
+  the Task 4.1 verification measured that native project context injects branch + recent
+  commits but no working-tree status. Deferred follow-ups, not in this change: test-speed
+  work (D4/D5) and the render-engine rewrite (plan section 6; ADR-003 stays in force). Minor
+  version 0.5.1 → 0.6.0 with a migrations note, no migration (no deployed projects); rendered
+  hooks and `hooks.toml` are project-owned, so already-initialized projects keep their old
+  hooks until they re-render or hand-edit.
 
 ## 0.5.1 — bash modernization follow-up
 
