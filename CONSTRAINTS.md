@@ -1,6 +1,6 @@
 # Constraints
 
-Last reviewed: <date> by <who>
+Last reviewed: 2026-12-26 by Mistral Vibe (guard-shell-protection plan, Checkpoint 1)
 
 The measurable quality floor for this project, maintained with the `constraint-driven-development`
 skill. Relationship to the Definition of Done (`.vibe/references/definition-of-done.md`): the
@@ -28,7 +28,7 @@ Enforced diff-scoped against the default branch `main` by the floor guard
 
 | Dimension | Rule | Checked by | Runs at |
 |-----------|------|-----------|---------|
-| Hook perf budget (ADR-011 D6) | Every guard hook's deny-decision path is bash-builtin-only, at most one jq spawn per hook run, and any word-capped rule skips on cap (never a fallback shape) | `pwsh -NoProfile -File test/run-tests.ps1` (hook pins) + `bash test/vibe-config.tests.sh` | every suite run |
+| Hook perf budget (ADR-011 D6) | Every guard hook's deny-decision path is bash-builtin-only, at most one jq spawn per hook run, and any word-capped rule skips on cap (never a fallback shape) | `pwsh -NoProfile -File test/run-tests.ps1` — templates-10 one-json_load-per-parsing-hook pin + lib.sh single-jq-extraction pin + Task 3.1 no-external-spawn pin + templates-01 behavior pins; `bash test/vibe-config.tests.sh` | every suite run |
 
 Every row names the command that produces the verdict — a dimension with a number and no command
 is an aspiration, not a constraint.
@@ -37,7 +37,7 @@ is an aspiration, not a constraint.
 
 | Metric | Today | Direction |
 |--------|-------|-----------|
-| Guard-hook decision-path latency (D6 budget) | Precedent: builtin-only proto 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md Phase 0); the shipped shapes are measured at plan Task 4.3 (docs/plans/guard-shell-protection/plan.md) | must stay within the D6 budget |
+| Guard-hook decision-path latency (D6 budget) | Precedent: builtin-only proto 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md Phase 0). Checkpoint 1 A/B, 300 KB command, interleaved medians of 3: 2.98 s → 0.50 s after the json_load guard fix (stack/hooks/lib.sh) | must stay within the D6 budget |
 
 ## Exceptions
 
