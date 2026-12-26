@@ -8,9 +8,15 @@
 # than a loud failure).
 #
 # Record semantics match awk's: records split on \n and a trailing newline does not
-# create an empty final record. -r because the filter emits pre-formatted JSON
-# lines; jq adds its own line terminator per output. Regexes are string-form:
-# some jq builds (the Windows winget package) reject /literal/ regex syntax.
+# create an empty final record. -r because the filter emits one JSON line per record;
+# jq adds its own line terminator per output. Regexes are string-form: some jq builds
+# (the Windows winget package) reject /literal/ regex syntax.
+#
+# The record is built as an object and serialized with tojson, so jq owns the escaping:
+# quote, backslash, newline and every other C0 byte come out as JSON escapes, which keeps
+# the one-record-per-line transport intact even if a field ever carries one. (The awk
+# original escaped only backslash and quote and relied on the field validation to reject
+# TAB/CR/LF; a control byte outside those three would have made an invalid JSON line.)
 
 def records: split("\n") | if .[-1] == "" then .[:-1] else . end;
 
@@ -24,9 +30,6 @@ def unescape_name:
   gsub("\\\\(?<e>\\\\|n|.)";
        if .e == "\\" then "\\" elif .e == "n" then "\n" else "\\" + .e end);
 
-# JSON-string escape matching the awk emit: backslash first, then quote.
-def esc: gsub("\\\\"; "\\\\") | gsub("\""; "\\\"");
-
 reduce ($hashes | records)[] as $line ({};
   if ($line | startswith("\\"))
   then ($line[1:]) as $l | .[($l[66:] | unescape_name)] = $l[0:64]
@@ -38,5 +41,6 @@ reduce ($hashes | records)[] as $line ({};
 | ($f[1] // "") as $src
 | if ($hash | has($src) | not)
   then "hashjoin: no sha256 entry for source path: \($src)\n" | halt_error(1)
-  else "{\"path\":\"\(($f[2] // "") | esc)\",\"source\":\"\(($f[4] // "") | esc)\",\"sha256\":\"\($hash[$src])\",\"class\":\"\(($f[3] // "") | esc)\"}"
+  else {path: ($f[2] // ""), source: ($f[4] // ""), sha256: $hash[$src], class: ($f[3] // "")}
+       | tojson
   end
