@@ -505,6 +505,43 @@ A demo tool.
         Assert-False (@($j2.PSObject.Properties.Name) -contains 'error') 'unresolved shape has no error key'
     }
 
+    Test-Case 'install-map targets cannot escape the project root (path containment)' {
+        # security-auditor LOW (hardening plan Task 3): a map target is joined to the
+        # staging dir and to the project root, so a '..' segment or a rooted target would
+        # write outside the project. The engine checks every plan entry before staging, so
+        # one check covers the tar write path and the no-tar cp fallback alike. A map with
+        # ordinary relative targets must be unaffected (asserted last).
+        $vectors = @(
+            @{ Name = 'dotdot'; Target = '../escaped.txt' },
+            @{ Name = 'nested'; Target = 'a/../../escaped.txt' },
+            @{ Name = 'absolute'; Target = '/tmp/escaped.txt' }
+        )
+        $problems = [System.Collections.Generic.List[string]]::new()
+        foreach ($v in $vectors) {
+            $mpath = Join-Path $tmp2 ("contain-map-" + $v.Name + ".json")
+            @{ entries = @(
+                @{ source = 'templates/manifest.json.template'; target = $v.Target; mode = 'render'; class = 'template' }
+            ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mpath
+            $cproj = Join-Path $tmp2 ("contain-proj-" + $v.Name)
+            New-Item -ItemType Directory -Path $cproj -Force | Out-Null
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $cproj, '-Map', $mpath) 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 1) { $problems.Add("$($v.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
+            if ($out -notmatch '\{"ok":false,"error":"install map target escapes the project root: ') {
+                $problems.Add("$($v.Name): missing the ok:false containment error. output: $out")
+            }
+            if ($out -notmatch 'entries\.0') { $problems.Add("$($v.Name): abort must name the map entry. output: $out") }
+            $written = @(Get-ChildItem -LiteralPath $cproj -Recurse -File -Force).Count
+            if ($written -ne 0) { $problems.Add("$($v.Name): $written file(s) written on abort") }
+        }
+        Assert-Equal 0 $problems.Count "containment failures: $($problems -join '; ')"
+        # The rejection must not be a blanket refusal: the ordinary reduced map still renders.
+        $okproj = Join-Path $tmp2 'contain-ok'
+        New-Item -ItemType Directory -Path $okproj -Force | Out-Null
+        $outOk = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $okproj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "a '..'-free map must render unchanged. output: $outOk"
+        Assert-FileExists (Join-Path $okproj '.vibe/hooks/Guard-Shell-Command.sh')
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
