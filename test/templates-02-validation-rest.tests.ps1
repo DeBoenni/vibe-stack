@@ -410,6 +410,50 @@ try {
         Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $(Limit-S6cOut $out)"
     }
 
+    Test-Case 'L-9: an empty values file aborts the render (exit 1, ok:false, nothing written)' {
+        # Code-review Critical (Phase 1 v2): without the json_to_tsv slurp-mode
+        # length check, jq silently accepted an empty input (rc=0, zero output)
+        # where the old awk parser rejected it (PARSE_ERROR: number at 1). The
+        # engine contract is strict parsing — empty data is a clean error, not
+        # a silent success.
+        $proj = Join-Path $s6c 'l9-empty'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $s6c 'l9-empty-values.json'
+        [System.IO.File]::WriteAllText($vals, '', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "empty values file must abort. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "abort must be ok:false. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-9: a whitespace-only values file aborts the render (exit 1, ok:false, nothing written)' {
+        # Same strictness class as the empty-file test: whitespace between where
+        # JSON tokens would be is not a JSON document.
+        $proj = Join-Path $s6c 'l9-ws'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $s6c 'l9-ws-values.json'
+        [System.IO.File]::WriteAllText($vals, "  `n`t`n  ", [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "whitespace-only values file must abort. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "abort must be ok:false. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'L-9: multiple concatenated JSON documents in one values file abort the render' {
+        # Code-review Critical (Phase 1 v2): without the slurp-mode length check,
+        # jq silently merged both documents into the TSV (last-wins downstream)
+        # where the old parser rejected the trailing content (PARSE_ERROR at
+        # offset). One input file = one JSON document.
+        $proj = Join-Path $s6c 'l9-multidoc'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $s6c 'l9-multidoc-values.json'
+        [System.IO.File]::WriteAllText($vals, '{"PROJECT_NAME":"a"} {"PROJECT_NAME":"b"}', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "multi-document values file must abort. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "abort must be ok:false. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
     # ---- L-8 coverage: the 3 hooks that previously got only bash -n --------------------
 
 } finally {
