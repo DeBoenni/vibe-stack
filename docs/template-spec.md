@@ -92,12 +92,15 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 ## 5. Hook templates — `templates/hooks/`
 
 - `hooks.toml.template`: the hook skeletons (session-context, guard-shell,
-  guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer);
+  guard-shell-audit, guard-file-write, guard-git-commit-push, run-fast-checks,
+  run-tests-after-test-engineer);
   `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, persona names from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
-  templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{READONLY_DIR_LIST}}`,
-  `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
-  `{{COMMIT_POLICY}}`.
+  templates with `{{FORBIDDEN_COMMAND_RULES}}` (the shell guard — command-shaped rules
+  only), `{{READONLY_DIR_LIST}}` (the Guard-File-Write file-tool hook — the protected-dir
+  enforcement — and the Guard-Shell-Audit log-only hook), `{{FORBIDDEN_PATTERN_LIST}}`,
+  `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`, `{{COMMIT_POLICY}}`
+  (the git guard).
 - `Run-Fast-Checks.sh.template`: post_tool hook on `write_file`/`edit` running
   `{{FAST_CHECK_COMMAND}}` (the constraint-driven-development level-2 fast checks; default is a
   visible stub until configured).
@@ -107,7 +110,10 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 - `vibe-config.tests.sh.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
-  `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
+  `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`); the per-dir
+  protected-dir payload samples pin the Guard-File-Write file-tool hook (path-identity
+  deny on `write_file`/`edit`) — they moved there from the shell guard in the Phase 3
+  reshape).
 - `--structural` runs part 1 only and exits (the per-edit fast tier a project wires via
   `FAST_CHECK_COMMAND`); the default full run keeps the exact output contract (PASS/FAIL
   lines, counts, exit codes) and stays the pre-PR gate.

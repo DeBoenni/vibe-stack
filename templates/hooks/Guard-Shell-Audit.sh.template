@@ -24,7 +24,7 @@
 json_load tool_input command || exit 0
 cmd=$JSON_command
 [[ -n $cmd ]] || exit 0
-# Word cap with skip-on-cap (plan D4/D5/D6): over-cap commands are not logged.
+# Size cap in characters with skip-on-cap (plan D4/D5/D6): over-cap commands are not logged.
 (( ${#cmd} > 262144 )) && exit 0
 # See the executed word, not the raw text (M-1 class), like the deny layer;
 # fail-open on an older lib.sh without normalize_cmd.
