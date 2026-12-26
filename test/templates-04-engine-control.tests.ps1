@@ -526,15 +526,22 @@ A demo tool.
             @{ Name = 'backslash'; Target = '..\..\escaped.txt' }
             @{ Name = 'backslash-mixed'; Target = 'a\..\escaped.txt' }
             @{ Name = 'dot-segment'; Target = './escaped.txt' }
-            @{ Name = 'tab-forge'; Target = "p`ncopy`tscratch/x`t/tmp/injected`tclass" }
+            @{ Name = 'tab-forge'; Target = "p`ncopy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
+            @{ Name = 'mode-forge'; Target = 'ok.md'; Mode = "copy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
+            @{ Name = 'class-forge'; Target = 'ok.md'; Class = "cls`ncopy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
+            @{ Name = 'bad-mode'; Target = 'ok.md'; Mode = 'nonsense' }
             @{ Name = 'empty'; Target = '' }
         )
         $problems = [System.Collections.Generic.List[string]]::new()
         foreach ($v in $vectors) {
             $mpath = Join-Path $tmp2 ("contain-map-" + $v.Name + ".json")
-            @{ entries = @(
-                @{ source = 'templates/manifest.json.template'; target = $v.Target; mode = 'render'; class = 'template' }
-            ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mpath
+            # mode/class are engine-validated fields too: a TAB in mode or an LF in class
+            # re-splits plan.tsv into an op whose paths were never containment-checked, which
+            # the security-auditor proved end to end before the fields were checked.
+            $entry = @{ source = 'templates/manifest.json.template'; target = $v.Target; mode = 'render'; class = 'template' }
+            if ($v.ContainsKey('Mode')) { $entry.mode = $v.Mode }
+            if ($v.ContainsKey('Class')) { $entry.class = $v.Class }
+            @{ entries = @($entry) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mpath
             foreach ($dryRun in @($false, $true)) {
                 $label = if ($dryRun) { $v.Name + '-dryrun' } else { $v.Name }
                 # The project sits one level below $outer, so a '../' escape lands in $outer and
@@ -547,7 +554,7 @@ A demo tool.
                 if ($dryRun) { $extra = @('-DryRun') }
                 $out = Invoke-Bash $engine (@('-StackRoot', $stackRoot, '-ProjectRoot', $cproj, '-Map', $mpath) + $extra) 2>&1 | Out-String
                 if ($LASTEXITCODE -ne 1) { $problems.Add("${label}: expected exit 1, got $LASTEXITCODE. output: $out"); continue }
-                if ($out -notmatch '\{"ok":false,"error":"install map (target|source|entry)') {
+                if ($out -notmatch '\{"ok":false,"error":"install map (target|source|entry|field)') {
                     $problems.Add("${label}: missing the ok:false containment error. output: $out")
                 }
                 if ($out -notmatch 'entries\.0') { $problems.Add("${label}: abort must name the map entry. output: $out") }
@@ -596,6 +603,60 @@ A demo tool.
         $names = @($doc.RootElement.GetProperty('unresolved').EnumerateArray() | ForEach-Object { $_.GetString() })
         Assert-True ($names -contains 'A"B') "unresolved must carry the literal token, got: $($names -join ', ')"
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'the no-tar write fallback refuses to write through a symlinked directory' {
+        # code-review finding on the Task-3 hardening: containment is lexical, so a symlinked
+        # directory that already exists inside the project is invisible to it. GNU tar unlinks
+        # what is in the way, but the no-tar cp fallback follows the link and writes outside
+        # the root. The fallback now aborts when a target component is a symlink.
+        # The fallback is forced with a PATH that holds shims for every external tool the
+        # engine needs except tar.
+        $fs = Join-Path $tmp2 'symlink-stack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination (Join-Path $fs 'skills/vibe-stack-init/references/defaults.json')
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "hello`n", [System.Text.UTF8Encoding]::new($false))
+        $smap = Join-Path $tmp2 'symlink-map.json'
+        @{ entries = @(
+            @{ source = 'scratch/x.template'; target = 'link/pwned.txt'; mode = 'render'; class = 'template' }
+            @{ source = 'stack/manifest.json'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $smap
+        $outside = Join-Path $tmp2 'symlink-outside'
+        New-Item -ItemType Directory -Path $outside -Force | Out-Null
+        $sproj = Join-Path $tmp2 'symlink-proj'
+        New-Item -ItemType Directory -Path $sproj -Force | Out-Null
+        $harness = Join-Path $tmp2 'symlink-harness.sh'
+        $harnessText = @'
+set -u
+bare=$1; outside=$2; proj=$3; engine=$4; stack=$5; map=$6
+mkdir -p "$bare"
+for t in jq mkdir cp dirname sort mktemp rm sha256sum; do
+    p=$(command -v "$t") || { echo "harness: missing $t" >&2; exit 3; }
+    printf '#!/bin/sh\nexec %s "$@"\n' "$p" > "$bare/$t"
+    chmod +x "$bare/$t"
+done
+mkdir -p "$proj"
+# A symlinked directory: 'ln -s' degrades to a real directory on MSYS, so use a junction
+# there (Windows junction = reparse point, which test -L reports and cp follows).
+case ${OSTYPE:-} in
+    msys*|cygwin*) cmd //c "mklink /J $(cygpath -w "$proj/link") $(cygpath -w "$outside")" >/dev/null ;;
+    *) ln -s "$outside" "$proj/link" ;;
+esac
+# $BASH is the absolute interpreter this harness runs under: the engine must start with
+# the stripped PATH in effect for its own children (bash -n is only used for .sh targets).
+PATH=$bare "$BASH" "$engine" -StackRoot "$stack" -ProjectRoot "$proj" -Map "$map"
+echo "engine-exit=$?"
+echo "outside-count=$(ls -A "$outside" | wc -l)"
+'@
+        [System.IO.File]::WriteAllText($harness, ($harnessText -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $harness @((Join-Path $tmp2 'bare-bin'), $outside, $sproj, $engine, $fs, $smap) 2>&1 | Out-String
+        Assert-True ($out -match 'engine-exit=1') "the fallback must abort (exit 1), not write through the link. output: $out"
+        Assert-True ($out -match 'refusing to write through symlink') "the abort must say why. output: $out"
+        Assert-True ($out -match 'outside-count=0') "nothing may land outside the project root. output: $out"
+        Assert-True (Test-Path -LiteralPath (Join-Path $sproj 'link')) 'the symlink itself stays untouched'
     }
 
 } finally {
