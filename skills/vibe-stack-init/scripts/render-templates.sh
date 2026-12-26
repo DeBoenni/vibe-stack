@@ -8,7 +8,8 @@
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
-# Dependencies: bash, awk, sed, grep, coreutils; sha256 via
+# Dependencies: bash, jq, awk (render.awk + hashjoin.awk + jsonlib.awk remain until
+# Phase 2 of the jq-only plan), sed, grep, coreutils; sha256 via
 # sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
@@ -144,16 +145,17 @@ trap 'exit 143' TERM
 tab=$(printf '\t')
 
 # ---- shipped awk programs ---------------------------------------------------
-# The six large awk programs live as real files in awk/ next to this script (the
-# small one-line awks stay inline, as before). jsonlib.awk is loaded via a repeated
-# -f before each program that needs it (POSIX concatenation semantics for repeated
-# -f; awk-version verification recorded in jsonlib.awk's header and
-# docs/analyses/bash-project-surface-audit.md). A missing file exits 2 naming the
-# path. The L-13 pins read hashjoin.awk from this directory.
+# Phase 1 of the jq-only render engine plan replaced the JSON parse path
+# (json.awk / plan.awk / validate.awk / parse-inputs.awk) with jq + bash.
+# jsonlib.awk remains: render.awk still loads it for unescape() (Phase 2 inlines
+# the decode into the bash renderer). hashjoin.awk remains until Phase 2. A
+# missing file exits 2 naming the path. The L-13 pins read hashjoin.awk from
+# this directory.
 AWKDIR=$ScriptDir/awk
-for af in jsonlib.awk json.awk plan.awk render.awk validate.awk hashjoin.awk parse-inputs.awk; do
+for af in jsonlib.awk render.awk hashjoin.awk; do
     [[ -f $AWKDIR/$af ]] || { echo "engine file missing: $AWKDIR/$af (reinstall or re-clone vibe-stack)" >&2; exit 2; }
 done
+command -v jq >/dev/null 2>&1 || { echo "jq is required by the render engine (ADR-008) but is not on PATH" >&2; exit 2; }
 
 # ---- parse inputs ----------------------------------------------------------
 # json_err_escape <string> — JSON-escape a string for interpolation into the ok:false
@@ -175,74 +177,294 @@ json_err_escape() {
     done
     printf '%s' "$s"
 }
-# json_no_nul <file> — fail when the file contains a NUL byte. gawk 5.4.2 measurably
-# carries raw NUL through substr/index (slice-6c review round), and no awk-side NUL
-# needle is verified on every awk (gawk 5.4.2 only; not isolated on mawk — older
-# mawk e.g. 1.3.3 untested) — accepted out of scope (human decision 2026-12-22), so
-# the guarantee is enforced here in bash with POSIX tr/cmp before the parser runs —
-# this backstops NUL regardless of awk. Measured: suite 117/0 on mawk 1.3.4 (Debian
-# 12 default) and gawk 5.2.1, jq present and absent, 2026-12-22 (audit doc "Debian
-# verification session").
+# json_no_nul <file> — fail when the file contains a NUL byte. Enforced bash-side
+# with POSIX tr/cmp before the parser runs — backstops NUL regardless of parser
+# (the old comment documented the awk-specific rationale; jq also rejects raw NUL
+# in JSON text, but the bash-side check is parser-agnostic and stays).
 json_no_nul() { tr -d '\000' < "$1" | cmp -s - "$1"; }
 
+# decode_token <token> <out-varname> — decode one TSV token column into the named
+# variable (nameref), IN PROCESS: no command substitution, so trailing newlines
+# survive natively and no fork is paid (MSYS fork ≈ 9 ms; decoding via $(...)
+# measured +74% on the full render — phase-1 review Required finding on the
+# original branch). Quoted JSON string tokens decode per the old jsonlib.awk
+# unescape (short escapes, \\, and \uXXXX to a raw byte for code points < 0x80);
+# anything else (numbers, booleans, null, empty) passes through raw — the
+# quoted-token check of the old render.awk lookup() and validate.awk. With the
+# jq @json transport (json_to_tsv) the old >= 0x80 literal passthrough branch is
+# unreachable (jq emits raw UTF-8 for non-ASCII — accepted behavior change, plan
+# section 10 answer 1), and a decoded NUL never reaches here (json_to_tsv rejects
+# it fail-closed, plan section 10 answer 6). Returns 1 on a malformed escape or
+# decoded NUL — unreachable via jq parse, defense in depth only. Reserved names:
+# the out-var must not collide with this function's locals (tok, s, i, c, e, h,
+# v, hex, __out).
+decode_token() {
+    local tok=$1
+    local -n __out=$2
+    local s i c e h v hex
+    if [[ ${#tok} -ge 2 && ${tok:0:1} == '"' && ${tok: -1} == '"' ]]; then
+        s=${tok:1:${#tok}-2}
+    else
+        __out=$tok
+        return 0
+    fi
+    __out=''
+    [[ $s == *\\* ]] || { __out=$s; return 0; }  # fast path: no escapes
+    i=0
+    while [[ $i -lt ${#s} ]]; do
+        c=${s:i:1}
+        if [[ $c != '\' ]]; then __out+=$c; i=$((i + 1)); continue; fi
+        e=${s:i+1:1}; i=$((i + 2))
+        case $e in
+            n) __out+=$'\n' ;;
+            t) __out+=$'\t' ;;
+            r) __out+=$'\r' ;;
+            b) __out+=$'\b' ;;
+            f) __out+=$'\f' ;;
+            /) __out+='/' ;;
+            '\') __out+='\' ;;
+            '"') __out+='"' ;;
+            u)
+                h=${s:i:4}; i=$((i + 4))
+                if [[ $h =~ ^[0-9a-fA-F]{4}$ ]]; then
+                    v=$((16#$h))
+                    if [[ $v -eq 0 ]]; then
+                        return 1  # decoded NUL — fail closed (plan section 10 answer 6)
+                    elif [[ $v -lt 128 ]]; then
+                        printf -v hex '%02x' "$v"
+                        printf -v c '%b' "\\x$hex"
+                        __out+=$c
+                    else
+                        __out+="\\u$h"  # unreachable via @json; mirrors old unescape
+                    fi
+                else
+                    __out+="\\u$h"  # unreachable via jq parse; mirrors old hexval -1
+                fi
+                ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
+# parse_detail <errfile> — re-emit a captured parser stderr with the PARSE_ERROR
+# prefix (the L-9 stderr contract; the message text itself is jq's).
+parse_detail() {
+    local line
+    while IFS= read -r line || [[ -n $line ]]; do
+        printf 'PARSE_ERROR: %s\n' "${line%$'\r'}" >&2
+    done < "$1"
+}
+
+# json_to_tsv <input.json> <output.tsv> — parse one JSON input with jq and emit
+# "path<TAB>raw-token" per scalar, the transport the old json.awk produced. The
+# token column is the @json re-encoding of the decoded value, which reproduces the
+# old raw-token column byte-for-byte on every real input (verified against
+# defaults.json, install-map.json and stack/manifest.json) while jq natively
+# provides the L-9 strictness (invalid escapes, raw control chars in strings) and
+# whole-file coverage (unreferenced entries). Two checks jq does not provide
+# natively:
+#   - control chars in DECODED object keys (phantom-entry injection, L-9);
+#   - decoded NUL bytes in string values (wire-form \u0000) — fail-closed per plan
+#     section 10 answer 6 (bash cannot carry NUL; resolves the deferred H-2a
+#     residual in the safe direction).
+# paths(scalars) is deliberately NOT used: jq's paths(f) drops values that are
+# themselves false or null (the filter output acts as the select condition);
+# unfiltered paths plus an explicit type select keeps null/false/number parity
+# with the old parser. Windows MSYS jq writes \r\n line terminators (text-mode
+# stdout, documented in stack/hooks/lib.sh json_load); tr -d '\r' normalizes — no
+# raw \r can occur inside a field (@json escapes \r in values; keys are
+# control-char-checked above). Parser detail goes to stderr with the PARSE_ERROR
+# prefix; the return code is jq's (non-zero on any rejection).
+# Root-shape divergence from the old parser (no consumer-visible effect — all four
+# inputs are objects at root): a scalar root emits nothing (old: one empty-path
+# line) and root-array element paths are 0/1 (old: .0/.1).
+# The output redirection creates $output when the pipeline starts, before jq
+# reads the input — the M-3 SIGTERM anchor (defaults.tsv appears when the
+# defaults parse starts) is preserved.
+json_to_tsv() {
+    local input=$1 output=$2 rc=0
+    jq -r '
+        def keyctrl: explode | any(. < 32);
+        if any(.. | objects | keys[]; keyctrl) then
+            error("control char in object key")
+        else
+            paths as $p
+            | getpath($p) as $v
+            | select (($v | type) as $t | $t != "array" and $t != "object")
+            | if (($v | strings | explode | any(. == 0)) // false) then
+                  error("decoded NUL byte in string value")
+              else
+                  (($p | map(tostring) | join(".")) + "\t" + ($v | @json))
+              end
+        end
+    ' "$input" 2> "$work/jq.err" | tr -d '\r' > "$output" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        parse_detail "$work/jq.err"
+        return "$rc"
+    fi
+}
+
+# ---- values validation (bash; replaces the deleted validate.awk) -------------
+# Mirrors validate.awk rule-for-rule (ADR-005 D1/D4, L-17, L-3, heredoc-EOF rules):
+# same first-tab split, same decoded-value rules via decode_token (rules apply to
+# the DECODED value, so \u-encoded wire forms cannot bypass them), same check order,
+# same first-failure-wins (values.tsv is in document order), same ok:false fail
+# contract on stdout. All decoding and classification is in-process (nameref out
+# params, no command substitution) — per-entry $(...) forks measured +74% on the
+# full render (phase-1 review Required finding on the original branch).
+classof() {
+    local -n __cls=$2
+    case $1 in
+        DEFAULT_BRANCH) __cls=refname ;;
+        HOOK_TIMEOUTS) __cls=number ;;
+        COMMIT_POLICY) __cls=enum ;;
+        FIXTURE_DIR_LIST|PROTECTED_DIR_LIST|EPHEMERAL_DIRS|FORBIDDEN_STAGED_FILE|FORBIDDEN_STAGED_FILE_NONASCII) __cls=sqsafe ;;
+        MERGE_POLICY|TEST_PERSONA|DISPLAY_NAME|INTERROGATOR_MODEL|INTERROGATOR_THINKING|ALLOWED_WRITE_PATHS) __cls=dqsafe ;;
+        *) __cls=raw ;;
+    esac
+}
+
+# validate_fail <name> <reason> — print the ok:false contract line for a values
+# entry. Cold path only (a validation failure aborts the render), so the
+# $(json_err_escape) fork for the name is paid only on failure; the name is
+# JSON-escaped because a values.json key may contain quotes/backslashes and
+# interpolating it raw would emit malformed JSON on stdout (security-audit LOW,
+# Phase 1 Task 1.3 on the original branch; the old validate.awk fail() shared the
+# flaw).
+validate_fail() {
+    printf '{"ok":false,"error":"invalid value for %s: %s"}\n' "$(json_err_escape "$1")" "$2"
+}
+
+validate_values() {
+    local file=$1 line name token val cls rline pat reason n
+    local refname_re='^[A-Za-z0-9._/-]+$'
+    local number_re='^[0-9]+(\.[0-9]+)?$'
+    local enum_re='^(pr-human-approval|agent-commits-per-slice|human-commits-only)$'
+    while IFS= read -r line; do
+        # First-tab split, mirroring the old validate.awk and the renderer's
+        # loadinto(): no tab -> skip; empty name -> skip.
+        [[ $line == *$'\t'* ]] || continue
+        name=${line%%$'\t'*}
+        token=${line#*$'\t'}
+        [[ -n $name ]] || continue
+        decode_token "$token" val || { printf 'PARSE_ERROR: undecodable token for %s\n' "$name" >&2; return 1; }
+        # Raw TOML config lines are stack-authored (comment defaults / defaults.json
+        # refs); a values.json entry must not override them (ADR-005 D4).
+        case $name in
+            PERSONA_SCOPE|TOOL_PERMISSIONS|ACTIVE_MODEL_LINE)
+                validate_fail "$name" "must not be set via values.json (stack-authored config line)"
+                return 1 ;;
+        esac
+        if [[ $val == *'{{'* || $val == *'}}'* ]]; then
+            validate_fail "$name" "must not contain {{ or }} (placeholder chaining)"
+            return 1
+        fi
+        classof "$name" cls
+        case $cls in
+            refname)
+                [[ $val =~ $refname_re ]] || { validate_fail "$name" "refname characters only, no shell metacharacters"; return 1; } ;;
+            number)
+                [[ $val =~ $number_re ]] || { validate_fail "$name" "number required"; return 1; } ;;
+            enum)
+                [[ $val =~ $enum_re ]] || { validate_fail "$name" "unknown commit policy"; return 1; } ;;
+            sqsafe)
+                # L-17: TAB is rejected too — a decoded TAB in PROTECTED_DIR_LIST lands
+                # in the rendered hook's TAB-separated rule lines and truncates patterns.
+                if [[ $val == *"'"* || $val == *$'\n'* || $val == *$'\r'* || $val == *$'\t'* ]]; then
+                    validate_fail "$name" "single quote, tab or newline not allowed in this value"
+                    return 1
+                fi ;;
+            dqsafe)
+                if [[ $val == *'"'* || $val == *\\* || $val == *'$'* || $val == *'`'* || $val == *$'\n'* || $val == *$'\r'* ]]; then
+                    validate_fail "$name" 'double quote, backslash, $ backtick or newline not allowed in this value'
+                    return 1
+                fi ;;
+        esac
+        # Raw values rendered inside quoted heredocs (delimiter EOF) must not contain a
+        # line equal to the delimiter — it breaks out into live shell (ADR-005 D4). CR is
+        # rejected for these names (.sh render strips it after substitution).
+        case $name in
+            FORBIDDEN_PATTERN_LIST|FORBIDDEN_COMMAND_RULES|DENY_SHELL_SAMPLES|DENY_SHELL_RAW_SAMPLES|ALLOW_SHELL_SAMPLES|DENY_PUSH_SAMPLES)
+                if [[ $val == *$'\r'* ]]; then
+                    validate_fail "$name" "carriage return not allowed in this value (.sh render strips it)"
+                    return 1
+                fi
+                if [[ $val == EOF || $val == *$'\n'EOF || $val == EOF$'\n'* || $val == *$'\n'EOF$'\n'* ]]; then
+                    validate_fail "$name" "must not contain a line equal to the heredoc delimiter EOF"
+                    return 1
+                fi ;;
+        esac
+        # L-3: every non-empty FORBIDDEN_COMMAND_RULES line must be
+        # <ERE pattern><TAB><reason> with both sides non-empty — a TAB-less line silently
+        # no-ops and, when it matches, breaks the hook's rules loop with an empty deny.
+        if [[ $name == FORBIDDEN_COMMAND_RULES ]]; then
+            n=0
+            while IFS= read -r rline; do
+                n=$((n + 1))
+                [[ -z $rline ]] && continue
+                pat=${rline%%$'\t'*}
+                reason=${rline#*$'\t'}
+                if [[ $rline != *$'\t'* || -z $pat || -z $reason ]]; then
+                    validate_fail "$name" "every rule line must be <ERE pattern><TAB><reason> (line $n has no TAB or an empty side)"
+                    return 1
+                fi
+            done <<< "$val"
+        fi
+    done < "$file"
+}
+
 # Parse failures on the JSON inputs answer with the engine's ok:false JSON contract on
-# stdout (the same shape the render-abort paths use) and keep the awk PARSE_ERROR
-# detail on stderr (L-9/slice 6c: the parser itself now rejects invalid escapes, raw
-# control chars and control chars in decoded keys, so these wrappers are reachable
-# from user-supplied -Values/-Defaults input, not only stack files).
+# stdout (the same shape the render-abort paths use) and keep the parser detail on
+# stderr with the PARSE_ERROR prefix (L-9/slice 6c; the message text is jq's now).
+# These wrappers are reachable from user-supplied -Values/-Defaults input, not only
+# stack files.
 json_inputs=("$Map" "$Defaults" "$StackManifest")
 if [[ -n $Values ]]; then json_inputs+=("$Values"); fi
 for f in "${json_inputs[@]}"; do
     json_no_nul "$f" || { printf '{"ok":false,"error":"JSON input contains a NUL byte: %s"}\n' "$(json_err_escape "$f")"; echo "JSON input contains a NUL byte: $f" >&2; exit 1; }
 done
-# All JSON inputs parse in ONE awk process (the parse-inputs.awk driver over
-# jsonlib/json/validate/plan). The driver creates each output TSV when its parse
-# starts (M-3 anchor semantics) and records the failing input path in
-# parse-failed.txt for the wrapper's per-file ok:false answer. A values validation
-# failure prints its ok:false JSON from inside the driver (fail()) and marks the
-# file ANSWERED, so the wrapper exits 1 without an extra message; a driver failure
-# with no marker at all still gets a generic ok:false line (contract preserved).
-: > "$work/parse-failed.txt"
-spec=$work/parse-spec.tsv
-: > "$spec"
-printf '%s\t%s\tparse\n' "$work/map.tsv" "$Map" >> "$spec"
-printf '%s\t%s\tparse\n' "$work/defaults.tsv" "$Defaults" >> "$spec"
-printf '%s\t%s\tparse\n' "$work/stackmanifest.tsv" "$StackManifest" >> "$spec"
+json_to_tsv "$Map" "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
+json_to_tsv "$Defaults" "$work/defaults.tsv" || { printf '{"ok":false,"error":"defaults file is not valid JSON: %s"}\n' "$(json_err_escape "$Defaults")"; echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
+json_to_tsv "$StackManifest" "$work/stackmanifest.tsv" || { printf '{"ok":false,"error":"stack manifest is not valid JSON: %s"}\n' "$(json_err_escape "$StackManifest")"; echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
 if [[ -n $Values ]]; then
-    printf '%s\t%s\tvalues\n' "$work/values.tsv" "$Values" >> "$spec"
+    json_to_tsv "$Values" "$work/values.tsv" || { printf '{"ok":false,"error":"values file is not valid JSON: %s"}\n' "$(json_err_escape "$Values")"; echo "values file is not valid JSON: $Values" >&2; exit 1; }
+    validate_values "$work/values.tsv" || exit 1
 else
     : > "$work/values.tsv"
 fi
-awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" -f "$AWKDIR/validate.awk" -f "$AWKDIR/plan.awk" -f "$AWKDIR/parse-inputs.awk" \
-    -v DRIVER=1 -v SPEC="$spec" -v ERRFILE="$work/parse-failed.txt" \
-    -v MAPTSV="$work/map.tsv" -v PLANOUT="$work/plan.tsv" \
-    < /dev/null || {
-    marker=$(<"$work/parse-failed.txt")
-    case $marker in
-        FAILED_FILE$tab*)
-            failed=${marker#FAILED_FILE$tab}
-            case $failed in
-                "$Map")           prefix='install map is not valid JSON: ' ;;
-                "$Defaults")      prefix='defaults file is not valid JSON: ' ;;
-                "$StackManifest") prefix='stack manifest is not valid JSON: ' ;;
-                "$Values")        prefix='values file is not valid JSON: ' ;;
-                *)                prefix='JSON input is not valid JSON: ' ;;
-            esac
-            printf '{"ok":false,"error":"%s%s"}\n' "$prefix" "$(json_err_escape "$failed")"
-            echo "$prefix$failed" >&2
-            ;;
-        *ANSWERED*)
-            # validate.awk fail() already printed the ok:false JSON to stdout
-            ;;
-        *)
-            # driver failure without a detail marker (awk missing, fatal error):
-            # keep the ok:false stdout contract the per-file guards always emitted
-            printf '{"ok":false,"error":"render engine parse phase failed"}\n'
-            echo 'render engine parse phase failed (no detail marker)' >&2
-            ;;
+# Build plan.tsv from map.tsv (was plan.awk + the parse driver's run_plan). One line
+# per install-map entry that has a source — mode <TAB> srcRel <TAB> tgtRel <TAB>
+# class, fields decoded with decode_token. Entries emit in install-map document
+# order (ascending array index; plan section 10 answer 5: the old plan.awk emitted
+# gawk's unspecified hash-iteration order, unreproducible outside awk and
+# platform-dependent today — document order is deterministic and the golden-diff
+# gate normalizes files-array order). Entries without a source produce no line, as
+# before.
+declare -A planMode=() planSrc=() planTgt=() planClass=()
+while IFS= read -r line; do
+    [[ $line == *$'\t'* ]] || continue
+    path=${line%%$'\t'*}
+    token=${line#*$'\t'}
+    [[ $path == entries.* ]] || continue
+    rest=${path#entries.}
+    n=${rest%.*}
+    [[ $n =~ ^[0-9]+$ ]] || continue
+    case ${rest##*.} in
+        source) planSrc[$n]=$token ;;
+        target) planTgt[$n]=$token ;;
+        mode)   planMode[$n]=$token ;;
+        class)  planClass[$n]=$token ;;
     esac
-    exit 1
-}
+done < "$work/map.tsv"
+: > "$work/plan.tsv"
+while IFS= read -r n; do
+    [[ -n $n ]] || continue
+    decode_token "${planMode[$n]-}" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "${planSrc[$n]-}" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "${planTgt[$n]-}" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    printf '%s\t%s\t%s\t%s\n' "$mode" "$src" "$tgt" "$cls" >> "$work/plan.tsv"
+done < <(printf '%s\n' "${!planSrc[@]}" | sort -n)
 
 # ---- build the op list (copy-tree expanded per file) ------------------------
 # ops.tsv: mode <TAB> contentSrc(abs) <TAB> tgtRel <TAB> class <TAB> srcRel
@@ -458,7 +680,7 @@ if [[ -n $manifestOp ]]; then
         $1 == "SEEN"       { print $2 >> SF }
         $1 == "UNRESOLVED" { print $2 >> UF }
     ' "$work/render.log"
-    awk -f "$AWKDIR/jsonlib.awk" -f "$AWKDIR/json.awk" < "$staged" > /dev/null || { printf '{"ok":false,"error":"rendered manifest is not valid JSON: %s"}\n' "$(json_err_escape "$mtgt")"; echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
+    jq empty "$staged" 2> "$work/jq.err" || { parse_detail "$work/jq.err"; printf '{"ok":false,"error":"rendered manifest is not valid JSON: %s"}\n' "$(json_err_escape "$mtgt")"; echo "rendered manifest is not valid JSON: $mtgt" >&2; exit 1; }
     printf '%s\n' "render$tab$staged$tab$mtgt$tab$mclass$tab$msrcRel" >> "$work/write.tsv"
 fi
 

@@ -314,26 +314,28 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 - [x] Performance baseline re-measured on the new dev engine: **~1.5 s full render** (Windows/MSYS,
   3 runs: 1635/1498/1508 ms) — this is the number Phase 1/2 checkpoints must not regress from
 
-### Phase 1: JSON parsing → jq (jsonlib.awk + json.awk + plan.awk)
+### Phase 1: JSON parsing → jq (json.awk + plan.awk + validate.awk + parse-inputs.awk)
 
-- [ ] **Task 1.1: Replace json.awk/jsonlib.awk with jq.**
+- [x] **Task 1.1: Replace json.awk/jsonlib.awk with jq.**
   `jq paths(scalars)` + `getpath` + `@tsv` for all four JSON inputs. Add explicit control-char-in-key
   check. Keep NUL pre-check. Keep `ok:false` error contract.
   **Acceptance:** golden diff passes; L-9 test suite passes; M-8 tests pass (or are updated per
   the 6.1 decision).
-  *(Done: json_to_tsv uses unfiltered `paths` + explicit type select + `@json` — `paths(scalars)`
-  drops false/null values in jq and `@tsv` cannot format scalars; the @json token column is
-  byte-identical to the old raw-token column on all real inputs. Explicit key-control-char and
-  decoded-NUL (fail-closed, answer 6) checks added. bash json_unescape/json_decode_token mirror
-  the old unescape for TSV consumers; jsonlib.awk remains only for render.awk until Phase 2.
-  M-8 test updated per answer 1 (non-ASCII now decodes to UTF-8). Suite 137/0, gate 9/9.)*
-- [ ] **Task 1.2: Replace plan.awk with jq `-Rn` or bash `while read`.**
+  *(Done on v2: json_to_tsv uses unfiltered `paths` + explicit type select + `@json`;
+  explicit key-control-char and decoded-NUL (fail-closed, answer 6) checks in the jq
+  program. The parse-inputs.awk driver (one awk process for all four inputs) is replaced
+  by per-input json_to_tsv calls — the output redirection creates each TSV when its
+  parse starts, preserving the M-3 anchor semantics. decode_token (nameref out-param,
+  in-process, zero forks) replaces the old branch's decode_token_to sentinel approach.
+  jsonlib.awk remains only for render.awk's unescape() until Phase 2. M-8 test updated
+  per answer 1. Rendered-manifest validation switched from json.awk to `jq empty`.)*
+- [x] **Task 1.2: Replace plan.awk with jq `-Rn` or bash `while read`.**
   Emits entries in install-map document order (section 10 answer 5; the old gawk hash order is
   unreproducible and the gate normalizes files-array order).
   **Acceptance:** golden diff passes; install-map integrity test passes.
-  *(Must be redone against current dev engine — original implementation was written against the
-  pre-Phase-3 heredoc engine. The new engine loads plan.awk from `AWKDIR` as a shipped file.)*
-  gate normalization engaged; suite 137/0, gate 9/9.)*
+  *(Done on v2: bash associative arrays (planMode/planSrc/planTgt/planClass) over map.tsv,
+  emitting in ascending entry-index order via `sort -n`. Fields decoded with decode_token.
+  The parse driver's in-process run_plan is replaced by this bash builder.)*
 - [x] **Task 1.3: Replace validate.awk with jq (or bash).**
   All ADR-005 D1/D4 classes, L-17, L-3, heredoc-EOF rules reproduced.
   **Acceptance:** golden diff passes; H-1 validation matrix tests pass; L-3/L-17 tests pass.
@@ -346,9 +348,10 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
   test. Auditor re-verification requested. Suite 138/0, gate 9/9.)*
 
 ### Checkpoint: Phase 1
-- [ ] Golden diff passes
-- [ ] Full test suite passes (`pwsh -NoProfile -File test/run-tests.ps1` from Git Bash)
-- [ ] No awk in JSON parsing path
+- [x] Golden diff passes (9/9; err-badjson stderr differs in parser detail text only — advisory)
+- [x] Full test suite passes (152/0 from Git Bash)
+- [x] No awk in JSON parsing path (remaining awk: render.awk, hashjoin.awk, jsonlib.awk-for-render, inline one-liners — all Phase 2 targets)
+- [x] Performance re-measured: **~1618 ms** full render (1615/1645/1593) vs ~1547 ms baseline — ~4.6% delta from 4 jq spawns replacing 1 awk driver spawn (fixed cost; the +74% per-entry $(...) regression class is structurally avoided by in-process nameref decode)
 
 ### Phase 2: Template rendering → bash (render.awk)
 
