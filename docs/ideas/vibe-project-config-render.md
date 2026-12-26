@@ -1,9 +1,19 @@
 # Idea: render a project `.vibe/config.toml` (and prove the sandbox first)
 
-> **Status: idea — not promoted to a plan, nothing decided beyond
-> [ADR-009](../adr/ADR-009-protected-dir-enforcement-in-harness-config.md) D1.** Background:
+> **Status: re-scoped (2026-12-26) by
+> [ADR-011](../adr/ADR-011-hook-based-protected-dir-enforcement.md) and
+> [plans/guard-shell-protection/plan.md](../plans/guard-shell-protection/plan.md).**
+> File-tool protected-dir enforcement moves to a pre_tool hook on `write_file`/`edit`
+> (option D) as the primary mechanism — policy-independent, unlike config denylists, whose
+> auto-approve behavior is contradictory across the skill doc and the installed gate code.
+> This idea remains alive for two narrower scopes: (a) the **sandbox trial** and
+> `sandbox.filesystem` rules — still the only path to shell-write enforcement, gated on a
+> measured backend (ADR-009 D5 carried over); (b) **optional defense-in-depth** write-tool
+> denylists. Sequenced after the plan's Phases 1–3; the open questions below still apply to
+> scope (a). Background:
 > [analyses/root-aware-target-resolution.md](../analyses/root-aware-target-resolution.md).
-> Companion idea: [guard-shell-hook-reshape.md](guard-shell-hook-reshape.md).
+> Companion idea: [guard-shell-hook-reshape.md](guard-shell-hook-reshape.md) (promoted in
+> part). The record below is the original idea, kept for the decision trail.
 
 ## Problem
 

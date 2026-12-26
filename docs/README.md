@@ -44,14 +44,21 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [adr/ADR-008-jq-required-bash-floor.md](adr/ADR-008-jq-required-bash-floor.md) | jq required + bash >= 5.2 floor for the project surface; awk JSON fallback deleted, one hook-side JSON implementation; runtime without jq warns once and fails open; supersedes ADR-002 D5's jq-optional invariant (Accepted) |
 | [adr/ADR-009-protected-dir-enforcement-in-harness-config.md](adr/ADR-009-protected-dir-enforcement-in-harness-config.md) | Protected dirs are enforced by harness configuration (file-tool `denylist` scoped to writes, `sandbox.filesystem` `read` rules), not by the deny matrix: no path matching, a rule-admission test, asymmetric hook failure modes, no enforcement claim before measurement; amends ADR-007 D3 and ADR-006 D4 (Accepted) |
 | [adr/ADR-010-engine-awk-files-and-batched-parse.md](adr/ADR-010-engine-awk-files-and-batched-parse.md) | Engine awk programs shipped as real files + batched parse driver and manifest spawns (Superseded by the jq-only render engine plan — awk files deleted, replaced by `scripts/jq/hashjoin.jq` and in-process bash) |
+| [adr/ADR-011-hook-based-protected-dir-enforcement.md](adr/ADR-011-hook-based-protected-dir-enforcement.md) | Protected-dir enforcement led by a file-tool pre_tool hook (path identity from `tool_input.file_path`, fail toward ALLOW on un-normalizable input); shell guard keeps command-shaped catastrophic rules only; conservative shell rule as gated experiment; log-only audit hook as instrument; perf budget as constraint; amends ADR-009 D1 (Accepted 2026-12-26) |
 
 ## Ideas (not yet promoted to a plan)
 
 | Doc | Idea |
 |---|---|
-| [ideas/guard-shell-hook-reshape.md](ideas/guard-shell-hook-reshape.md) | Target shape of Guard-Shell-Command after protected dirs leave it: which rules survive, what gets deleted (223→~165 template lines, 658→~210 lib.sh lines, one spawn), the `PROTECTED_DIR_LIST` removal ripple, and the test changes |
-| [ideas/vibe-project-config-render.md](ideas/vibe-project-config-render.md) | Render a project-owned `.vibe/config.toml` (write-tool denylists + sandbox `read` rules) from the read-only dir list, gated on a sandbox trial with written acceptance criteria |
+| [ideas/guard-shell-hook-reshape.md](ideas/guard-shell-hook-reshape.md) | Original idea for reshaping Guard-Shell-Command — promoted in part 2026-12-26 into [plans/guard-shell-protection/plan.md](plans/guard-shell-protection/plan.md) (its artefact numbers were measured on the abandoned branch; the plan re-baselines on mainline); kept for the decision trail |
+| [ideas/vibe-project-config-render.md](ideas/vibe-project-config-render.md) | Render a project-owned `.vibe/config.toml` — re-scoped 2026-12-26: file-tool enforcement moved to the option-D hook (ADR-011); this idea now covers the sandbox trial + `sandbox.filesystem` rules (only path to shell-write enforcement) and optional defense-in-depth denylists |
 | [ideas/known-issues-register.md](ideas/known-issues-register.md) | A known-issues register (`docs/known-issues.md`): one overview table of open bugs + security findings (class / severity / area / status) with per-entry details, reviewed in fresh sessions — for this repo now, as a rendered template in every project when promoted |
+
+## Plans (active)
+
+| Doc | What it is |
+|---|---|
+| [plans/guard-shell-protection/plan.md](plans/guard-shell-protection/plan.md) | Hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape — DRAFT 2026-12-26, ready for human review (decision: ADR-011) |
 
 ## Historical records
 
