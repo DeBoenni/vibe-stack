@@ -290,6 +290,202 @@ A demo tool.
         }
     }
 
+    # ---- Phase 0 coverage-gap pins (jq-only render engine plan, Task 0.2) ----
+    # These pin engine behaviors the rewrite depends on but no existing test covers
+    # (plan section 6 gaps: mydefault: boundary, ref: isolation, HTML comment defaults,
+    # fixpoint cap / cyclic placeholders, summary schema). They pass against the
+    # CURRENT engine unchanged; the bash/jq rewrite must keep them green. Fixture
+    # stack roots are minimal: stack/manifest.json (a parse input) plus per-test
+    # templates/maps/defaults, with -Defaults passed explicitly.
+    $p0 = Join-Path $tmp2 'phase0'
+    New-Item -ItemType Directory -Path (Join-Path $p0 'stack') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $p0 'scratch') -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $p0 'stack/manifest.json')
+    $p0defaults = Join-Path $p0 'defaults.json'
+    Copy-Item -LiteralPath (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json') -Destination $p0defaults
+    function Write-P0Template([string]$name, [string]$content) {
+        [System.IO.File]::WriteAllText((Join-Path $p0 "scratch/$name"), $content, [System.Text.UTF8Encoding]::new($false))
+    }
+    function Write-P0Map([string]$name, [string]$template) {
+        $mapPath = Join-Path $p0 $name
+        [System.IO.File]::WriteAllText($mapPath, '{ "entries": [ { "source": "scratch/' + $template + '", "target": "out.txt", "mode": "render", "class": "template" } ] }', [System.Text.UTF8Encoding]::new($false))
+        return $mapPath
+    }
+
+    Test-Case 'Phase 0 pin: mydefault: does not match the default: directive (comment-default boundary)' {
+        # Plan 6.5 gap: find_default() rejects a "default:" whose preceding character
+        # is [A-Za-z0-9_], so "# mydefault: FOO = wrong" must NOT set FOO — the render
+        # aborts with FOO unresolved and writes nothing.
+        Write-P0Template 'mydefault.template' "# mydefault: FOO = wrong`n# default: BAR = right`nx={{FOO}}`n"
+        $map = Write-P0Map 'map-mydefault.json' 'mydefault.template'
+        $proj = Join-Path $p0 'proj-mydefault'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "mydefault: must not extract; FOO stays unresolved. output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*false') "abort must be ok:false. output: $out"
+        Assert-True ($out -match 'FOO') "abort must name FOO. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'Phase 0 pin: a whitespace-prefixed default: later in a comment line still extracts' {
+        # Same pre-char rule, positive side: in "# prefix default: BAZ = spaced" the
+        # character before "default:" is a space, so the directive DOES extract.
+        # Current behavior (pinned exactly): the directive line itself is NOT stripped
+        # post-render — the stripping regex requires default: directly after the
+        # comment opener, so the line survives into the output.
+        Write-P0Template 'prefix.template' "# default: BAR = right`n# prefix default: BAZ = spaced`nx={{BAR}}|{{BAZ}}`n"
+        $map = Write-P0Map 'map-prefix.json' 'prefix.template'
+        $proj = Join-Path $p0 'proj-prefix'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render must succeed. output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "# prefix default: BAZ = spaced`nx=right|spaced`n" $rendered 'extraction and stripping behavior'
+    }
+
+    Test-Case 'Phase 0 pin: ref:defaults.json# lookups resolve nested, number, escaped and multi-line values' {
+        # Plan 6.4 gap: dotted-path traversal over nested defaults plus the raw-token
+        # vs unescaped-value disambiguation (JSON string tokens decode; numbers pass
+        # through as their raw digits; \n decodes to a real newline).
+        $defs = Join-Path $p0 'defaults-ref.json'
+        [System.IO.File]::WriteAllText($defs, '{ "probe": { "a": { "b": "deep value" }, "num": 42, "esc": "quoted \"value\" here", "ml": "line1\nline2" } }', [System.Text.UTF8Encoding]::new($false))
+        Write-P0Template 'ref.template' "# default: DEEP = ref:defaults.json#probe.a.b`n# default: NUM = ref:defaults.json#probe.num`n# default: ESC = ref:defaults.json#probe.esc`n# default: ML = ref:defaults.json#probe.ml`nx={{DEEP}}|{{NUM}}|{{ESC}}|{{ML}}`n"
+        $map = Write-P0Map 'map-ref.json' 'ref.template'
+        $proj = Join-Path $p0 'proj-ref'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $defs, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "ref render must succeed. output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "x=deep value|42|quoted `"value`" here|line1`nline2`n" $rendered 'ref: resolution across value shapes'
+    }
+
+    Test-Case 'Phase 0 pin: a ref: to a missing defaults.json path is unresolved (abort, nothing written)' {
+        # Plan 6.4: lookup() returns not-found for a missing dotted path, so the
+        # placeholder is UNRESOLVED and the render aborts before writing.
+        Write-P0Template 'refmiss.template' "# default: MISS = ref:defaults.json#probe.nope`nx={{MISS}}`n"
+        $map = Write-P0Map 'map-refmiss.json' 'refmiss.template'
+        $proj = Join-Path $p0 'proj-refmiss'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "missing ref: path must abort. output: $out"
+        Assert-True ($out -match 'MISS') "abort must name MISS. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'Phase 0 pin: HTML comment defaults extract and strip only the trailing -->' {
+        # Plan 6.5 gap: <!-- default: NAME = value --> directives extract like # ones;
+        # the value strip removes only the FINAL --> (the regex anchors at end of
+        # string), so an interior --> survives; both directive lines are stripped
+        # post-render.
+        Write-P0Template 'html.template' "<!-- default: HNAME = html value -->`n<!-- default: HTRAIL = keep me --> trailing -->`nx={{HNAME}}|{{HTRAIL}}`n"
+        $map = Write-P0Map 'map-html.json' 'html.template'
+        $proj = Join-Path $p0 'proj-html'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "HTML default render must succeed. output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "x=html value|keep me --> trailing`n" $rendered 'HTML comment-default extraction and stripping'
+    }
+
+    Test-Case 'Phase 0 pin: fixpoint substitution resolves a placeholder chain within the 10-pass cap' {
+        # Plan 6.6: comment defaults may contain {{OTHER}} placeholders; the fixpoint
+        # loop resolves a 3-link chain to its final value.
+        Write-P0Template 'chain3.template' "# default: A = {{B}}`n# default: B = {{C}}`n# default: C = final`nx={{A}}`n"
+        $map = Write-P0Map 'map-chain3.json' 'chain3.template'
+        $proj = Join-Path $p0 'proj-chain3'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "chain render must succeed. output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "x=final`n" $rendered 'fixpoint chain resolution'
+    }
+
+    Test-Case 'Phase 0 pin: the 10-pass fixpoint cap leaves deeper chains unsubstituted (current behavior)' {
+        # Plan 6.6 gap. Current engine: a 12-link chain needs 12 passes; the loop caps
+        # at 10, so {{L11}} remains in the written output and the render still exits 0
+        # (every name is SEEN, not UNRESOLVED — the unresolved abort does not fire).
+        # Pinned as-is: changing this is a deliberate behavior decision, not a rewrite
+        # implementation detail.
+        $chainLines = @(1..12 | ForEach-Object { "# default: L$_ = {{L$($_ + 1)}}" }) + '# default: L13 = final' + 'x={{L1}}'
+        Write-P0Template 'chain12.template' (($chainLines -join "`n") + "`n")
+        $map = Write-P0Map 'map-chain12.json' 'chain12.template'
+        $proj = Join-Path $p0 'proj-chain12'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "capped chain still exits 0 (current behavior). output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "x={{L11}}`n" $rendered 'pass cap leaves the 11th link unsubstituted'
+    }
+
+    Test-Case 'Phase 0 pin: cyclic placeholders hit the pass cap and render with the placeholder remaining (current behavior)' {
+        # Plan 6.6 gap. A<->B alternates every pass, so newtext never equals text and
+        # the 10-pass cap stops the loop with {{CA}} still in the output, exit 0.
+        # NOTE: this contradicts the engine header contract ("no {{NAME}} may remain") —
+        # flagged to the human with the Phase 0 report; pinned here as current behavior
+        # so the rewrite has a stable target either way.
+        Write-P0Template 'cyclic.template' "# default: CA = {{CB}}`n# default: CB = {{CA}}`nx={{CA}}`n"
+        $map = Write-P0Map 'map-cyclic.json' 'cyclic.template'
+        $proj = Join-Path $p0 'proj-cyclic'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "cyclic placeholders still exit 0 (current behavior). output: $out"
+        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
+        Assert-Equal "x={{CA}}`n" $rendered 'cyclic placeholder remains after the pass cap'
+    }
+
+    Test-Case 'Phase 0 pin: the ok:true summary carries the complete JSON schema' {
+        # Plan Task 0.2: pin the full summary contract — exact key set, value types,
+        # sorted unique placeholders, and the files[] entry shape (path/source/sha256/
+        # class) that vibe-stack-update consumes.
+        $proj = Join-Path $tmp2 'p0-schema'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "schema render must succeed. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-True $j.ok 'summary.ok'
+        Assert-Equal 'dryRun,files,kept,ok,placeholders,written' (@($j.PSObject.Properties.Name | Sort-Object) -join ',') 'summary key set'
+        Assert-True ($j.dryRun -is [bool]) 'dryRun is a bool'
+        Assert-False $j.dryRun 'dryRun false for a real render'
+        Assert-True ($j.written -is [int] -or $j.written -is [long]) 'written is a number'
+        Assert-True ($j.kept -is [int] -or $j.kept -is [long]) 'kept is a number'
+        $ph = @($j.placeholders)
+        Assert-True ($ph.Count -ge 1) 'placeholders non-empty'
+        Assert-Equal (@($ph | Sort-Object) -join ',') ($ph -join ',') 'placeholders sorted ascending'
+        Assert-Equal $ph.Count @($ph | Select-Object -Unique).Count 'placeholders unique'
+        $files = @($j.files)
+        Assert-True ($files.Count -ge 1) 'files non-empty (mini map has a manifest entry)'
+        foreach ($f in $files) {
+            Assert-Equal 'class,path,sha256,source' (@($f.PSObject.Properties.Name | Sort-Object) -join ',') "file entry key set: $($f.path)"
+            Assert-True ($f.sha256 -match '^[0-9a-f]{64}$') "sha256 is 64 lowercase hex: $($f.path)"
+            Assert-True ($f.class -in @('generic', 'template')) "class in domain: $($f.path)"
+        }
+    }
+
+    Test-Case 'Phase 0 pin: ok:false summaries carry the error and unresolved shapes' {
+        # Plan Task 0.2: the two abort contracts — {"ok":false,"error":...} (re-init
+        # protection) and {"ok":false,"unresolved":[...]} (placeholder abort) — with
+        # no cross-contamination of keys.
+        $proj = Join-Path $tmp2 'p0-errshape'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $proj 'AGENTS.md'), '# existing', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "re-init must abort. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-False $j.ok 'error shape: ok false'
+        Assert-True (-not [string]::IsNullOrEmpty([string]$j.error)) 'error shape: error present'
+        Assert-False (@($j.PSObject.Properties.Name) -contains 'unresolved') 'error shape has no unresolved key'
+        Write-P0Template 'unresolved.template' "x={{NO_SUCH}}`n"
+        $mapU = Write-P0Map 'map-unresolved.json' 'unresolved.template'
+        $proj2 = Join-Path $tmp2 'p0-errshape2'
+        New-Item -ItemType Directory -Path $proj2 -Force | Out-Null
+        $out2 = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj2, '-Map', $mapU) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "unresolved must abort. output: $out2"
+        $j2 = $out2 | ConvertFrom-Json
+        Assert-False $j2.ok 'unresolved shape: ok false'
+        Assert-True (@($j2.unresolved) -contains 'NO_SUCH') 'unresolved shape names NO_SUCH'
+        Assert-False (@($j2.PSObject.Properties.Name) -contains 'error') 'unresolved shape has no error key'
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }

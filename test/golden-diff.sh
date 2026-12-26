@@ -17,7 +17,8 @@
 # Usage: bash test/golden-diff.sh [ref]
 #   ref  git ref holding the OLD engine. Default: GOLDEN_REF below — the last commit whose
 #        engine is the pre-rewrite awk engine. Re-pin it if the branch is rebased; the ref
-#        must contain skills/vibe-stack-init/scripts/render-templates.sh.
+#        must contain skills/vibe-stack-init/scripts/ (render-templates.sh plus the awk/
+#        directory the engine loads via $ScriptDir/awk — the whole tree is extracted).
 #
 # The project root path is identical for the old and new run of each scenario (render old,
 # snapshot, wipe, re-setup, render new) so no absolute path embedded in output can mask drift.
@@ -25,7 +26,7 @@
 # Deliberately NOT covered here: non-ASCII \uXXXX decoding. The rewrite intentionally changes
 # it (jq decodes to UTF-8; the awk engine passed it through literally) per the human decision
 # recorded in the plan's Open Questions — that behavior change is pinned by updating the M-8
-# test in test/templates.tests.ps1, not by this gate.
+# test in test/templates-02-validation-rest.tests.ps1, not by this gate.
 #
 # Deliberately normalized here: the ORDER of the files array in .vibe/manifest.json and in the
 # ok:true summary stdout. The old engine's order is gawk's unspecified hash-iteration order
@@ -38,8 +39,10 @@ set -euo pipefail
 
 ScriptDir=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 RepoRoot=$(CDPATH= cd "$ScriptDir/.." && pwd -P)
-EngineRel=skills/vibe-stack-init/scripts/render-templates.sh
-GOLDEN_REF=${1:-a0aa313c16832778aaaf9e2b15032510c089f6da}
+# The engine is the whole scripts/ tree: render-templates.sh loads its awk programs from
+# $ScriptDir/awk (shipped files since ADR-010), so both sides need the full directory.
+ScriptsRel=skills/vibe-stack-init/scripts
+GOLDEN_REF=${1:-43162d402597f76d0288f6b2456455e1086f6f64}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/vibe-golden.XXXXXXXX")
 if [[ ${KEEP:-0} == 1 ]]; then
@@ -48,10 +51,14 @@ else
     trap 'rm -rf "$work"' EXIT
 fi
 
-git -C "$RepoRoot" show "$GOLDEN_REF:$EngineRel" > "$work/engine-old.sh" \
-    || { echo "setup error: ref $GOLDEN_REF has no $EngineRel" >&2; exit 2; }
-cp "$RepoRoot/$EngineRel" "$work/engine-new.sh"
-if cmp -s "$work/engine-old.sh" "$work/engine-new.sh"; then
+mkdir -p "$work/old" "$work/new"
+git -C "$RepoRoot" archive "$GOLDEN_REF" "$ScriptsRel" | tar -x -C "$work/old" \
+    || { echo "setup error: ref $GOLDEN_REF has no $ScriptsRel" >&2; exit 2; }
+( cd "$RepoRoot" && tar -cf - "$ScriptsRel" ) | tar -x -C "$work/new"
+OldEngine=$work/old/$ScriptsRel/render-templates.sh
+NewEngine=$work/new/$ScriptsRel/render-templates.sh
+[[ -f $OldEngine ]] || { echo "setup error: ref $GOLDEN_REF has no $ScriptsRel/render-templates.sh" >&2; exit 2; }
+if diff -r "$work/old/$ScriptsRel" "$work/new/$ScriptsRel" > /dev/null 2>&1; then
     printf 'note: old and new engine are byte-identical (expected before Phase 1; if this persists after engine tasks, GOLDEN_REF is mis-pinned)\n'
 fi
 Map=$RepoRoot/skills/vibe-stack-init/references/install-map.json
@@ -112,7 +119,7 @@ run_scenario() {
     rm -rf "$proj"; mkdir -p "$proj"
     "$setup" "$proj"
     set +e
-    bash "$work/engine-old.sh" "${args[@]}" > "$work/$name.old.out" 2> "$work/$name.old.err"
+    bash "$OldEngine" "${args[@]}" > "$work/$name.old.out" 2> "$work/$name.old.err"
     local oldCode=$?
     set -e
     rm -rf "$work/$name.old.tree"
@@ -121,7 +128,7 @@ run_scenario() {
     rm -rf "$proj"; mkdir -p "$proj"
     "$setup" "$proj"
     set +e
-    bash "$work/engine-new.sh" "${args[@]}" > "$work/$name.new.out" 2> "$work/$name.new.err"
+    bash "$NewEngine" "${args[@]}" > "$work/$name.new.out" 2> "$work/$name.new.err"
     local newCode=$?
     set -e
 

@@ -285,24 +285,34 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 > engine. They must be redone against the current dev engine (shipped awk files + batched parse
 > driver). The golden-diff script is carried over but needs verification against the new engine.
 
-- [ ] **Task 0.1: Create the golden-diff script** (`test/golden-diff.sh`).
+- [x] **Task 0.1: Create the golden-diff script** (`test/golden-diff.sh`).
   Renders full install map + adopt + dry-run with old engine (pinned pre-rewrite ref) and new engine
   into two temp dirs; `diff -r` must be empty; JSON summaries, exit codes, error messages compared.
   **Acceptance:** script exists, runs, passes against the current (unmodified) engine.
-  *(Carried over from original branch; needs re-verification against current dev engine.)*
-- [ ] **Task 0.2: Add coverage-gap tests** for untested behaviors the rewrite depends on:
+  *(Done on v2: re-pinned GOLDEN_REF to dev head `43162d4`; the script now extracts the whole
+  `skills/vibe-stack-init/scripts/` tree from the pinned ref — the engine loads `awk/*.awk` via
+  `$ScriptDir/awk` (ADR-010 shipped files), so extracting only render-templates.sh is insufficient.
+  9/9 scenarios pass against the unmodified engine; proven non-vacuous by a one-byte mutation
+  ("written"→"writtenX" in the ok:true summary) which failed 5/9 scenarios.)*
+- [x] **Task 0.2: Add coverage-gap tests** for untested behaviors the rewrite depends on:
   `mydefault:` boundary (6.5), `ref:` lookups in isolation (6.4), HTML comment-default extraction,
   fixpoint 10-pass cap + cyclic placeholders (6.6), complete summary JSON schema.
   **Acceptance:** new tests pass against the current engine.
-  *(Must be re-ported into the new group-file test structure — `test/templates.tests.ps1` no longer exists.)*
+  *(Done on v2: 10 Phase 0 pins ported into `test/templates-04-engine-control.tests.ps1`; the H-1
+  trailing-newline regression test (six per-class vectors + raw-class byte-exact control) ported
+  into `test/templates-05-validation-h1.tests.ps1`. Suite 151/0 against the unmodified engine.
+  The M-8 test update (decision 1: non-ASCII → UTF-8) is deliberately NOT applied yet — it is the
+  failing-first test for Phase 1 Task 1.1 and lands with the jq parser change.)*
 - [x] **Task 0.3: Human decision on non-ASCII `\uXXXX`** (6.1) and `analyze-agents-md.sh` scope (4.1).
   **Acceptance:** decisions recorded in this plan's Open Questions section.
   *(Decisions carried over — see section 10 Answers.)*
 
 ### Checkpoint: Phase 0
-- [ ] Golden-diff script passes against current engine
-- [ ] All coverage-gap tests pass against current engine
+- [x] Golden-diff script passes against current engine (9/9, non-vacuous proven by mutation)
+- [x] All coverage-gap tests pass against current engine (suite 151/0)
 - [x] Human decisions recorded
+- [x] Performance baseline re-measured on the new dev engine: **~1.5 s full render** (Windows/MSYS,
+  3 runs: 1635/1498/1508 ms) — this is the number Phase 1/2 checkpoints must not regress from
 
 ### Phase 1: JSON parsing → jq (jsonlib.awk + json.awk + plan.awk)
 
