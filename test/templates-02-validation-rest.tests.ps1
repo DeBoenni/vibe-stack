@@ -140,12 +140,19 @@ try {
 
     Test-Case 'engine decodes \uXXXX escapes with b-f hex digits correctly (M-8)' {
         # Wire-format \u escapes via a values file: b-f hex digits (the M-8 defect class),
-        # uppercase hex, the 0x7f/0x80 decode/literal boundary, non-ASCII (literal
-        # passthrough). Escaped control chars decode in render.awk after the TSV
-        # transport, so \u000d -> CR renders exactly (measured). Invalid hex used to pass
-        # through literally too — the L-9 parser hardening (slice 6c) now rejects it at
-        # parse time, and raw control bytes in the JSON source abort there as well;
+        # uppercase hex, the 0x7f decode, non-ASCII. Escaped control chars decode after
+        # the TSV transport, so \u000d -> CR renders exactly (measured). Invalid hex used
+        # to pass through literally too — the L-9 parser hardening (slice 6c) rejects it
+        # at parse time, and raw control bytes in the JSON source abort there as well;
         # see the L-9 tests in the "Slice 6c tests" section at the end of this file.
+        #
+        # Non-ASCII \uXXXX (>= 0x80) DECODES TO UTF-8 since the jq-only rewrite (plan
+        # docs/plans/jq-only-render-engine/plan.md section 10 answer 1): the old awk
+        # engine passed it through literally because awk cannot emit UTF-8 bytes
+        # locale-independently — an awk limitation workaround (M-8), not a design choice.
+        # jq decodes natively and the @json transport carries raw UTF-8, so \u0080 and
+        # \u00e9 now render as their UTF-8 characters. \u007f (DEL) still decodes to the
+        # raw byte (jq @json re-escapes it as \u007f; the bash decoder emits bytes < 0x80).
         $fs = Join-Path $tmp2 'hexstack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
@@ -159,18 +166,17 @@ try {
         $hproj = Join-Path $tmp2 'hexproj'
         New-Item -ItemType Directory -Path $hproj -Force | Out-Null
         # wire-format \u escapes: \u002d=- \u003d== \u003c=< \u003e=> \u002f=/ \u002D=- (uppercase)
-        # \u000d=CR \u007f=DEL (both decode) \u0080 \u00e9 (non-ASCII: literal passthrough —
-        # valid JSON, but awk cannot emit UTF-8 bytes locale-independently). Invalid hex
-        # (\u00zz) is no longer passed through: the L-9 parser hardening rejects it at
-        # parse time (covered by the L-9 tests in the "Slice 6c tests" section at the
+        # \u000d=CR \u007f=DEL (both decode) \u0080 \u00e9 (non-ASCII: decodes to UTF-8
+        # since the jq-only rewrite — see comment above). Invalid hex (\u00zz) is rejected
+        # at parse time (covered by the L-9 tests in the "Slice 6c tests" section at the
         # end of this file).
         $hvals = Join-Path $tmp2 'hex-values.json'
         [System.IO.File]::WriteAllText($hvals, '{"NAME": "a\u002db\u003dc\u003cd\u003ee\u002ff\u002Dg\u000dh\u007fi\u0080j\u00e9k"}', [System.Text.UTF8Encoding]::new($false))
         $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $hproj, '-Map', $hmap, '-Values', $hvals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "engine exit. output: $out"
         $rendered = [System.IO.File]::ReadAllText((Join-Path $hproj 'x.txt'))
-        $expected = 'value=a-b=c<d>e/f-g' + [char]13 + 'h' + [char]0x7f + 'i\u0080j\u00e9k' + "`n"
-        Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; non-ASCII stays literal'
+        $expected = 'value=a-b=c<d>e/f-g' + [char]13 + 'h' + [char]0x7f + 'i' + [char]0x80 + 'j' + [char]0xe9 + 'k' + "`n"
+        Assert-Equal $expected $rendered 'b-f-digit \u escapes must decode to the correct chars; non-ASCII decodes to UTF-8 (jq-only rewrite decision)'
     }
 
     # ---- L-9: engine strict-JSON parse hardening (parse_string_raw) --------------------
