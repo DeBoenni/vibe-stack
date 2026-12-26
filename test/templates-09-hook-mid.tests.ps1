@@ -8,9 +8,11 @@ $reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 
 try {
     Test-Case 'multi-line FORBIDDEN_COMMAND_RULES render an enforcing shell hook; trailing-slash READONLY_DIR_LIST renders an enforcing file-write hook' {
-        # Plan Phase 3 Task 3.1: the shell guard no longer consumes READONLY_DIR_LIST
-        # (Guard-File-Write is the only protected-dir enforcement), so the
-        # trailing-slash list check moved from the shell hook to the file-write hook.
+        # Plan Phase 3 Task 3.1 moved the trailing-slash list check from the shell
+        # hook to the file-write hook; Phase 4 Task 4.2 re-added READONLY_DIR_LIST
+        # consumption to the shell hook for the option E prove-it-or-allow stage
+        # (Guard-File-Write remains the primary protected-dir enforcement), so the
+        # same values file now feeds both hooks.
         $mproj = Join-Path $tmp2 'multiline'
         New-Item -ItemType Directory -Path $mproj -Force | Out-Null
         $vals = Join-Path $tmp2 'ml-values.json'

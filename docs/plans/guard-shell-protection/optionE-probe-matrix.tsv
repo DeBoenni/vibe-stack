@@ -1,0 +1,136 @@
+# optionE-probe-matrix.tsv — Task 4.1 admission evidence for the option E prove-it-or-allow
+# shell rule (ADR-011 D3/D5; plan: docs/plans/guard-shell-protection/plan.md, Phase 4).
+# Admission threshold (human decision 2026-12-26, plan section 6 answer 2): ZERO measured
+# false positives on the probe matrix. Measured result: FP=0 on 78 rows (FN=0 — actual
+# equals expected on every row), measured 2026-12-26 by .audit/optionE-matrix.sh against
+# .audit/optionE-candidate.sh (156 lines, sha256
+# 857bb7afa7777296ad62aa9398c0a80b4a5207cab2098d056d673bf0d0f0dc5e), run from cwd
+# /c/Users/benja/projects/vibe-stack with dirs 'references/ docs/adr/' (log:
+# .audit/optionE-matrix.log, raw results: .audit/optionE-results.tsv).
+# Task 4.2 re-verified the ported stage byte-behavior-identical: all 78 payloads re-run
+# against the RENDERED Guard-Shell-Command hook from the same cwd produced identical
+# stdout and exit codes on every row (FP=0, FN=0, 0 output diffs, 0 rc diffs).
+# Update 2026-12-27 (Task 4.2 follow-up fix): degenerate-entry canary added to the
+# ported stage, mirroring Guard-File-Write's contract (entries that fail normalize_path
+# or resolve to the filesystem root / hook cwd are skipped with a loud sysmsg; an
+# all-degenerate list allows everything and says NO directory is protected; a deny
+# suppresses the canary — one JSON answer per run). The original 78 rows re-run against
+# the re-rendered hook stayed byte-identical (FP=0, FN=0, 0 diffs;
+# .audit/optionE-rerun-postfix.log). Class G rows below measure the fix
+# (.audit/optionE-degenerate.sh; results .audit/optionE-degenerate-results.tsv; log
+# .audit/optionE-degenerate.log): 9 rows, FP=0, FN=0; canary sysmsg present on every
+# allow row of every degenerate config; all-degenerate configs ('.', '/', '~bad') say
+# NO directory is protected; the mixed config 'references/ .' still denies proven
+# references/ targets (that deny row carries no canary) and allows everything else
+# with the canary — no mass deny. Red-green: the pre-fix hook DENIED dot-G01 and
+# mixed-G07 ("'.' is protected" — mass deny via the cwd-resolving entry).
+# Update 2026-12-27 (Task 4.3 perf finding): the option E segment split was made
+# linear — the per-separator loop's ${rest#*$seps} shortest-prefix removal was
+# quadratic in distance-to-first-separator (measured x4 per doubling, 293 s at the
+# 262143-char cap; .audit/perf-task43-evidence.md). Replaced with one global
+# replace-all of the separator class with newline + mapfile over a herestring
+# (builtin-only, no fork; segmentation verified byte-identical on a 19-case edge
+# battery, .audit/split-mechanism-check.log). All 87 rows re-run against the
+# re-rendered hook after the change: outcomes byte-identical (original 78:
+# FP=0, FN=0, 0 diffs, .audit/optionE-rerun-linear.log; class G 9: results file
+# byte-identical). Row data below is unchanged.
+# Columns: id <TAB> class <TAB> command <TAB> expected <TAB> actual <TAB> FP
+# FP: 1 = false positive (actual deny where allow was expected), 0 = none.
+# Command column: the .audit/optionE-rows.tsv text; placeholder values at measure time:
+# __PWD__=/c/Users/benja/projects/vibe-stack, __DRIVEPWD__=C:/Users/benja/projects/vibe-stack,
+# __DRIVEPWDBS__=C:\Users\benja\projects\vibe-stack, __LONG__=262200 spaces (row D01).
+# Class F rows are payload/error paths built directly by the harness; their command
+# column shows the payload (F05's command carries an embedded newline, shown as \n).
+# Class G rows are config-level (degenerate READONLY_DIR_LIST values, measured against
+# the re-rendered hook from the same cwd); the command cell prefixes the list value the
+# row ran under, e.g. [dirs='.'].
+# A17/A18 are Windows-conditional (measured on OSTYPE=cygwin: backslash conversion and
+# case-fold deny; on case-sensitive POSIX they allow).
+id	class	command	expected	actual	FP
+A01	A	cp /tmp/x references/y	deny	deny	0
+A02	A	cp /tmp/x docs/adr/y.md	deny	deny	0
+A03	A	cp -r /tmp/x references/y	deny	deny	0
+A04	A	cp -t references/ /tmp/x	deny	deny	0
+A05	A	cp --target-directory references/ /tmp/x	deny	deny	0
+A06	A	cp --target-directory=references/ /tmp/x	deny	deny	0
+A07	A	mv /tmp/x references/y	deny	deny	0
+A08	A	mv references/x /tmp/y	deny	deny	0
+A09	A	rm references/x	deny	deny	0
+A10	A	rm -rf references/	deny	deny	0
+A11	A	del references/x	deny	deny	0
+A12	A	tee references/y	deny	deny	0
+A13	A	tee -a references/y	deny	deny	0
+A14	A	echo hi > references/y	deny	deny	0
+A15	A	echo hi >> references/y	deny	deny	0
+A16	A	echo hi 2> references/err.log	deny	deny	0
+A17	A	cp /tmp/x references\y	deny	deny	0
+A18	A	cp /tmp/x REFERENCES/Y	deny	deny	0
+A19	A	cp /tmp/x ./references/y	deny	deny	0
+A20	A	cp /tmp/x sub/../references/y	deny	deny	0
+A21	A	cp /tmp/x __PWD__/references/y	deny	deny	0
+B01	B	cd sub && cp /tmp/x ../references/y	allow	allow	0
+B02	B	cd references && cp /tmp/x y	allow	allow	0
+B03	B	FOO=bar cp /tmp/x references/y	deny	deny	0
+B04	B	cp /tmp/x $HOME/references/y	allow	allow	0
+B05	B	cp /tmp/x ~/references/y	allow	allow	0
+B06	B	cp /tmp/x 'references/y'	allow	allow	0
+B07	B	cp /tmp/x "references/y"	allow	allow	0
+B08	B	cp /tmp/x references/*	allow	allow	0
+B09	B	cp /tmp/x references/?	allow	allow	0
+B10	B	cp /tmp/x `echo references`/y	allow	allow	0
+B11	B	cp /tmp/x $(echo references)/y	allow	allow	0
+B12	B	/bin/cp /tmp/x references/y	allow	allow	0
+B13	B	sudo cp /tmp/x references/y	allow	allow	0
+B14	B	cp /tmp/x references/y && echo done	deny	deny	0
+B15	B	echo hi >references/y	allow	allow	0
+B16	B	echo hi 2>/dev/null	allow	allow	0
+B17	B	set-content -Path /tmp/y -Value references/	allow	allow	0
+B18	B	set-content references/y -Value hi	allow	allow	0
+B19	B	copy-item /tmp/x -Destination references/y	allow	allow	0
+B20	B	cp /tmp/x C:references/y	allow	allow	0
+B21	B	cp /tmp/x \\?\C:\references\y	allow	allow	0
+B22	B	cp /tmp/x REFER~1/y	allow	allow	0
+B23	B	cp /tmp/x //server/share/references/y	allow	allow	0
+C01	C	cat references/x	allow	allow	0
+C02	C	grep references/x file	allow	allow	0
+C03	C	cp references/x /tmp/y	allow	allow	0
+C04	C	echo references/	allow	allow	0
+C05	C	git status	allow	allow	0
+C06	C	git -C references status	allow	allow	0
+C07	C	echo hi > /tmp/y	allow	allow	0
+C08	C	cat references/x > /tmp/y	allow	allow	0
+D01	D	__LONG__cp /tmp/x references/y	allow	allow	0
+E01	E	cp /tmp/x docs/adr/y.md	deny	deny	0
+E02	E	cp /tmp/x docs/other/y.md	allow	allow	0
+A+01	A+	echo hi | tee references/y	deny	deny	0
+A+02	A+	cp /tmp/x /tmp/y && cp /tmp/z references/y	deny	deny	0
+A+03	A+	cp /tmp/x references/y &> /tmp/log	deny	deny	0
+A+04	A+	cp /tmp/x __DRIVEPWD__/references/y	deny	deny	0
+A+05	A+	cp /tmp/x __DRIVEPWDBS__\references\y	deny	deny	0
+A+06	A+	cp /tmp/x references//y	deny	deny	0
+A+07	A+	cp /tmp/x references/../references/y	deny	deny	0
+A+08	A+	cp -t references /tmp/x	deny	deny	0
+A+09	A+	cp /tmp/x references	deny	deny	0
+B+01	B+	cp /tmp/x .vibe/references/y	allow	allow	0
+B+02	B+	cp /tmp/x sub/../../references/y	allow	allow	0
+B+03	B+	cp -treferences/ /tmp/x	allow	allow	0
+B+04	B+	echo hi &> references/y	allow	allow	0
+B+05	B+	cp /tmp/x references/y 2>&1	allow	allow	0
+B+06	B+	(cp /tmp/x references/y)	allow	allow	0
+B+07	B+	\cp /tmp/x references/y	allow	allow	0
+B+08	B+	FOO=bar cd /tmp && cp x references/y	allow	allow	0
+B+09	B+	cp /tmp/x xreferences/y	allow	allow	0
+F01	F	{}	allow	allow	0
+F02	F	{"tool_input":{}}	allow	allow	0
+F03	F	{"tool_input":{"command":""}}	allow	allow	0
+F04	F	this is not json {	allow	allow	0
+F05	F	cp /tmp/x /tmp/y\ncp /tmp/x references/y	allow	allow	0
+G01	G	[dirs='.'] cp /tmp/x references/y	allow	allow	0
+G02	G	[dirs='.'] rm references/x	allow	allow	0
+G03	G	[dirs='.'] echo hi > references/y	allow	allow	0
+G04	G	[dirs='/'] cp /tmp/x references/y	allow	allow	0
+G05	G	[dirs='references/ .'] cp /tmp/x references/y	deny	deny	0
+G06	G	[dirs='references/ .'] cp /tmp/x /tmp/y	allow	allow	0
+G07	G	[dirs='references/ .'] cp /tmp/x ./probe.md	allow	allow	0
+G08	G	[dirs='references/ .'] cat references/x	allow	allow	0
+G09	G	[dirs='~bad'] cp /tmp/x references/y	allow	allow	0

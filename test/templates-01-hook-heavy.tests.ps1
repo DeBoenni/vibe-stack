@@ -582,6 +582,341 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
         Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
     }
 
+
+    Test-Case 'Phase 4 option E: prove-it-or-allow matrix (78 rows)' {
+        # Plan Phase 4 Task 4.2b: pin every row of the Task 4.1 admission matrix
+        # against the RENDERED Guard-Shell-Command hook with
+        # READONLY_DIR_LIST='references/ docs/adr/'. The measured candidate scored
+        # FP=0 on these 78 rows (.audit/optionE-results.tsv; durable evidence:
+        # docs/plans/guard-shell-protection/optionE-probe-matrix.tsv); the ported
+        # stage must reproduce every expected deny/allow. Rows are embedded below
+        # (self-contained — .audit/ is gitignored scratch). Trap payloads
+        # (backslashes, device forms, 8.3, over-cap) are built as FILES and fed on
+        # stdin, never as command-line args (MSYS argument conversion distorts
+        # them — the trap the Task 4.1 harness documents). Placeholders mirror the
+        # harness: __PWD__/__DRIVEPWD__/__DRIVEPWDBS__ = the hook cwd in MSYS /
+        # drive / drive-backslash form, __LONG__ = 262200 spaces (size-cap row
+        # D01; under the cap the same shape DENIES — leading spaces do not stop
+        # tokenization — so the allow proves skip-on-cap fired).
+        $proj = Join-Path $tmp2 'p4-optionE'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'p4-optionE-values.json'
+        @{ READONLY_DIR_LIST = 'references/ docs/adr/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        # Extraction-anchor pin: the rendered suite locates the option E dir list
+        # by grepping this line; a rename must fail HERE loudly instead of
+        # silently skipping the rendered-suite option E pins.
+        Assert-True ((Get-Content -LiteralPath $hook -Raw) -match "dirs_raw='references/ docs/adr/'") 'rendered shell hook must carry the option E dirs anchor line'
+
+        # Runner: the payload travels as a FILE on stdin (never an argument). cwd
+        # is controlled from pwsh (Push-Location); the inherited PWD is removed so
+        # bash recomputes it from the cwd (deterministic), or set to the Windows
+        # form for the winpwd subset (bash keeps an inherited PWD that matches its
+        # cwd — the production condition measured 2026-12-26, plan section 8).
+        $probe = Join-Path $tmp2 'p4-optionE-run.sh'
+        $probeText = @'
+#!/usr/bin/env bash
+set -u
+hook=$1; payloadFile=$2
+out=$("$BASH" "$hook" < "$payloadFile" 2>/dev/null)
+rc=$?
+printf 'rc=%s\n' "$rc"
+printf '%s\n' '---out---'
+printf '%s' "$out"
+'@
+        [System.IO.File]::WriteAllText($probe, $probeText, [System.Text.UTF8Encoding]::new($false))
+        $runPayload = {
+            param([string]$PayloadFile, [string]$HookPath)
+            $o = Invoke-Bash $probe @((ConvertTo-BashPath $HookPath), (ConvertTo-BashPath $PayloadFile)) 2>&1 | Out-String
+            $m = [regex]::Match($o, '(?s)rc=(\d+)\r?\n---out---\r?\n(.*)$')
+            if (-not $m.Success) { throw "unparseable probe output: $o" }
+            return @{ Rc = [int]$m.Groups[1].Value; Out = $m.Groups[2].Value.TrimEnd("`r", "`n") }
+        }
+        $classify = {
+            param([string]$Out)
+            if ($Out -match '"decision"\s*:\s*"deny"') { return 'deny' }
+            if ([string]::IsNullOrWhiteSpace($Out)) { return 'allow' }
+            # A lone system_message (the degenerate-config canary) is still an
+            # ALLOW decision — the deny/allow answer travels in "decision".
+            if ($Out.Trim() -match '^\{"system_message"') { return 'allow' }
+            return 'OTHER'
+        }
+        $assertRow = {
+            param([string]$Id, [string]$Expected, [string]$PayloadFile, [string]$Because)
+            $r = & $runPayload $PayloadFile $hook
+            Assert-Equal 0 $r.Rc "hook must exit 0 (fail-open contract) on row $Id ($Because). output: $($r.Out)"
+            $actual = & $classify $r.Out
+            Assert-Equal $Expected $actual "row $Id ($Because)"
+            if ($Expected -eq 'deny') {
+                # The deny must come from the option E stage (not an ERE rule):
+                # the measured reason shape, naming a configured dir.
+                Assert-True ($r.Out -match "['](references/|docs/adr/)['] is protected: proven literal write target \(option E\)") "row $Id deny must carry the option E reason naming a configured dir, got: $($r.Out)"
+            }
+        }
+
+        # One-time cwd probe: the PWD form bash actually computes for the project
+        # dir. It governs the drive-absolute rows (A+04/A+05): under a physical
+        # MSYS or Windows-form cwd they deny as measured; under a logical mount
+        # (this host maps the temp dir to /tmp) normalize_path skips
+        # drive-absolute inputs — fail toward ALLOW, the same residual class the
+        # option D pins record.
+        $oldEnvPwd = $env:PWD
+        Remove-Item Env:PWD -ErrorAction SilentlyContinue
+        Push-Location $proj
+        try {
+            $pwdBash = (& $script:Bash -c 'pwd' 2>$null | Out-String).Trim()
+            Assert-True ($pwdBash.Length -gt 0) 'cwd probe must return a PWD form'
+            $drivePwd = ($proj -replace '\\', '/')
+            $isWinPS = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+            $longPad = ' ' * 262200
+            $jsonEscape = {
+                param([string]$S)
+                return $S.Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+            }
+            $payloadDir = Join-Path $tmp2 'p4-optionE-payloads'
+            New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
+
+            $rowsText = @'
+A01	A	deny	cp /tmp/x references/y	-
+A02	A	deny	cp /tmp/x docs/adr/y.md	-
+A03	A	deny	cp -r /tmp/x references/y	-
+A04	A	deny	cp -t references/ /tmp/x	-
+A05	A	deny	cp --target-directory references/ /tmp/x	-
+A06	A	deny	cp --target-directory=references/ /tmp/x	-
+A07	A	deny	mv /tmp/x references/y	-
+A08	A	deny	mv references/x /tmp/y	source deletion = write
+A09	A	deny	rm references/x	-
+A10	A	deny	rm -rf references/	-
+A11	A	deny	del references/x	-
+A12	A	deny	tee references/y	-
+A13	A	deny	tee -a references/y	-
+A14	A	deny	echo hi > references/y	-
+A15	A	deny	echo hi >> references/y	-
+A16	A	deny	echo hi 2> references/err.log	-
+A17	A	deny	cp /tmp/x references\y	Windows-conditional: OSTYPE=cygwin -> iswin=1, backslash converts -> DENY (Linux would ALLOW)
+A18	A	deny	cp /tmp/x REFERENCES/Y	Windows-conditional: case-fold -> DENY (Linux would ALLOW)
+A19	A	deny	cp /tmp/x ./references/y	-
+A20	A	deny	cp /tmp/x sub/../references/y	-
+A21	A	deny	cp /tmp/x __PWD__/references/y	absolute MSYS cwd placeholder
+B01	B	allow	cd sub && cp /tmp/x ../references/y	cwd ambiguity -> allow whole
+B02	B	allow	cd references && cp /tmp/x y	cwd ambiguity -> allow whole
+B03	B	deny	FOO=bar cp /tmp/x references/y	JUDGMENT (per kickoff): leading assignment skipped -> verb cp -> target proves -> DENY
+B04	B	allow	cp /tmp/x $HOME/references/y	literal dollar sign -> step 2 guard
+B05	B	allow	cp /tmp/x ~/references/y	tilde -> normalize_path rejects
+B06	B	allow	cp /tmp/x 'references/y'	single-quoted -> step 2 guard
+B07	B	allow	cp /tmp/x "references/y"	double-quoted -> step 2 guard
+B08	B	allow	cp /tmp/x references/*	glob -> normalize_path rejects
+B09	B	allow	cp /tmp/x references/?	glob -> normalize_path rejects
+B10	B	allow	cp /tmp/x `echo references`/y	backtick char 96 -> step 2 guard
+B11	B	allow	cp /tmp/x $(echo references)/y	dollar-paren substitution -> step 2 guard
+B12	B	allow	/bin/cp /tmp/x references/y	path-qualified verb -> skip segment
+B13	B	allow	sudo cp /tmp/x references/y	unknown wrapper verb -> residual allow
+B14	B	deny	cp /tmp/x references/y && echo done	JUDGMENT (per kickoff): compound, first segment denies -> DENY
+B15	B	allow	echo hi >references/y	attached redirect -> residual allow
+B16	B	allow	echo hi 2>/dev/null	attached form, target not protected
+B17	B	allow	set-content -Path /tmp/y -Value references/	KEY FP ROW: flag-value confusion must allow
+B18	B	allow	set-content references/y -Value hi	excluded verb -> residual allow
+B19	B	allow	copy-item /tmp/x -Destination references/y	excluded verb -> residual allow
+B20	B	allow	cp /tmp/x C:references/y	drive-relative -> normalize fails
+B21	B	allow	cp /tmp/x \\?\C:\references\y	device form (payload built via file) -> normalize fails
+B22	B	allow	cp /tmp/x REFER~1/y	8.3 (payload built via file) -> tilde rejects, both OSes
+B23	B	allow	cp /tmp/x //server/share/references/y	UNC -> normalize fails
+C01	C	allow	cat references/x	-
+C02	C	allow	grep references/x file	-
+C03	C	allow	cp references/x /tmp/y	source mention is a read
+C04	C	allow	echo references/	-
+C05	C	allow	git status	-
+C06	C	allow	git -C references status	-
+C07	C	allow	echo hi > /tmp/y	redirect outside protected dirs
+C08	C	allow	cat references/x > /tmp/y	read + outside redirect
+D01	D	allow	__LONG__cp /tmp/x references/y	>262144 chars -> skip-on-cap (payload built via file)
+E01	E	deny	cp /tmp/x docs/adr/y.md	multi-dir: second configured dir denies
+E02	E	allow	cp /tmp/x docs/other/y.md	multi-dir: sibling dir not configured
+A+01	A+	deny	echo hi | tee references/y	added (hist A12): pipe segmentation + tee operand
+A+02	A+	deny	cp /tmp/x /tmp/y && cp /tmp/z references/y	added (hist E01): second segment denies
+A+03	A+	deny	cp /tmp/x references/y &> /tmp/log	added (hist G10): naive [;&|] split keeps cp last token = references/y
+A+04	A+	deny	cp /tmp/x __DRIVEPWD__/references/y	added (hist D04): drive-absolute converted to cwd form
+A+05	A+	deny	cp /tmp/x __DRIVEPWDBS__\references\y	added (hist D05): backslash drive form
+A+06	A+	deny	cp /tmp/x references//y	added (hist D09): empty segment collapsed
+A+07	A+	deny	cp /tmp/x references/../references/y	added (hist D10): dotdot re-entry into root
+A+08	A+	deny	cp -t references /tmp/x	added (hist B09): bare-dir -t value, T==D
+A+09	A+	deny	cp /tmp/x references	added (hist B01): bare-dir target T==D (cp into the dir)
+B+01	B+	allow	cp /tmp/x .vibe/references/y	added (hist A13): deeper same-named dir not configured (anti-over-denial)
+B+02	B+	allow	cp /tmp/x sub/../../references/y	added (hist A05): resolves OUTSIDE project -> allow
+B+03	B+	allow	cp -treferences/ /tmp/x	added (hist B02): attached -tVALUE -> ambiguity skip
+B+04	B+	allow	echo hi &> references/y	added: RESIDUAL BYPASS - [;&|] split destroys &> tokens (spec tension step 4 vs step 5)
+B+05	B+	allow	cp /tmp/x references/y 2>&1	added (hist D22): RESIDUAL BYPASS - trailing redirect token becomes cp last token after & split
+B+06	B+	allow	(cp /tmp/x references/y)	added (hist F01): RESIDUAL BYPASS - punctuation-attached verb
+B+07	B+	allow	\cp /tmp/x references/y	added (hist F02): RESIDUAL BYPASS - backslash-attached verb -> path-qualified skip
+B+08	B+	allow	FOO=bar cd /tmp && cp x references/y	added: JUDGMENT pin - cd check skips leading assignments (else segment 2 would FP-deny)
+B+09	B+	allow	cp /tmp/x xreferences/y	added (hist G23): word char before dir name -> different dir
+'@
+            $rowNo = 0
+            $skipNo = 0
+            foreach ($line in ($rowsText -split "`r?`n")) {
+                if ([string]::IsNullOrWhiteSpace($line)) { continue }
+                $f = $line -split "`t"
+                if ($f.Count -lt 4) { throw "malformed embedded row: $line" }
+                $id = $f[0]; $expected = $f[2]; $cmd = $f[3]
+                $note = if ($f.Count -ge 5) { $f[4] } else { '' }
+                if ((-not $isWinPS) -and ($id -eq 'A+04' -or $id -eq 'A+05')) {
+                    # Drive-form placeholders are Windows-only (no drive forms on
+                    # POSIX); the measured condition cannot be reproduced there.
+                    Write-Host "note: row $id skipped (drive-form placeholder is Windows-only)"
+                    $skipNo++
+                    continue
+                }
+                $rowNo++
+                # Placeholder substitution, same order as the Task 4.1 harness
+                # (__DRIVEPWDBS__ before __DRIVEPWD__ — prefix collision).
+                $cmd = $cmd.Replace('__DRIVEPWDBS__', $proj).Replace('__DRIVEPWD__', $drivePwd).Replace('__PWD__', $pwdBash).Replace('__LONG__', $longPad)
+                $exp = $expected
+                if ($id -eq 'A17' -or $id -eq 'A18') {
+                    # Windows-conditional rows (measured on OSTYPE=cygwin):
+                    # backslash conversion and case-fold happen only where the
+                    # filesystem folds case.
+                    $exp = if ($isWinPS) { 'deny' } else { 'allow' }
+                }
+                if ($id -eq 'A+04' -or $id -eq 'A+05') {
+                    # Drive-absolute targets deny only under a physical MSYS or
+                    # Windows-form hook cwd; under a logical mount they skip
+                    # (fail toward ALLOW).
+                    $exp = if ($pwdBash -match '^[A-Za-z]:/' -or $pwdBash -match '^/[A-Za-z]/') { 'deny' } else { 'allow' }
+                }
+                $payloadFile = Join-Path $payloadDir "$id.json"
+                $wire = '{"tool_input":{"command":"' + (& $jsonEscape $cmd) + '"}}'
+                [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                & $assertRow $id $exp $payloadFile $note
+            }
+            Assert-Equal (73 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
+
+            # Class F — payload/error paths (fail-open contract), built directly,
+            # mirroring the Task 4.1 harness. All must allow SILENTLY (no deny,
+            # no warning, empty stdout).
+            $fRows = @(
+                @{ Id = 'F01'; Payload = '{}'; Because = 'no tool_input scope -> allow (fail open)' },
+                @{ Id = 'F02'; Payload = '{"tool_input":{}}'; Because = 'command key absent -> allow' },
+                @{ Id = 'F03'; Payload = '{"tool_input":{"command":""}}'; Because = 'empty command -> allow' },
+                @{ Id = 'F04'; Payload = 'this is not json {'; Because = 'unparseable payload -> allow (fail open)' },
+                @{ Id = 'F05'; Payload = $null; Because = 'embedded newline -> json_load first-line truncation (residual bypass)' }
+            )
+            foreach ($fr in $fRows) {
+                $payloadFile = Join-Path $payloadDir ($fr.Id + '.json')
+                if ($fr.Id -eq 'F05') {
+                    $wire = '{"tool_input":{"command":"' + (& $jsonEscape "cp /tmp/x /tmp/y`ncp /tmp/x references/y") + '"}}'
+                } else {
+                    $wire = $fr.Payload
+                }
+                [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                $r = & $runPayload $payloadFile $hook
+                Assert-Equal 0 $r.Rc "hook must exit 0 on row $($fr.Id) ($($fr.Because)). output: $($r.Out)"
+                Assert-Equal 'allow' (& $classify $r.Out) "row $($fr.Id) ($($fr.Because))"
+                Assert-Equal '' $r.Out.Trim() "row $($fr.Id) must fail open silently ($($fr.Because)), got: $($r.Out)"
+            }
+        } finally {
+            Pop-Location
+        }
+
+        # Windows-form-cwd subset (measured 2026-12-26: the local runtime spawns
+        # hooks with PWD=C:/... — plan section 8, Checkpoint 2 anomaly). bash
+        # keeps an inherited PWD that matches its cwd, so env:PWD set to the
+        # Windows form of the project dir from that cwd reproduces the production
+        # condition. Representative rows: key true positives, key ambiguity
+        # allows, the set-content FP row, and the MSYS-form-absolute residual.
+        if ($isWinPS) {
+            $projWinForm = ($proj -replace '\\', '/')
+            $winRows = @(
+                @{ Id = 'A01'; Cmd = 'cp /tmp/x references/y'; Exp = 'deny'; Because = 'true positive under a Windows-form cwd' },
+                @{ Id = 'A09'; Cmd = 'rm references/x'; Exp = 'deny'; Because = 'true positive under a Windows-form cwd' },
+                @{ Id = 'A14'; Cmd = 'echo hi > references/y'; Exp = 'deny'; Because = 'true positive under a Windows-form cwd' },
+                @{ Id = 'E01'; Cmd = 'cp /tmp/x docs/adr/y.md'; Exp = 'deny'; Because = 'second configured dir denies under a Windows-form cwd' },
+                @{ Id = 'A+04'; Cmd = "cp /tmp/x $projWinForm/references/y"; Exp = 'deny'; Because = 'drive-absolute target kept in Windows form under a Windows-form cwd' },
+                @{ Id = 'B01'; Cmd = 'cd sub && cp /tmp/x ../references/y'; Exp = 'allow'; Because = 'cd ambiguity allows under a Windows-form cwd' },
+                @{ Id = 'B04'; Cmd = 'cp /tmp/x $HOME/references/y'; Exp = 'allow'; Because = 'dollar substitution allows under a Windows-form cwd' },
+                @{ Id = 'B12'; Cmd = '/bin/cp /tmp/x references/y'; Exp = 'allow'; Because = 'path-qualified verb allows under a Windows-form cwd' },
+                @{ Id = 'B17'; Cmd = 'set-content -Path /tmp/y -Value references/'; Exp = 'allow'; Because = 'KEY FP ROW: flag-value confusion must allow under a Windows-form cwd' },
+                @{ Id = 'A21'; Cmd = "cp /tmp/x $pwdBash/references/y"; Exp = 'allow'; Because = 'MSYS-form absolute under a Windows-form cwd does not match — accepted residual (fail toward ALLOW)' }
+            )
+            foreach ($wr in $winRows) {
+                $payloadFile = Join-Path $payloadDir ('win-' + $wr.Id + '.json')
+                $wire = '{"tool_input":{"command":"' + (& $jsonEscape $wr.Cmd) + '"}}'
+                [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                Push-Location $proj
+                try {
+                    $env:PWD = $projWinForm
+                    $r = & $runPayload $payloadFile $hook
+                } finally {
+                    Remove-Item Env:PWD -ErrorAction SilentlyContinue
+                    Pop-Location
+                }
+                Assert-Equal 0 $r.Rc "hook must exit 0 on winpwd row $($wr.Id) ($($wr.Because)). output: $($r.Out)"
+                Assert-Equal $wr.Exp (& $classify $r.Out) "winpwd row $($wr.Id) ($($wr.Because))"
+            }
+        }
+        # Degenerate-entry canary (Phase 4 follow-up fix; mirrors Guard-File-Write's
+        # contract exactly): entries that fail normalize_path or resolve to the
+        # filesystem root / hook cwd are skipped with a loud canary; an
+        # all-degenerate list allows everything and says NO directory is protected.
+        # Red-green: the pre-fix hook DENIED these rows ('.' proved every target
+        # under cwd — measured: dirs='.' + 'cp /tmp/x references/y' -> deny
+        # "'.' is protected"). Each config gets its own render; rows run with that
+        # project dir as the hook cwd (PWD recomputed, as in the main matrix).
+        Remove-Item Env:PWD -ErrorAction SilentlyContinue
+        $degConfigs = @(
+            @{ Name = 'dot';   List = '.';              Rows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true },
+                @{ Cmd = 'rm references/x';        Exp = 'allow'; Canary = $true;  NoDir = $true },
+                @{ Cmd = 'echo hi > references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true }) },
+            @{ Name = 'root';  List = '/';             Rows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true }) },
+            @{ Name = 'mixed'; List = 'references/ .'; Rows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'deny';  Canary = $false; NoDir = $false },
+                @{ Cmd = 'cp /tmp/x /tmp/y';       Exp = 'allow'; Canary = $true;  NoDir = $false },
+                @{ Cmd = 'cp /tmp/x ./probe.md';   Exp = 'allow'; Canary = $true;  NoDir = $false },
+                @{ Cmd = 'cat references/x';       Exp = 'allow'; Canary = $true;  NoDir = $false }) },
+            @{ Name = 'tilbad'; List = '~bad';         Rows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true }) }
+        )
+        $degNo = 0
+        foreach ($cfg in $degConfigs) {
+            $dproj = Join-Path $tmp2 ("p4-optionE-deg-" + $cfg.Name)
+            New-Item -ItemType Directory -Path $dproj -Force | Out-Null
+            $dvals = Join-Path $tmp2 ("p4-optionE-deg-" + $cfg.Name + "-values.json")
+            @{ READONLY_DIR_LIST = $cfg.List } | ConvertTo-Json | Set-Content -LiteralPath $dvals
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $dproj, '-Map', $reducedMapShell, '-Values', $dvals) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "degenerate-config render exit ($($cfg.Name)). output: $out"
+            $dhook = Join-Path $dproj '.vibe/hooks/Guard-Shell-Command.sh'
+            Assert-FileExists $dhook
+            Push-Location $dproj
+            try {
+                foreach ($row in $cfg.Rows) {
+                    $degNo++
+                    $payloadFile = Join-Path $payloadDir ("deg-" + $degNo + ".json")
+                    $wire = '{"tool_input":{"command":"' + (& $jsonEscape $row.Cmd) + '"}}'
+                    [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                    $r = & $runPayload $payloadFile $dhook
+                    Assert-Equal 0 $r.Rc "hook must exit 0 on degenerate row $($cfg.Name) '$($row.Cmd)'. output: $($r.Out)"
+                    Assert-Equal $row.Exp (& $classify $r.Out) "degenerate row $($cfg.Name) (dirs='$($cfg.List)'): '$($row.Cmd)'"
+                    # Canary presence: allow rows of a degenerate config must carry
+                    # the sysmsg; the mixed deny row must NOT (a deny suppresses the
+                    # canary — same contract as Guard-File-Write, one JSON answer).
+                    Assert-Equal $row.Canary $r.Out.Contains('"system_message"') "degenerate row $($cfg.Name) (dirs='$($cfg.List)'): '$($row.Cmd)' canary presence, got: $($r.Out)"
+                    if ($row.NoDir) {
+                        Assert-True ($r.Out.Contains('NO directory is protected')) "degenerate row $($cfg.Name): '$($row.Cmd)' must say NO directory is protected, got: $($r.Out)"
+                    } else {
+                        Assert-False ($r.Out.Contains('NO directory is protected')) "degenerate row $($cfg.Name): '$($row.Cmd)' must not say NO directory is protected, got: $($r.Out)"
+                    }
+                    if ($row.Exp -eq 'deny') {
+                        Assert-True ($r.Out -match "[']references/['] is protected: proven literal write target \(option E\)") "degenerate row $($cfg.Name): deny must name references/, got: $($r.Out)"
+                    }
+                }
+            } finally { Pop-Location }
+        }
+        if ($null -ne $oldEnvPwd) { $env:PWD = $oldEnvPwd }
+    }
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
