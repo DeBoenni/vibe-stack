@@ -199,6 +199,9 @@ decode_token() {
     while [[ $i -lt ${#s} ]]; do
         c=${s:i:1}
         if [[ $c != '\' ]]; then __out+=$c; i=$((i + 1)); continue; fi
+        # Trailing lone backslash: keep it literal (mirrors awk unescape's
+        # i < length(s) guard — a \ at the last position is not an escape).
+        if [[ $((i + 1)) -ge ${#s} ]]; then __out+='\'; i=$((i + 1)); continue; fi
         e=${s:i+1:1}; i=$((i + 2))
         case $e in
             n) __out+=$'\n' ;;
