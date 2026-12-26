@@ -302,6 +302,79 @@ else
     echo 'note: rendered hook has no protectedDirs line (older hook shape) — protected-dir samples skipped'
 fi
 
+# ---- Part 2b-2: audit hook (option G, ADR-011 D4) -----------------------------
+# The audit hook is log-only: it NEVER denies. Pins: a command mentioning a
+# protected dir appends exactly one log line; a clean command appends none; the hook
+# never emits a deny; a jq-less runtime fails open with ONE system_message warning
+# (ADR-008 D2). The dir list is extracted from the rendered hook with the same
+# fail-loud contract as Part 2b; the hook runs from a temp cwd so the log lands
+# there, not in the project.
+auditLine=$(grep -m1 'read -ra auditDirs' "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null || true)
+if [[ -n $auditLine ]]; then
+    if [[ $auditLine == *"<<< ''"* ]]; then
+        echo 'note: PROTECTED_DIR_LIST rendered empty — audit-hook samples skipped'
+    else
+        auditList=$(printf '%s' "$auditLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
+        if [[ -z $auditList ]]; then
+            bad 'audit-dirs list extracts from the rendered hook' "unparseable line: $auditLine"
+        else
+            IFS=', ' read -ra testAuditDirs <<< "$auditList"
+            audited=0
+            firstAuditDir=''
+            for pd in "${testAuditDirs[@]}"; do
+                [[ -n $pd ]] || continue
+                while [[ $pd == */ ]]; do pd=${pd%/}; done
+                [[ -n $pd ]] || continue
+                [[ -n $firstAuditDir ]] || firstAuditDir=$pd
+                audited=$((audited + 1))
+                arun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-audit.XXXXXXXX")
+                mkdir -p "$arun/.vibe"
+                alog=$arun/.vibe/guard-audit.log
+                # mention -> exactly one log line naming the dir; no deny; exit 0
+                sample="cp /tmp/vibe-stack-probe.md $pd/vibe-stack-probe.md"
+                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                out=$(cd "$arun" && printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ -f $alog ]] && [[ $(grep -c . "$alog") -eq 1 ]] && grep -qF "$pd" "$alog"; then
+                    ok "audit dir '$pd': a mention logs one line, never denies"
+                else
+                    bad "audit dir '$pd': a mention logs one line, never denies" "rc=$rc out=$out log=$(cat "$alog" 2>/dev/null)"
+                fi
+                # clean command -> no new log line, no deny, exit 0
+                out=$(cd "$arun" && printf '%s' '{"tool_input":{"command":"git status"}}' | bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $(grep -c . "$alog") -eq 1 ]]; then
+                    ok "audit dir '$pd': a clean command logs nothing"
+                else
+                    bad "audit dir '$pd': a clean command logs nothing" "rc=$rc out=$out"
+                fi
+                rm -rf "$arun"
+            done
+            assert_eq 'audit samples ran for at least one configured dir' "1" "$([ "$audited" -gt 0 ] && echo 1 || echo 0)"
+            # jq-less runtime -> fail open with ONE system_message warning (ADR-008 D2)
+            if command -v jq >/dev/null 2>&1 && [[ -n $firstAuditDir ]]; then
+                jqdir=$(dirname "$(command -v jq)")
+                newpath=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$jqdir" | paste -sd: -)
+                if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
+                    echo 'note: cannot hide jq on this host — jq-less audit pin skipped'
+                else
+                    arun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-audit.XXXXXXXX")
+                    mkdir -p "$arun/.vibe"
+                    payload=$(printf '{"tool_input":{"command":"cp /tmp/x %s/y"}}' "$(json_escape "$firstAuditDir")")
+                    out=$(cd "$arun" && printf '%s' "$payload" | PATH="$newpath" bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                    warnings=$(printf '%s' "$out" | grep -c '"system_message"')
+                    if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $warnings -eq 1 ]]; then
+                        ok 'audit hook: a jq-less runtime fails open with ONE warning'
+                    else
+                        bad 'audit hook: a jq-less runtime fails open with ONE warning' "rc=$rc warnings=$warnings out=$out"
+                    fi
+                    rm -rf "$arun"
+                fi
+            fi
+        fi
+    fi
+else
+    echo 'note: rendered audit hook has no auditDirs line (older hook shape) — audit samples skipped'
+fi
+
 # forbidden staged file: run Guard-Git-Commit in a temp git repo with the file staged
 trepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-test.XXXXXXXX")
 rel='debug.tmp'
