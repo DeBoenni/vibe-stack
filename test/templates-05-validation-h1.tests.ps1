@@ -255,15 +255,33 @@ try {
         Assert-True ($toml -match 'x\\"') 'the embedded TEST_COMMAND must be TOML-escaped in the multi-line string'
     }
 
-    Test-Case 'H-1: raw TOML config lines (TOOL_PERMISSIONS) must not be set via values.json' {
-        $proj = Join-Path $tmp2 'h1-ban-tp'
-        New-Item -ItemType Directory -Path $proj -Force | Out-Null
-        $vals = Join-Path $tmp2 'h1-ban-tp-values.json'
-        @{ TOOL_PERMISSIONS = "disabled_tools = []" } | ConvertTo-Json | Set-Content -LiteralPath $vals
-        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
-        Assert-Equal 1 $LASTEXITCODE "render must abort on a values.json TOOL_PERMISSIONS override. output: $out"
-        Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
+    Test-Case 'H-1: every stack-authored TOML config line (PERSONA_SCOPE, TOOL_PERMISSIONS, ACTIVE_MODEL_LINE) must not be set via values.json' {
+        # ADR-005 D4: these three raw TOML config lines are stack-authored (comment
+        # defaults / defaults.json refs), so a values.json entry must not override them.
+        # All three are pinned: the ban is one `case` pattern in the engine, and dropping
+        # any single name from it leaves that override silently working (verified by
+        # mutation — the pre-hardening test covered TOOL_PERMISSIONS only, so removing
+        # PERSONA_SCOPE from the pattern produced zero failures).
+        $names = @(
+            @{ Name = 'PERSONA_SCOPE'; Value = 'scope = "global"' },
+            @{ Name = 'TOOL_PERMISSIONS'; Value = 'disabled_tools = []' },
+            @{ Name = 'ACTIVE_MODEL_LINE'; Value = 'model = "glm-4.6"' }
+        )
+        $problems = [System.Collections.Generic.List[string]]::new()
+        foreach ($n in $names) {
+            $proj = Join-Path $tmp2 ("h1-ban-line-" + $n.Name)
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $vals = Join-Path $tmp2 ("h1-ban-line-" + $n.Name + ".json")
+            [System.IO.File]::WriteAllText($vals, '{"' + $n.Name + '": ' + (ConvertTo-Json $n.Value -Compress) + '}', [System.Text.UTF8Encoding]::new($false))
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 1) { $problems.Add("$($n.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
+            $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
+            $expectedLine = '{"ok":false,"error":"invalid value for ' + $n.Name + ': must not be set via values.json (stack-authored config line)"}'
+            if ($okLine -ne $expectedLine) { $problems.Add("$($n.Name): ok:false line was '$okLine', expected '$expectedLine'") }
+            $written = @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count
+            if ($written -ne 0) { $problems.Add("$($n.Name): $written file(s) written on abort") }
+        }
+        Assert-Equal 0 $problems.Count "stack-authored-name ban failures: $($problems -join '; ')"
     }
 
     Test-Case 'H-1: a newline in a dqsafe value aborts the render (TOML basic-string integrity)' {
