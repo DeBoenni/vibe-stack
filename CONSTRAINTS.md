@@ -28,7 +28,7 @@ Enforced diff-scoped against the default branch `main` by the floor guard
 
 | Dimension | Rule | Checked by | Runs at |
 |-----------|------|-----------|---------|
-| <!-- e.g. Types: zero type errors --> | | | |
+| Hook perf budget (ADR-011 D6) | Every guard hook's deny-decision path is bash-builtin-only, at most one jq spawn per hook run, and any word-capped rule skips on cap (never a fallback shape) | `pwsh -NoProfile -File test/run-tests.ps1` (hook pins) + `bash test/vibe-config.tests.sh` | every suite run |
 
 Every row names the command that produces the verdict — a dimension with a number and no command
 is an aspiration, not a constraint.
@@ -37,7 +37,7 @@ is an aspiration, not a constraint.
 
 | Metric | Today | Direction |
 |--------|-------|-----------|
-| <!-- e.g. project test coverage --> | | must not fall |
+| Guard-hook decision-path latency (D6 budget) | Precedent: builtin-only proto 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md Phase 0); the shipped shapes are measured at plan Task 4.3 (docs/plans/guard-shell-protection/plan.md) | must stay within the D6 budget |
 
 ## Exceptions
 

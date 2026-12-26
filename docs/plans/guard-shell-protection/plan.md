@@ -126,11 +126,11 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
   - Verification: manual probe on this machine; result appended to section 6. **Done 2026-12-26 — result in section 6, answer 1.**
 
 ### Phase 1 — Instrument (option G) + perf budget
-- [ ] **Task 1.1:** `CONSTRAINTS.md`: add the hook perf budget row (builtin-only decision path, ≤1 spawn per hook run, word cap) per D6.
-- [ ] **Task 1.2:** `templates/hooks/Guard-Shell-Audit.sh.template` + `hooks.toml.template` entry: post_tool on `re:bash|git_bash|process_start`, reads `tool_input.command` via `json_load`, appends one line to a gitignored log (e.g. `.vibe/guard-audit.log`) when the command mentions a protected dir; **never denies, never blocks**; fail-open.
+- [x] **Task 1.1:** `CONSTRAINTS.md`: add the hook perf budget row (builtin-only decision path, ≤1 spawn per hook run, word cap) per D6.
+- [x] **Task 1.2:** `templates/hooks/Guard-Shell-Audit.sh.template` + `hooks.toml.template` entry: post_tool on `re:bash|git_bash|process_start`, reads `tool_input.command` via `json_load`, appends one line to a gitignored log (e.g. `.vibe/guard-audit.log`) when the command mentions a protected dir; **never denies, never blocks**; fail-open.
   - Acceptance: rendered hook logs mentions, allows everything, exits 0 on all error paths.
   - Verification: rendered-suite pins (log line written on mention, none on clean command, fail-open with jq missing); repo suite green.
-- [ ] **Task 1.3:** Dogfood: render/update this repo's `.vibe/hooks/`, run `bash test/vibe-config.tests.sh`.
+- [x] **Task 1.3:** Dogfood: render/update this repo's `.vibe/hooks/`, run `bash test/vibe-config.tests.sh`.
 
 **Checkpoint 1:** audit hook live in dogfood, logging; CONSTRAINTS.md row present; suites green.
 

@@ -183,6 +183,12 @@ function New-TestWorkspace {
         @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
         @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
     ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapRunTests
+    $reducedMapAudit = Join-Path $dir 'reduced-map-audit.json'
+    @{ entries = @(
+        @{ source = 'templates/hooks/Guard-Shell-Audit.sh.template'; target = '.vibe/hooks/Guard-Shell-Audit.sh'; mode = 'render'; class = 'template' }
+        @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+        @{ source = 'templates/manifest.json.template'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+    ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reducedMapAudit
 
     return $dir
 }
