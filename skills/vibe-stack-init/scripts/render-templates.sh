@@ -177,11 +177,12 @@ json_err_escape() {
     done
     printf '%s' "$s"
 }
-# json_no_nul <file> — fail when the file contains a NUL byte. Enforced bash-side
-# with POSIX tr/cmp before the parser runs — backstops NUL regardless of parser
-# (the old comment documented the awk-specific rationale; jq also rejects raw NUL
-# in JSON text, but the bash-side check is parser-agnostic and stays).
-json_no_nul() { tr -d '\000' < "$1" | cmp -s - "$1"; }
+# Raw NUL bytes in JSON input are rejected by jq's own parser (measured: NUL
+# inside a string and between tokens both fail with a jq parse error, rc=5) —
+# the old bash-side tr/cmp pre-check (json_no_nul) was mawk-specific defense
+# for the awk parser and is redundant now that jq is the only parser. The
+# wire-form \u0000 escape (valid JSON) is rejected fail-closed inside
+# json_to_tsv (decoded NUL check, plan section 10 answer 6).
 
 # decode_token <token> <out-varname> — decode one TSV token column into the named
 # variable (nameref), IN PROCESS: no command substitution, so trailing newlines
@@ -271,33 +272,52 @@ parse_detail() {
 # themselves false or null (the filter output acts as the select condition);
 # unfiltered paths plus an explicit type select keeps null/false/number parity
 # with the old parser. Windows MSYS jq writes \r\n line terminators (text-mode
-# stdout, documented in stack/hooks/lib.sh json_load); tr -d '\r' normalizes — no
-# raw \r can occur inside a field (@json escapes \r in values; keys are
-# control-char-checked above). Parser detail goes to stderr with the PARSE_ERROR
-# prefix; the return code is jq's (non-zero on any rejection).
+# stdout, documented in stack/hooks/lib.sh json_load). The \r is stripped in the
+# bash consumers' read loops (validate_values, the plan builder: ${line%$'\r'});
+# the awk consumers (render.awk loadinto/loadd, the filesArray program) read
+# through gawk's text-mode getline, which translates \r\n natively (measured on
+# Git Bash: gawk getline on a CRLF file returns lines without \r; bash read
+# keeps it). No raw \r can occur inside a field (@json escapes \r in values;
+# keys are control-char-checked above). Parser detail goes to stderr with the
+# PARSE_ERROR prefix; the return code is jq's (non-zero on any rejection).
 # Root-shape divergence from the old parser (no consumer-visible effect — all four
 # inputs are objects at root): a scalar root emits nothing (old: one empty-path
 # line) and root-array element paths are 0/1 (old: .0/.1).
-# The output redirection creates $output when the pipeline starts, before jq
+# The output redirection creates $output when the command starts, before jq
 # reads the input — the M-3 SIGTERM anchor (defaults.tsv appears when the
 # defaults parse starts) is preserved.
+# Slurp mode (-s) wraps the input's JSON texts in an array; the length check
+# restores the old parser's strictness for input classes jq would otherwise
+# silently accept (code-review Critical, Phase 1): an empty or whitespace-only
+# file (old: PARSE_ERROR, new without this check: rc=0 zero output) and
+# multiple concatenated documents (old: PARSE_ERROR at the second document,
+# new without this check: both merged last-wins into the TSV). Invalid JSON
+# syntax still fails in jq's own parser regardless of slurp mode.
 json_to_tsv() {
     local input=$1 output=$2 rc=0
-    jq -r '
-        def keyctrl: explode | any(. < 32);
-        if any(.. | objects | keys[]; keyctrl) then
-            error("control char in object key")
+    : > "$work/jq.err"
+    jq -rs '
+        if length == 0 then
+            error("empty input: no JSON document")
+        elif length > 1 then
+            error("multiple JSON documents in one input")
         else
-            paths as $p
-            | getpath($p) as $v
-            | select (($v | type) as $t | $t != "array" and $t != "object")
-            | if (($v | strings | explode | any(. == 0)) // false) then
-                  error("decoded NUL byte in string value")
+            .[0]
+            | def keyctrl: explode | any(. < 32);
+              if any(.. | objects | keys[]; keyctrl) then
+                  error("control char in object key")
               else
-                  (($p | map(tostring) | join(".")) + "\t" + ($v | @json))
+                  paths as $p
+                  | getpath($p) as $v
+                  | select (($v | type) as $t | $t != "array" and $t != "object")
+                  | if (($v | strings | explode | any(. == 0)) // false) then
+                        error("decoded NUL byte in string value")
+                    else
+                        (($p | map(tostring) | join(".")) + "\t" + ($v | @json))
+                    end
               end
         end
-    ' "$input" 2> "$work/jq.err" | tr -d '\r' > "$output" || rc=$?
+    ' "$input" > "$output" 2> "$work/jq.err" || rc=$?
     if [[ $rc -ne 0 ]]; then
         parse_detail "$work/jq.err"
         return "$rc"
@@ -341,6 +361,7 @@ validate_values() {
     local number_re='^[0-9]+(\.[0-9]+)?$'
     local enum_re='^(pr-human-approval|agent-commits-per-slice|human-commits-only)$'
     while IFS= read -r line; do
+        line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r (gawk getline does not)
         # First-tab split, mirroring the old validate.awk and the renderer's
         # loadinto(): no tab -> skip; empty name -> skip.
         [[ $line == *$'\t'* ]] || continue
@@ -418,11 +439,6 @@ validate_values() {
 # stderr with the PARSE_ERROR prefix (L-9/slice 6c; the message text is jq's now).
 # These wrappers are reachable from user-supplied -Values/-Defaults input, not only
 # stack files.
-json_inputs=("$Map" "$Defaults" "$StackManifest")
-if [[ -n $Values ]]; then json_inputs+=("$Values"); fi
-for f in "${json_inputs[@]}"; do
-    json_no_nul "$f" || { printf '{"ok":false,"error":"JSON input contains a NUL byte: %s"}\n' "$(json_err_escape "$f")"; echo "JSON input contains a NUL byte: $f" >&2; exit 1; }
-done
 json_to_tsv "$Map" "$work/map.tsv" || { printf '{"ok":false,"error":"install map is not valid JSON: %s"}\n' "$(json_err_escape "$Map")"; echo "install map is not valid JSON: $Map" >&2; exit 1; }
 json_to_tsv "$Defaults" "$work/defaults.tsv" || { printf '{"ok":false,"error":"defaults file is not valid JSON: %s"}\n' "$(json_err_escape "$Defaults")"; echo "defaults file is not valid JSON: $Defaults" >&2; exit 1; }
 json_to_tsv "$StackManifest" "$work/stackmanifest.tsv" || { printf '{"ok":false,"error":"stack manifest is not valid JSON: %s"}\n' "$(json_err_escape "$StackManifest")"; echo "stack manifest is not valid JSON: $StackManifest" >&2; exit 1; }
@@ -442,6 +458,7 @@ fi
 # before.
 declare -A planMode=() planSrc=() planTgt=() planClass=()
 while IFS= read -r line; do
+    line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r (gawk getline does not)
     [[ $line == *$'\t'* ]] || continue
     path=${line%%$'\t'*}
     token=${line#*$'\t'}
