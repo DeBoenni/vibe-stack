@@ -566,11 +566,13 @@ EOF
         Assert-Equal 0 $hits.Count "empty-array idiom sites remain: $($hits -join '; ')"
     }
 
-    Test-Case 'CRLF template renders without \r\r corruption on a binary-reading awk (audit H-4)' {
-        # Git Bash's awk reads files in text mode (strips \r), which hides the \r\r corruption
-        # on Windows; Linux/WSL/macOS awks read binary and keep the \r. The gawk BINMODE=1
-        # wrapper below simulates a binary-reading awk. Fixture stack files are written LF by
-        # this test; only the template is CRLF — the input the engine must survive.
+    Test-Case 'CRLF template renders without \r\r corruption (audit H-4)' {
+        # H-4 regression pin, re-pointed at the bash renderer after the jq-only rewrite
+        # (plan Phase 2): the engine no longer reads templates through an external
+        # text-mode filter, so the CRLF contract is verified directly against the
+        # renderer — a CRLF template must render a non-.sh target with single-CRLF
+        # endings (no \r\r) and a .sh target with LF. Fixture stack files are written
+        # LF by this test; only the template is CRLF — the input the engine must survive.
         $fs = Join-Path $tmp2 'crlfstack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
@@ -586,18 +588,9 @@ EOF
             @{ source = 'scratch/x.template'; target = 'tool.sh'; mode = 'render'; class = 'template' }
         ) } | ConvertTo-Json -Depth 5 -Compress
         [System.IO.File]::WriteAllText($cmap, $mapJson, [System.Text.UTF8Encoding]::new($false))
-        $realAwk = (Invoke-BashArgs @('-c', 'command -v awk') | Out-String).Trim()
-        $wrapDir = Join-Path $tmp2 'binmode-awk'
-        New-Item -ItemType Directory -Path $wrapDir -Force | Out-Null
-        $wrapper = Join-Path $wrapDir 'awk'
-        $wrapperContent = "#!/usr/bin/env bash`n" + ('exec "{0}" -v BINMODE=1 "$@"' -f $realAwk) + "`n"
-        [System.IO.File]::WriteAllText($wrapper, $wrapperContent, [System.Text.UTF8Encoding]::new($false))
-        $null = Invoke-BashArgs @('-c', "chmod +x '$(ConvertTo-BashPath $wrapper)'") 2>&1 | Out-String
-        Assert-Equal 0 $LASTEXITCODE "chmod +x on the awk wrapper failed"
         $cproj = Join-Path $tmp2 'crlfproj'
         New-Item -ItemType Directory -Path $cproj -Force | Out-Null
-        $cmd = "export PATH='$(ConvertTo-BashPath $wrapDir)':`"`$PATH`"; exec bash '$(ConvertTo-BashPath $engine)' -StackRoot '$(ConvertTo-BashPath $fs)' -ProjectRoot '$(ConvertTo-BashPath $cproj)' -Map '$(ConvertTo-BashPath $cmap)'"
-        $out = Invoke-BashArgs @('-c', $cmd) 2>&1 | Out-String
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-ProjectRoot', $cproj, '-Map', $cmap) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "engine exit code. output: $out"
         $md = [System.IO.File]::ReadAllText((Join-Path $cproj 'out.md'))
         Assert-False ($md.Contains("`r`r")) "non-.sh target from a CRLF template contains \r\r: $($md -replace "`r", '<CR>' -replace "`n", '<LF>')"
@@ -613,8 +606,8 @@ EOF
         # The fix under test: EXIT-only cleanup trap plus trap 'exit 129' HUP /
         # 'exit 130' INT / 'exit 143' TERM.
         # The huge but VALID -Defaults file passes the engine's -f check (a FIFO would not)
-        # and json.awk parses it char-by-char for many seconds, giving a deterministic
-        # mid-render window in the staging phase.
+        # and jq needs many seconds to parse it, giving a deterministic mid-render
+        # window in the staging phase.
         $t = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-m3a-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Path $t | Out-Null
         try {
@@ -634,9 +627,15 @@ pid=$!
 # there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
 # ($2=PID, $3=PPID).
 kids_of() {
-  local out
-  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
-  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  local out='' pid='' ppid='' rest=''
+  while read -r pid ppid rest; do
+    [[ $ppid == "$1" ]] && out+="$pid "
+  done < <(ps -ax -o pid=,ppid= 2>/dev/null)
+  if [[ -z $out ]]; then
+    while read -r _uid pid ppid rest; do
+      [[ $ppid == "$1" ]] && out+="$pid "
+    done < <(ps -ef 2>/dev/null)
+  fi
   [[ -n $out ]] && printf '%s\n' $out
   return 0
 }
@@ -715,9 +714,15 @@ pid=$!
 # there is no pgrep/setsid on this Git Bash), so it falls back to ps -ef fields
 # ($2=PID, $3=PPID).
 kids_of() {
-  local out
-  out=$(ps -ax -o pid=,ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }')
-  [[ -z $out ]] && out=$(ps -ef 2>/dev/null | awk -v p="$1" '$3 == p { print $2 }')
+  local out='' pid='' ppid='' rest=''
+  while read -r pid ppid rest; do
+    [[ $ppid == "$1" ]] && out+="$pid "
+  done < <(ps -ax -o pid=,ppid= 2>/dev/null)
+  if [[ -z $out ]]; then
+    while read -r _uid pid ppid rest; do
+      [[ $ppid == "$1" ]] && out+="$pid "
+    done < <(ps -ef 2>/dev/null)
+  fi
   [[ -n $out ]] && printf '%s\n' $out
   return 0
 }
