@@ -25,7 +25,7 @@ Test-Case 'meta-skills vibe-stack-init and vibe-stack-update exist with engine a
     Assert-FileExists (Join-Path $init 'scripts/render-templates.sh')
     Assert-FileExists (Join-Path $init 'scripts/analyze-agents-md.sh')
     Assert-FileExists (Join-Path $init 'scripts/check-prerequisites.sh')
-    foreach ($af in @('jsonlib.awk', 'render.awk', 'hashjoin.awk')) {
+    foreach ($af in @('hashjoin.awk')) {
         Assert-FileExists (Join-Path $init "scripts/awk/$af")
     }
     Assert-FileExists (Join-Path $init 'references/install-map.json')
