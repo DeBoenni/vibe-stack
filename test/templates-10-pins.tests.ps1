@@ -573,6 +573,10 @@ EOF
         # renderer — a CRLF template must render a non-.sh target with single-CRLF
         # endings (no \r\r) and a .sh target with LF. Fixture stack files are written
         # LF by this test; only the template is CRLF — the input the engine must survive.
+        # The second template pins the stray-CR half of the contract (hardening plan
+        # Task 2, decision D2): a line ending \r\r\n must not render as \r\r\n — the
+        # extra CR is collapsed, so the output is still single-CRLF. Feeding only pure
+        # CRLF left the "no \r\r" assertion unable to fail.
         $fs = Join-Path $tmp2 'crlfstack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'skills/vibe-stack-init/references') -Force | Out-Null
@@ -582,10 +586,12 @@ EOF
             [System.IO.File]::WriteAllText((Join-Path $fs $f), $lf, [System.Text.UTF8Encoding]::new($false))
         }
         [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "alpha`r`nbeta`r`n", [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/y.template'), "gamma`r`r`ndelta`r`n", [System.Text.UTF8Encoding]::new($false))
         $cmap = Join-Path $tmp2 'crlf-map.json'
         $mapJson = @{ entries = @(
             @{ source = 'scratch/x.template'; target = 'out.md'; mode = 'render'; class = 'template' }
             @{ source = 'scratch/x.template'; target = 'tool.sh'; mode = 'render'; class = 'template' }
+            @{ source = 'scratch/y.template'; target = 'stray.md'; mode = 'render'; class = 'template' }
         ) } | ConvertTo-Json -Depth 5 -Compress
         [System.IO.File]::WriteAllText($cmap, $mapJson, [System.Text.UTF8Encoding]::new($false))
         $cproj = Join-Path $tmp2 'crlfproj'
@@ -597,6 +603,8 @@ EOF
         Assert-Equal "alpha`r`nbeta`r`n" $md 'non-.sh target keeps single-CRLF line endings'
         $sh = [System.IO.File]::ReadAllText((Join-Path $cproj 'tool.sh'))
         Assert-Equal "alpha`nbeta`n" $sh '.sh target is written with LF endings'
+        $stray = [System.IO.File]::ReadAllText((Join-Path $cproj 'stray.md'))
+        Assert-Equal "gamma`r`ndelta`r`n" $stray "a stray extra CR (line ending \r\r\n) collapses to a single CRLF: $($stray -replace "`r", '<CR>' -replace "`n", '<LF>')"
     }
 
     Test-Case 'M-3: SIGTERM mid-render exits 143 and writes no partial project (render-templates.sh)' {

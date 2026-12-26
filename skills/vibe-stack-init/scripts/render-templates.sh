@@ -405,7 +405,8 @@ validate_values() {
 # value of the form ref:defaults.json#path pulls the dotted path from
 # defaults.tsv (decoded too). SEEN/UNRESOLVED lines are appended to the log
 # file. If the rendered text contains \r\n the output lines are rejoined with
-# \r\n; LF-flag 1 strips all \r first. Output lines matching the
+# \r\n; a run of extra CRs collapses to one first, and LF-flag 1 strips all \r.
+# Output lines matching the
 # default-directive pattern are dropped. A quoted token that fails to decode
 # counts as UNRESOLVED (fail-closed) rather than aborting the render.
 declare -A rMap=() rSeen=() rUnresolved=() rDmap=() rVmap=() rEmap=()
@@ -638,6 +639,10 @@ render_job() {
     for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
     if [[ $rUnresolvedEmpty -eq 1 ]]; then logbuf+="UNRESOLVED"$'\t'$'\n'; fi
     if [[ -n $logbuf ]]; then printf '%s' "$logbuf" >> "$log"; fi
+    # A stray extra CR (a template line ending \r\r\n) must not survive as \r\r: collapse
+    # CR runs before the EOL decision, so the rejoin below sees one CR per line ending
+    # (H-4 contract; the old awk engine stripped one CR per line and never emitted \r\r).
+    while [[ $text == *$'\r\r'* ]]; do text=${text//$'\r\r'/$'\r'}; done
     crlf=0
     if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
     if [[ $LF == 1 ]]; then
