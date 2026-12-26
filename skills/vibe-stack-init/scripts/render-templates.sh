@@ -701,13 +701,52 @@ render_mark_leftovers() {
     done
 }
 
+# normalize_eol <lf-flag> <text> <out-var> — the single end-of-line contract: turn the
+# rendered text into the bytes to write. A CR that runs into a line ending collapses first
+# (a stray extra CR must not double the CRLF; a CR run mid-line is content and stays), then
+# every line is rejoined with the separator the file uses — CRLF when any line ends that way,
+# LF otherwise — and lf-flag 1 (= a *.sh target) strips every CR instead. Default-directive
+# lines are dropped on the way. Stripping every CR that precedes an LF equals the old engine's
+# per-line sub(/\r$/,"") because the text always ends with LF. Out-var must not collide with
+# the locals (lf, text, crlf, sep, parts, rest, line, tmp, __ne).
+normalize_eol() {
+    local lf=$1 text=$2 crlf=0 sep=$'\n' rest line tmp
+    local -a parts=()
+    local -n __ne=$3
+    while [[ $text == *$'\r\r\n'* ]]; do text=${text//$'\r\r\n'/$'\r\n'}; done
+    if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
+    if [[ $lf -eq 1 ]]; then
+        text=${text//$'\r'/}
+        crlf=0
+    fi
+    if [[ $crlf -eq 1 ]]; then sep=$'\r\n'; fi
+    if [[ $text == *$'\r'* ]]; then text=${text//$'\r\n'/$'\n'}; fi
+    if [[ $text != *default:* ]]; then
+        # No line can match the default-directive pattern: one whole-text op.
+        __ne=${text//$'\n'/$sep}
+        return 0
+    fi
+    # Drop directive lines (each takes its separator with it, like the old engine's
+    # continue) and rejoin; the final empty segment after the last LF contributes nothing,
+    # so the loop stops when the rest is consumed.
+    parts=()
+    rest=$text
+    while [[ -n $rest ]]; do
+        line=${rest%%$'\n'*}
+        rest=${rest:${#line}+1}
+        if [[ $line == *default:* ]] && render_is_directive "$line"; then continue; fi
+        parts+=("$line")
+    done
+    if [[ ${#parts[@]} -eq 0 ]]; then __ne=''; else printf -v tmp '%s'"$sep" "${parts[@]}"; __ne=$tmp; fi
+}
+
 # render_job <template> <output> <lf-flag> <logfile> — render one job: slurp,
-# extract comment defaults, overlay V then E, substitute to a fixpoint, log
-# SEEN/UNRESOLVED, force LF when asked, drop default-directive lines, write.
+# extract comment defaults, overlay V then E, substitute to a fixpoint, normalize the line
+# endings, log SEEN/UNRESOLVED, write.
 render_job() {
     local T=$1 O=$2 LF=$3 log=$4
-    local text='' line out sep newtext p s logbuf crlf stripped rest
-    local -a SL=() parts=()
+    local text='' out newtext p s logbuf
+    local -a SL=()
     rMap=() rSeen=() rUnresolved=() rUnresolvedEmpty=0
     # Slurp: mapfile splits the file into lines in one pass and the join
     # re-appends one \n per line, so the text always ends with \n. bash read
@@ -724,38 +763,7 @@ render_job() {
         if [[ $newtext == "$text" ]]; then break; fi
         text=$newtext
     done
-    # A stray extra CR (a template line ending \r\r\n) must not survive as \r\r: collapse
-    # CRs that run straight into a line ending, so the rejoin below sees one CR per line
-    # ending (H-4 contract; the old awk engine stripped one CR per line and never emitted
-    # \r\r). Only line endings are touched — a CR run mid-line is content, not a separator.
-    while [[ $text == *$'\r\r\n'* ]]; do text=${text//$'\r\r\n'/$'\r\n'}; done
-    crlf=0
-    if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
-    if [[ $LF == 1 ]]; then
-        text=${text//$'\r'/}
-        crlf=0
-    fi
-    if [[ $crlf -eq 1 ]]; then sep=$'\r\n'; else sep=$'\n'; fi
-    # Stripping every \r that precedes a \n equals awk's per-line sub(/\r$/,""):
-    # the text always ends with \n, so every line-trailing \r precedes a \n.
-    if [[ $text == *$'\r'* ]]; then stripped=${text//$'\r\n'/$'\n'}; else stripped=$text; fi
-    if [[ $stripped != *default:* ]]; then
-        # No line can match the default-directive pattern: one whole-text op.
-        out=${stripped//$'\n'/$sep}
-    else
-        # Drop directive lines (each takes its separator with it, like awk's
-        # continue) and rejoin; the final empty segment after the last \n
-        # contributes nothing, so the loop stops when the rest is consumed.
-        parts=()
-        rest=$stripped
-        while [[ -n $rest ]]; do
-            line=${rest%%$'\n'*}
-            rest=${rest:${#line}+1}
-            if [[ $line == *default:* ]] && render_is_directive "$line"; then continue; fi
-            parts+=("$line")
-        done
-        if [[ ${#parts[@]} -eq 0 ]]; then out=''; else printf -v out '%s'"$sep" "${parts[@]}"; fi
-    fi
+    normalize_eol "$LF" "$text" out
     # Strict cap: the 10-pass fixpoint can leave a placeholder behind (a chain deeper than
     # the cap, or a cycle). Anything still in the OUTPUT is recorded as UNRESOLVED, so the
     # existing abort fires — exit 1, nothing written — instead of writing a file with a live
