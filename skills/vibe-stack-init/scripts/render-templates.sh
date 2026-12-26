@@ -350,7 +350,7 @@ classof() {
         DEFAULT_BRANCH) __cls=refname ;;
         HOOK_TIMEOUTS) __cls=number ;;
         COMMIT_POLICY) __cls=enum ;;
-        FIXTURE_DIR_LIST|PROTECTED_DIR_LIST|EPHEMERAL_DIRS|FORBIDDEN_STAGED_FILE|FORBIDDEN_STAGED_FILE_NONASCII) __cls=sqsafe ;;
+        FIXTURE_DIR_LIST|READONLY_DIR_LIST|EPHEMERAL_DIRS|FORBIDDEN_STAGED_FILE|FORBIDDEN_STAGED_FILE_NONASCII) __cls=sqsafe ;;
         MERGE_POLICY|TEST_PERSONA|DISPLAY_NAME|INTERROGATOR_MODEL|INTERROGATOR_THINKING|ALLOWED_WRITE_PATHS) __cls=dqsafe ;;
         *) __cls=raw ;;
     esac
@@ -396,7 +396,7 @@ validate_values() {
             enum)
                 [[ $val =~ $enum_re ]] || { validate_fail "$name" "unknown commit policy"; return 1; } ;;
             sqsafe)
-                # L-17: TAB is rejected too — a decoded TAB in PROTECTED_DIR_LIST lands
+                # L-17: TAB is rejected too — a decoded TAB in READONLY_DIR_LIST lands
                 # in the rendered hook's TAB-separated rule lines and truncates patterns.
                 if [[ $val == *"'"* || $val == *$'\n'* || $val == *$'\r'* || $val == *$'\t'* ]]; then
                     validate_fail "$name" "single quote, tab or newline not allowed in this value"

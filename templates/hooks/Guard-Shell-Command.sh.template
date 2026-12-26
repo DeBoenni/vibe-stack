@@ -5,7 +5,7 @@
 #
 # The deny matrix is data-driven: generic defaults below, project-specific additions
 # rendered in from the FORBIDDEN_COMMAND_RULES value (one rule per line: <ERE pattern><TAB><reason>)
-# and read-only directories from {{PROTECTED_DIR_LIST}} (comma- or space-separated).
+# and read-only directories from {{READONLY_DIR_LIST}} (comma- or space-separated).
 # Patterns are ERE, matched case-insensitively; word boundaries are \< and \>.
 # (\b is not portable across GNU/BSD grep). Runs under bash (see docs/adr/ADR-002).
 #
@@ -28,7 +28,7 @@
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: FORBIDDEN_COMMAND_RULES =
-# default: PROTECTED_DIR_LIST =
+# default: READONLY_DIR_LIST =
 #
 # Payload: JSON on stdin with tool_input.command; deny = exit 0 + {"decision":"deny",...}.
 . "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
@@ -78,7 +78,7 @@ rules="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*(--force|(
 $rules"
 
 # read-only directories: deny writes into them (comma- or space-separated plain paths)
-IFS=', ' read -ra protectedDirs <<< '{{PROTECTED_DIR_LIST}}'
+IFS=', ' read -ra protectedDirs <<< '{{READONLY_DIR_LIST}}'
 for dir in "${protectedDirs[@]}"; do
     [[ -n $dir ]] || continue
     while [[ $dir == */ ]]; do dir=${dir%/}; done

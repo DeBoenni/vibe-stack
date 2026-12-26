@@ -20,7 +20,7 @@
 # never silently deny everything or nothing.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
-# default: PROTECTED_DIR_LIST =
+# default: READONLY_DIR_LIST =
 . "${BASH_SOURCE[0]%/*}/lib.sh" 2>/dev/null || exit 0
 
 # One json_load call reads tool_input.file_path (write_file and edit both carry
@@ -29,7 +29,7 @@ json_load tool_input file_path || exit 0
 fp=$JSON_file_path
 [[ -n $fp ]] || exit 0
 
-IFS=', ' read -ra roDirs <<< '{{PROTECTED_DIR_LIST}}'
+IFS=', ' read -ra roDirs <<< '{{READONLY_DIR_LIST}}'
 canonCwd=$(normalize_path ".") || exit 0
 deny='' warn='' listed=0 usable=0
 for dir in "${roDirs[@]}"; do

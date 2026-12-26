@@ -172,11 +172,12 @@ from `skills/vibe-stack-init/references/`, denied commands merely mentioning the
 path) are gone.
 
 **Known limitation — protected dirs must start with a word character (audit finding
-L-18, pre-existing, not a slice-8 regression).** A `PROTECTED_DIR_LIST` entry whose
+L-18, pre-existing, not a slice-8 regression).** A `READONLY_DIR_LIST` entry whose
 first character is a non-word character (`/abs/path`, `./rel`) renders fine (exit 0)
 but every generated rule is a no-op: the patterns anchor `\<` immediately before the
 dir, and a word boundary cannot match before a non-word character (measured on a fresh
-render at HEAD `174f0bb`: `PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
+render at HEAD `174f0bb`, when the placeholder was still named `PROTECTED_DIR_LIST`:
+`PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
 `cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaries
 this loudly — its Part 2b per-dir write samples FAIL (measured: suite rc=1,
 26 passed / 4 failed on such a render) — so a project configuring such a dir sees the

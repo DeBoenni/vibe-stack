@@ -181,15 +181,15 @@ try {
     # value must render and the rendered hooks must keep their deny/allow behavior on
     # the bash that exists here.
 
-    Test-Case 'L-14 pin: empty PROTECTED_DIR_LIST/FIXTURE_DIR_LIST values still render (exit 0)' {
-        $r = Render-S6cFull 'l14-render' @{ PROTECTED_DIR_LIST = ''; FIXTURE_DIR_LIST = '' }
+    Test-Case 'L-14 pin: empty READONLY_DIR_LIST/FIXTURE_DIR_LIST values still render (exit 0)' {
+        $r = Render-S6cFull 'l14-render' @{ READONLY_DIR_LIST = ''; FIXTURE_DIR_LIST = '' }
         Assert-Equal 0 $r.Exit "render with empty list values must succeed. output: $(Limit-S6cOut $r.Out)"
         Assert-True ($r.Out -match '"ok"\s*:\s*true') "render must report ok:true. output: $(Limit-S6cOut $r.Out)"
         Assert-FileExists (Join-Path $r.Proj '.vibe/hooks/Guard-Shell-Command.sh')
     }
 
     Test-Case 'L-14 pin: with empty list values the rendered Guard-Shell still denies a force push and allows git status (exit 0)' {
-        $r = Render-S6cFull 'l14-guard' @{ PROTECTED_DIR_LIST = ''; FIXTURE_DIR_LIST = '' }
+        $r = Render-S6cFull 'l14-guard' @{ READONLY_DIR_LIST = ''; FIXTURE_DIR_LIST = '' }
         Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
         $hook = Join-Path $r.Proj '.vibe/hooks/Guard-Shell-Command.sh'
         $h = Invoke-S6cHook $hook '{"tool_input":{"command":"git push --force origin main"}}'

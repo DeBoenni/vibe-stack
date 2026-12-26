@@ -77,8 +77,9 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
 5. Commit style, merge policy, and commit policy? (`COMMIT_STYLE`, `MERGE_POLICY`, `COMMIT_POLICY` — pr-human-approval / agent-commits-per-slice / human-commits-only; the guard hook enforces it)
 6. Which knowledge docs exist / should exist? (`KNOWLEDGE_MAP` — detect `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, `docs/graphs/`)
 7. What enters the project as untrusted input? (`UNTRUSTED_INPUTS`)
-8. Protected read-only dirs? (`PROTECTED_DIR_LIST`, e.g. `lib/, vendor/` — comma-separated;
-   trailing slashes are stripped by the rendered hook)
+8. Protected read-only dirs? (`READONLY_DIR_LIST`, e.g. `lib/, vendor/` — comma-separated;
+   trailing slashes are stripped by the rendered hook. The list feeds the `Guard-File-Write`
+   pre_tool hook, which denies write_file/edit calls into these dirs by path identity)
 9. Extra forbidden commands and forbidden staged-file patterns? (`FORBIDDEN_COMMAND_RULES` —
    one rule per line as `<ERE pattern><TAB><reason>`; `FORBIDDEN_PATTERN_LIST` — a single line:
    one ERE, or comma-separated patterns (the rendered hook splits commas into one ERE per line);
@@ -148,6 +149,10 @@ re-run. Use `-DryRun` first if unsure.
    deny/allow payloads. Wire it into the project's own test suite (`TEST_COMMAND`) too.
 3. Smoke one hook by hand: pipe `{"tool_input":{"command":"git push --force origin main"}}`
    into `bash .vibe/hooks/Guard-Shell-Command.sh` and confirm `{"decision":"deny",...}`.
+4. Gitignore the runtime audit log: the `guard-shell-audit` hook appends one line per
+   protected-dir mention to `.vibe/guard-audit.log`, and the stack ships no `.gitignore`
+   template — add `.vibe/guard-audit.log` (or `*.log`) to the project's `.gitignore` so the
+   log never reaches a commit.
 
 ## 7. Report
 
