@@ -135,7 +135,7 @@ StackManifest=$StackRoot/stack/manifest.json
 # error-message interpolation downstream (defense in depth; the paths reach jq
 # as quoted argv and error JSON via json_err_escape, but the TSV consumers
 # split on TAB/newline).
-for p in "$Map" "$Defaults" "$StackManifest" ${Values:+"$Values"}; do
+for p in "$Map" "$Defaults" "$StackManifest" "${Values:+"$Values"}"; do
     case $p in
         *$'\t'*|*$'\n'*|*$'\r'*) echo "input path contains a control character: $p" >&2; exit 2 ;;
     esac
@@ -421,7 +421,8 @@ validate_values() {
 # jobs. Resolution order per job: comment defaults (# default: NAME = value —
 # the char before 'default:' must not be [A-Za-z0-9_], so mydefault: does not
 # count), then values.tsv, then extra.tsv. Substitution runs to a fixpoint (max
-# 10 passes) so values may themselves contain {{OTHER}} placeholders. :sq and
+# 10 passes) so values may themselves contain {{OTHER}} placeholders; a placeholder
+# still present after the cap is logged UNRESOLVED (the abort then fires). :sq and
 # :toml escape the substituted value; any other marker, an unknown name or an
 # undecodable token leaves the placeholder in place and logs UNRESOLVED. A
 # value of the form ref:defaults.json#path pulls the dotted path from
@@ -633,6 +634,35 @@ render_pass() {
     __rp=$out$text
 }
 
+# render_mark_leftovers <text> — detection only, no substitution: record every
+# placeholder still in the text as UNRESOLVED. A well-formed {{NAME}} or
+# {{NAME:marker}} records its name, any other token records the token itself, and a
+# '{{' with no closing '}}' records '{{' (the same classification render_pass uses,
+# so the log stays consistent with a mid-pass UNRESOLVED).
+render_mark_leftovers() {
+    local text=$1 prefix seg token name
+    while [[ $text == *"{{"* ]]; do
+        prefix=${text%%"{{"*}
+        seg=${text:${#prefix}+2}
+        if [[ $seg != *"}}"* ]]; then
+            rUnresolved['{{']=1
+            text=$seg
+            continue
+        fi
+        token=${seg%%"}}"*}
+        text=${seg:${#token}+2}
+        name=$token
+        if [[ $token == *:* ]]; then name=${token%%:*}; fi
+        if [[ -n $name && $name != *[!A-Z0-9_]* ]]; then
+            rUnresolved[$name]=1
+        elif [[ -n $token ]]; then
+            rUnresolved[$token]=1
+        else
+            rUnresolvedEmpty=1
+        fi
+    done
+}
+
 # render_job <template> <output> <lf-flag> <logfile> — render one job: slurp,
 # extract comment defaults, overlay V then E, substitute to a fixpoint, log
 # SEEN/UNRESOLVED, force LF when asked, drop default-directive lines, write.
@@ -656,6 +686,11 @@ render_job() {
         if [[ $newtext == "$text" ]]; then break; fi
         text=$newtext
     done
+    # Strict cap (hardening plan Task 5, decision D1): the cap can leave a placeholder
+    # behind (a chain deeper than the cap, or a cycle). What is left is recorded as
+    # UNRESOLVED so the existing abort fires — exit 1, nothing written — which is what the
+    # header contract promises. No shipped template reaches the cap (golden-diff 9/9).
+    if [[ $text == *"{{"* ]]; then render_mark_leftovers "$text"; fi
     logbuf=''
     for s in "${!rSeen[@]}"; do logbuf+="SEEN"$'\t'"$s"$'\n'; done
     for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
