@@ -9,11 +9,12 @@
 # hooks.toml <-> hook script references (+ lib.sh), paths named in the AGENTS.md knowledge
 # map, no unresolved placeholders in rendered files.
 # Part 2 (from the project's guard placeholders): hook behavior against sample payloads —
-# deny samples must be denied, allow samples must pass. Parts 2b-2c (below) additionally
-# pin the protected read-only dir contract per dir; their skip contract: a note is
-# printed (no assertions) only when the list renders empty or the hook line is
-# absent; degenerate values that yield zero usable dirs (whitespace-only, slash-only)
-# fail the sampling assert loudly — a canary for a hook that silently protects nothing.
+# deny samples must be denied, allow samples must pass. Parts 2b-2c and 2e (below)
+# additionally pin the protected read-only dir contract per dir; their skip contract: a
+# note is printed (no assertions) only when the list renders empty or the hook line is
+# absent. Degenerate values that yield zero usable dirs (whitespace-only, slash-only)
+# fail the sampling assert loudly in 2b/2c — a canary for a hook that silently protects
+# nothing.
 #
 # The .vibe/ directory is OPTIONAL: when it is absent, this prints 0 tests and exits 0,
 # so repo exports without the AI config stay green.
@@ -539,6 +540,108 @@ if [[ -f $hooksDir/floor-guard.mjs ]] && command -v node >/dev/null 2>&1; then
     rm -rf "$fgdir2" "$fgrepo"
 else
     echo 'note: no .vibe/hooks/floor-guard.mjs or no node on PATH — floor-guard behavior pins skipped'
+fi
+
+# ---- Part 2e: option E shell rule (prove-it-or-allow, ADR-011 D3/D5) ---------
+# Added at plan Phase 4 Task 4.2 (admitted at Task 4.1 with zero measured false
+# positives on the 78-row matrix): on the allow path of the command-shaped rules,
+# Guard-Shell-Command denies only PROVEN literal cwd-anchored write targets into
+# the configured read-only dirs; ANY ambiguity allows. Pins per configured dir:
+# key true positives (cp/mv/rm/tee/echo-redirect) DENY; key ambiguity shapes
+# (cd segment, $ substitution, glob, quoted target, path-qualified verb,
+# set-content -Value flag confusion) ALLOW; the size-cap row ALLOWs (skip-on-cap —
+# under the cap the same shape DENIES, per the true positives above). The dir
+# list is extracted from the rendered hook (fail-loud skip contract per the
+# header); pins run a COPY of hook + lib.sh from a temp project-root cwd, so
+# relative dirs resolve against the hook cwd on both sides of the comparison.
+oeLine=$(grep -m1 "dirs_raw='" "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null || true)
+if [[ -n $oeLine ]]; then
+    if [[ $oeLine == *"dirs_raw=''"* ]]; then
+        echo 'note: READONLY_DIR_LIST rendered empty — option E samples skipped'
+    else
+        oeList=$(printf '%s' "$oeLine" | sed -n "s/.*dirs_raw='\([^']*\)'.*/\1/p")
+        if [[ -z $oeList ]]; then
+            bad 'option E dir list extracts from the rendered hook' "unparseable line: $oeLine"
+        else
+            IFS=', ' read -ra testOeDirs <<< "$oeList"
+            oe_probe() { # <command> -> prints D (deny) or A (allow); uses $orun/$ohook
+                local payload out
+                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$1")")
+                out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null)
+                if is_deny "$out"; then printf 'D'; else printf 'A'; fi
+            }
+            oed=0
+            firstOeDir=''
+            for pd in "${testOeDirs[@]}"; do
+                [[ -n $pd ]] || continue
+                while [[ $pd == */ || $pd == *\\ ]]; do pd=${pd%?}; done
+                [[ -n $pd ]] || continue
+                [[ -n $firstOeDir ]] || firstOeDir=$pd
+                oed=$((oed + 1))
+                orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
+                mkdir -p "$orun/.vibe/hooks" "$orun/proj"
+                cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
+                ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
+                for sample in "cp /tmp/x $pd/probe.md" "mv /tmp/x $pd/probe.md" "rm $pd/probe.md" "tee $pd/probe.md" "echo hi > $pd/probe.md"; do
+                    r=$(oe_probe "$sample")
+                    if [[ $r == D ]]; then
+                        ok "option E dir '$pd': proven literal write DENIES ($sample)"
+                    else
+                        bad "option E dir '$pd': proven literal write DENIES ($sample)" "got allow"
+                    fi
+                done
+                for sample in "cd sub && cp /tmp/x ../$pd/probe.md" "cp /tmp/x \$HOME/$pd/probe.md" "cp /tmp/x $pd/*" "cp /tmp/x '$pd/probe.md'" "/bin/cp /tmp/x $pd/probe.md" "set-content -Path /tmp/y -Value $pd/"; do
+                    r=$(oe_probe "$sample")
+                    if [[ $r == A ]]; then
+                        ok "option E dir '$pd': ambiguity ALLOWS ($sample)"
+                    else
+                        bad "option E dir '$pd': ambiguity ALLOWS ($sample)" "got deny"
+                    fi
+                done
+                rm -rf "$orun"
+            done
+            assert_eq 'option E samples ran for at least one configured dir' "1" "$([ "$oed" -gt 0 ] && echo 1 || echo 0)"
+            # Size cap with skip-on-cap (D4/D6): an over-cap command is not decided
+            # (ALLOW); the same shape under the cap DENIES (true positives above).
+            if [[ -n $firstOeDir ]]; then
+                printf -v oelong '%*s' 262200 ''
+                orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
+                mkdir -p "$orun/.vibe/hooks" "$orun/proj"
+                cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
+                ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
+                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "${oelong}cp /tmp/x $firstOeDir/probe.md")")
+                out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out"; then
+                    ok 'option E: an over-cap command skips (ALLOW, skip-on-cap)'
+                else
+                    bad 'option E: an over-cap command skips (ALLOW, skip-on-cap)' "rc=$rc out=$out"
+                fi
+                rm -rf "$orun"
+            fi
+            # Degenerate-entry canary (Phase 4 follow-up fix; mirrors
+            # Guard-File-Write's contract): hand-edit a COPY of the hook (never
+            # the rendered hook) to an all-degenerate list — every write must
+            # ALLOW and the loud 'NO directory is protected' canary must fire.
+            # Red-green: the pre-fix hook DENIED this probe ('.' proved every
+            # target under cwd — measured: dirs='.' + 'cp /tmp/x references/y'
+            # -> deny "'.' is protected").
+            orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
+            mkdir -p "$orun/.vibe/hooks" "$orun/proj"
+            cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
+            ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
+            sed -i "s/^dirs_raw='.*'$/dirs_raw='.'/" "$ohook"
+            payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "cp /tmp/x probe.md")")
+            out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
+            if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'"system_message"'* ]] && [[ $out == *'NO directory is protected'* ]]; then
+                ok 'option E: an all-degenerate dir list allows everything and fires the canary'
+            else
+                bad 'option E: an all-degenerate dir list allows everything and fires the canary' "rc=$rc out=$out"
+            fi
+            rm -rf "$orun"
+        fi
+    fi
+else
+    echo 'note: rendered shell hook has no dirs_raw line (older hook shape) — option E samples skipped'
 fi
 
 finish
