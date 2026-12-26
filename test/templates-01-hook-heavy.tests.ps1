@@ -8,122 +8,100 @@ $reducedMapAudit = Join-Path $tmp2 'reduced-map-audit.json'
 $reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 
 try {
-    Test-Case 'slice 8: protected-dir rule matches the write target, not any path (read ALLOW, write DENY)' {
-        # Audit slice-1 residual, fix slice 8 (status + measured red-green evidence:
-        # docs/analyses/bash-project-surface-audit.md "Fix status — slice 8"; design
-        # record: docs/adr/ADR-007-protected-dir-write-targets.md). Pre-fix the
-        # protected-dir rule text-matched ANY write-verb command whose string
-        # contained the protected path anywhere — source or target — denying
-        # legitimate reads from skills/vibe-stack-init/references/ and commands that
-        # merely mentioned the path (reproduced live on this branch: a cp read from
-        # skills/vibe-stack-init/references/ into /tmp was denied). The fix under
-        # test: the rule matches the write TARGET per verb class — cp/copy last
-        # operand of the segment (tail anchor ignores trailing flags, redirections,
-        # comments) plus target-directory flag rules split per verb family (GNU cp:
-        # -t / bundled short flags ending in t / --target-directory and its
-        # prefixes / literal -destination for the PS cp alias, verb cp|copy;
-        # PowerShell copy family: -Destination and its prefixes, anchored \<copy\>
-        # covering the copy alias and Copy-Item) — so cp's own -d (no-dereference)
-        # read stays ALLOW while PowerShell alias writes DENY; mv/delete verbs and
-        # tee/set-content/...: any operand; echo: redirection target only. Four
-        # review rounds (security-auditor + code-reviewer) verified the vectors
-        # below; the cp -D… PS-alias prefix forms are an ACCEPTED residual
-        # (human decision 2026-12-22, ADR-007 D3) — reachable only via embedded
-        # PowerShell and ambiguous with the pinned GNU cp -d read under
-        # case-insensitive matching.
-        $proj = Join-Path $tmp2 's8-protected-target'
+
+    Test-Case 'Phase 3 anti-over-deletion: eval/iex variants still deny' {
+        # Plan Phase 3 Task 3.2 (docs/plans/guard-shell-protection/plan.md): the reshape
+        # removes the protected-dir ERE block from Guard-Shell-Command.sh.template, and
+        # the command-shaped rules must survive the trim. Regression guard, green before
+        # and after the removal: every sample below denies today through the
+        # generic-defaults heredoc rule
+        #   \<Invoke-Expression\>|(^|[;&|])[[:space:]]*iex([[:space:]]|$)|\<eval[[:space:]]+
+        # which sits OUTSIDE the block being removed. Rendered WITHOUT a values file on
+        # purpose — the rule is a generic default, independent of READONLY_DIR_LIST, so
+        # the pin keeps its meaning once the placeholder leaves the template. Bare
+        # eval/iex samples are pinned nowhere else (defaults.json deny_shell_samples
+        # carries only an Invoke-Expression sample). Deny = exit 0 + stdout JSON (hooks
+        # fail open). The 'eval \$x' sample additionally proves the payload helper's
+        # backslash wire-escaping on a deny path — a malformed payload would fail open
+        # silently (lib.sh json_load L-1) and no deny would appear.
+        $proj = Join-Path $tmp2 'p3-eval-iex'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
-        $vals = Join-Path $tmp2 's8-protected-values.json'
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
+        $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
+        Assert-FileExists $hook
+        $invokeHook = {
+            param([string]$Cmd)
+            # JSON wire escaping, backslashes first then quotes: an inline build that
+            # escapes only quotes leaves a backslash unescaped, and a malformed payload
+            # fails open SILENTLY (lib.sh json_load L-1) — no deny, no warning.
+            $wire = $Cmd.Replace('\', '\\').Replace('"', '\"')
+            $payload = '{"tool_input":{"command":"' + $wire + '"}}'
+            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
+            return @{ Out = $o; Exit = $LASTEXITCODE }
+        }
+        foreach ($cmd in @(
+            'eval $x',
+            'Eval $x',
+            'iex $x',
+            'echo hi && iex $x',
+            'Invoke-Expression ''$x''',
+            'eval \$x'
+        )) {
+            $r = & $invokeHook $cmd
+            Assert-Equal 0 $r.Exit "hook must exit 0 (deny travels in stdout JSON): '$cmd'. output: $($r.Out)"
+            Assert-True ($r.Out -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $($r.Out)"
+        }
+    }
+
+    Test-Case 'Phase 3: reads from protected dirs ALLOW through every path' {
+        # Plan Phase 3 Task 3.2: once the protected-dir ERE block leaves the shell guard
+        # (Task 3.1), read-style commands touching a protected dir must ALLOW through
+        # every spelling family. This carries the read-ALLOW half of the slice-8 case,
+        # which Task 3.1 deletes. Green before and after: reads always allowed (the
+        # ADR-007 write-target rules never matched read verbs), and after the trim the
+        # shell hook no longer decides paths at all. Rendered WITH
+        # READONLY_DIR_LIST='references/' — the same values-carrying render the removed
+        # block used; an unreferenced values key does not fail the render (measured on
+        # this engine), so the pin survives the placeholder's removal. The 'rm -rf /'
+        # liveness control proves the rendered hook still decides through the same
+        # payload helper — without it every allow below could pass vacuously on a silent
+        # fail-open (a malformed payload or broken render exits 0 with no output). It is
+        # a command-shaped rule Task 3.2 keeps, so the control stays green after the trim.
+        $proj = Join-Path $tmp2 'p3-reads'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $tmp2 'p3-reads-values.json'
         @{ READONLY_DIR_LIST = 'references/' } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Command.sh'
         Assert-FileExists $hook
-        $denyCmds = @(
-            'cp /tmp/probe.json references/probe.json',
-            'cp /tmp/probe.json references/probe.json && echo done',
-            'cp /tmp/probe.json references/',
-            'cp /tmp/probe.json references/probe.json -v',
-            'cp /tmp/probe.json references/probe.json 2>&1',
-            'cp /tmp/probe.json references/probe.json > /tmp/log',
-            'cp /tmp/probe.json references/probe.json # comment',
-            'cp -t references/ /tmp/probe.json',
-            'cp --target-directory=references/ /tmp/probe.json',
-            'cp -vt references/ /tmp/probe.json',
-            'cp --t references/ /tmp/probe.json',
-            'cp --target references/ /tmp/probe.json',
-            'Copy-Item -Destination references/probe.json /tmp/probe.json',
-            'Copy-Item -D references/probe.json /tmp/probe.json',
-            'copy -Destination references/probe.json /tmp/probe.json',
-            'copy -D references/probe.json /tmp/probe.json',
-            'copy -t references/ /tmp/probe.json',
-            'cp -Destination references/probe.json /tmp/probe.json',
-            'powershell -Command "copy -Destination references/probe.json /tmp/probe.json"',
-            'mv /tmp/probe.json references/probe.json',
-            'mv references/probe.json /tmp/probe.json',
-            'rm references/probe.json',
-            'rm -rf references/probe.json',
-            'echo probe > references/probe.md',
-            'echo probe >> references/probe.md',
-            'tee references/probe.md'
-        )
-        foreach ($cmd in $denyCmds) {
-            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
+        $cwdBash = ConvertTo-BashPath $proj
+        $isWinPS = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+        $invokeHook = {
+            param([string]$Cmd)
+            $wire = $Cmd.Replace('\', '\\').Replace('"', '\"')
+            $payload = '{"tool_input":{"command":"' + $wire + '"}}'
             $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-            Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
+            return @{ Out = $o; Exit = $LASTEXITCODE }
         }
-        # Note the -tv/-vt pair (GNU getopt bundling, verified against real cp):
-        # -tv makes -t's argument the literal "v" (references/ becomes a source →
-        # read → ALLOW, pinned below); -vt lets -t consume the next argv
-        # (references/ is the target → write → DENY, pinned in $denyCmds).
+        $r = & $invokeHook 'rm -rf /'
+        Assert-Equal 0 $r.Exit "hook must exit 0 (deny travels in stdout JSON). output: $($r.Out)"
+        Assert-True ($r.Out -match '"decision"\s*:\s*"deny"') "liveness control must DENY ('rm -rf /'), got: $($r.Out)"
         $allowCmds = @(
-            'cp skills/vibe-stack-init/references/defaults.json /tmp/probe.json',
-            'cp references/defaults.json /tmp/probe.json',
-            'cp references/a.json /tmp/b.json && echo done',
-            'cp references/probe.json -v /tmp/probe.json',
-            'cp references/probe.json /tmp/probe.json > /tmp/log',
-            'cp /tmp/probe.json references/probe.json -v /tmp/other.json',
-            'cp --verbose references/probe.json /tmp/probe.json',
-            'cp -d references/probe.json /tmp/probe.json',
-            'cp -tv references/ /tmp/probe.json',
-            'Copy-Item references/probe.json -Destination /tmp/probe.json',
-            'echo "vendored material lives in references/" > /tmp/notes.md',
-            'echo references/probe.md',
-            'cat references/defaults.json',
-            'grep foo references/x | tee /tmp/out',
-            'cp /tmp/probe.json /tmp/out.json',
-            'git status'
+            'cat references/x',          # plain
+            'cat ./references/x',        # dot-slash
+            'cat sub/../references/x',   # dot-dot collapse
+            "cat $cwdBash/references/x", # absolute MSYS form
+            'cat references\x'           # backslash separator (wire-escaped by the helper)
         )
+        # case variant: a read of the same dir only where the filesystem folds case
+        if ($isWinPS) { $allowCmds += 'Cat References/X' }
         foreach ($cmd in $allowCmds) {
-            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
-            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "benign command must pass: '$cmd', got: $o"
+            $r = & $invokeHook $cmd
+            Assert-Equal 0 $r.Exit "hook must exit 0 (no crash-fail-open) on read probe: '$cmd'"
+            Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "read from the protected dir must ALLOW: '$cmd', got: $($r.Out)"
         }
-        # Documented-residual pins (ADR-007 D3): these ALLOW on purpose — a future
-        # "fix" must not silently change the documented contract. Bare-dir target
-        # (pre-existing gap: the patterns require a slash after the dir name), attached
-        # -tDIR (pre-existing word-boundary gap: \<DIR needs a non-word char before
-        # DIR; the old rule had the same gap), cpi alias forms (pre-existing gap:
-        # the old rule's verb list never included cpi; measured OLD=ALLOW), and the
-        # cp -D… PS-alias prefix forms (residual ACCEPTED by human decision
-        # 2026-12-22, ADR-007 D3: real writes only via embedded PowerShell,
-        # ambiguous with the pinned GNU cp -d read under case-insensitive matching;
-        # t-ending prefixes like cp -Dest accidentally DENY, fail-closed).
-        foreach ($cmd in @('cp /tmp/probe.json references', 'cp -treferences/ /tmp/probe.json', 'cpi -Destination references/probe.json /tmp/probe.json', 'cpi -D references/probe.json /tmp/probe.json', 'cp -D references/probe.json /tmp/probe.json', 'cp -De references/probe.json /tmp/probe.json')) {
-            $payload = '{"tool_input":{"command":"' + ($cmd -replace '"', '\"') + '"}}'
-            $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-            Assert-False ($o -match '"decision"\s*:\s*"deny"') "documented residual must stay ALLOW: '$cmd', got: $o"
-        }
-        # Multi-line residual (ADR-007 D3): patterns are stored one per line and cannot
-        # contain a literal newline. json_load truncates the decoded command at the
-        # first line (the pre-ADR-008 jq-path behavior, kept for deny-matrix parity),
-        # so the line-1 write still DENies; a jq-less runtime fails open before any
-        # rule runs (ADR-008 D2), so the old awk-path multi-line residual is moot.
-        # The payload carries a literal \n so JSON decodes it to a real newline.
-        $mlCmd = 'cp /tmp/probe.json references/probe.json\necho done'
-        $payload = '{"tool_input":{"command":"' + ($mlCmd -replace '"', '\"') + '"}}'
-        $o = $payload | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
-        Assert-True ($o -match '"decision"\s*:\s*"deny"') "json_load truncates at line 1 — the line-1 write must DENY, got: $o"
     }
 
     Test-Case 'slice 10 M-9: guard-shell force-push rule is separator-safe' {

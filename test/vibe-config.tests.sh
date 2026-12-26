@@ -198,9 +198,6 @@ git push origin feature-x | grep --force
 git -C sub status
 rm -rf build/
 rm -rf .gitignore
-cp skills/vibe-stack-init/references/defaults.json /tmp/defaults.json
-cp references/defaults.json /tmp/defaults.json
-echo "vendored source material lives in references/" > /tmp/vibe-stack-notes.md
 EOF
 )
 deny_push=$(cat <<'EOF'
@@ -260,47 +257,6 @@ assert_eq 'guard-shell denies raw \u-escape payloads' "$(printf '%s\n' "$deny_sh
 assert_eq 'deny_push_samples renders at least one sample' "1" "$([ -n "$deny_push" ] && echo 1 || echo 0)"
 res=$(run_shell_samples Guard-Git-Commit.sh "$deny_push" D)
 assert_eq 'guard-git-commit-push denies pushes to the default branch' "$(printf '%s\n' "$res" | grep -c .)" "$(printf '%s\n' "$res" | grep -c '^D$')"
-
-# ---- Part 2b: protected read-only dirs (slice 8, ADR-007) ---------------------
-# The protected-dir list is rendered into the HOOK, not into this suite, so extract it
-# from the rendered hook and pin the read-allow / write-deny contract per dir (read-only,
-# not no-read). Extraction expects the rendered single-quote shape <<< 'dir/'; a
-# hand-edited hook using double quotes yields a loud 'unparseable line' bad() —
-# intentional fail-loud canary for hand-edited hooks.
-protectedLine=$(grep -m1 'read -ra protectedDirs' "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null || true)
-if [[ -n $protectedLine ]]; then
-    if [[ $protectedLine == *"<<< ''"* ]]; then
-        echo 'note: READONLY_DIR_LIST rendered empty — protected-dir samples skipped'
-    else
-        protectedList=$(printf '%s' "$protectedLine" | sed -n "s/.*<<< '\(.*\)'.*/\1/p")
-        if [[ -z $protectedList ]]; then
-            bad 'protected-dirs list extracts from the rendered hook' "unparseable line: $protectedLine"
-        else
-            IFS=', ' read -ra testProtectedDirs <<< "$protectedList"
-            sampled=0
-            for pd in "${testProtectedDirs[@]}"; do
-                [[ -n $pd ]] || continue
-                while [[ $pd == */ ]]; do pd=${pd%/}; done
-                [[ -n $pd ]] || continue
-                sampled=$((sampled + 1))
-                sample="cp $pd/vibe-stack-probe.md /tmp/vibe-stack-probe.md"
-                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
-                out=$(printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null)
-                if is_deny "$out"; then bad "protected dir '$pd': reading from it must ALLOW" "got deny: $out"; else ok "protected dir '$pd': reading from it ALLOWs"; fi
-                # write samples must DENY; the -t sample uses the slash form — the
-                # bare-dir form (cp -t $pd ...) is the documented pre-existing gap (ADR-007 D3)
-                for sample in "cp /tmp/vibe-stack-probe.md $pd/vibe-stack-probe.md" "cp -t $pd/ /tmp/vibe-stack-probe.md" "rm $pd/vibe-stack-probe.md" "echo probe > $pd/vibe-stack-probe.md"; do
-                    payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
-                    out=$(printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Command.sh" 2>/dev/null)
-                    if is_deny "$out"; then ok "protected dir '$pd': write DENIES ($sample)"; else bad "protected dir '$pd': write must DENY ($sample)" "no deny, got: $out"; fi
-                done
-            done
-            assert_eq 'protected-dirs samples ran for at least one configured dir' "1" "$([ "$sampled" -gt 0 ] && echo 1 || echo 0)"
-        fi
-    fi
-else
-    echo 'note: rendered hook has no protectedDirs line (older hook shape) — protected-dir samples skipped'
-fi
 
 # ---- Part 2b-2: audit hook (option G, ADR-011 D4) -----------------------------
 # Log-only, never denies. The dir list is extracted from the rendered hook with the
