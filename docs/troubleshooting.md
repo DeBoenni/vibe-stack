@@ -65,3 +65,11 @@ no diff when nothing changed), then `pwsh -NoProfile -File test/run-tests.ps1` â
 from Git Bash (see the entry above). The suite covers
 skill frontmatter, cross-reference integrity, manifest sha256, template rendering (including
 "no project-specific content ships from `stack/`") and the no-Cursor-residue rule.
+
+## Repo-side: timing-sensitive tests fail while another suite runs
+
+Run one full suite per machine or worktree at a time. Fixtures use GUID-unique temp paths, so
+runs never collide on files, but the signal-handling, process-tree and truncation tests have
+timing margins that two concurrent runs exceed under load: they fail with symptoms unrelated
+to the change (`exit 143` not observed, a truncated file still complete, a hook timing out).
+Re-run on a quiet machine before investigating; the failure is the load, not the diff.

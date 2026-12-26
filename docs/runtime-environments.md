@@ -111,6 +111,14 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).
 - **Line endings:** the render engine writes `*.sh` targets with LF (a CRLF shebang/interpreter
   line breaks under bash); the repo pins this with `.gitattributes` (`*.sh text eol=lf`).
+- **Render-engine speed on MSYS.** A full render of the shipped install map (136 files) takes
+  roughly 1.6 s with the pre-rewrite awk engine and roughly 2.1 s with the jq-only bash engine
+  on Git Bash/MSYS (interleaved A/B, warmup plus 5 pairs, medians 1.6 s vs 2.1 s, ranges
+  1549–1770 ms vs 2076–2155 ms on a 20-core Windows host, measured 2026-12; the spread is
+  host load, and an earlier run of the same harness measured 2.6–2.8 s for the new engine).
+  The ~30% gap is the accepted cost of dropping awk (bash line processing is the limiter, not
+  jq). Per-platform reference: **no Linux numbers yet** — measuring them needs jq in WSL
+  (`apt-get install -y jq`), so they are not recorded here rather than quoted from MSYS.
 - **Regexes:** ERE only, case-insensitivity via `grep -i` or `[[ =~ ]]` (both ERE), word
   boundaries via `\<`/`\>` (GNU and BSD grep both support these; `\b` does not work on macOS).
 - **Repo tooling (this repo): ps1** under `test/`, run with
