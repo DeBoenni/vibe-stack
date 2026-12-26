@@ -510,6 +510,53 @@ A demo tool.
         Assert-False (@($j2.PSObject.Properties.Name) -contains 'error') 'unresolved shape has no error key'
     }
 
+    Test-Case 'a placeholder that survives on a dropped directive line still aborts (no silent loss)' {
+        # interrogator finding: directive-shaped lines are dropped AFTER substitution, so a
+        # value that introduces a placeholder on the LAST pass (here: the 10th link of a
+        # chain) lands a placeholder on a line that is then discarded — no pass ever sees it,
+        # the leftover scan only saw the written text, and the render reported success while
+        # breaking the header's "no {{NAME}} may remain" promise. Dropped lines are scanned.
+        $defs = Join-Path $p0 'defaults-dropped.json'
+        $chain = New-Object System.Text.StringBuilder
+        [void]$chain.Append('{')
+        for ($i = 1; $i -le 9; $i++) { [void]$chain.Append("`"c$i`":`"{{X$($i+1)}}`",") }
+        [void]$chain.Append('"c10":"MID\n# default: G = {{X11}}\nEND"}')
+        [System.IO.File]::WriteAllText($defs, $chain.ToString(), [System.Text.UTF8Encoding]::new($false))
+        $tpl = New-Object System.Text.StringBuilder
+        for ($i = 1; $i -le 10; $i++) { [void]$tpl.Append("# default: X$i = ref:defaults.json#c$i`n") }
+        [void]$tpl.Append("start {{X1}} end`n")
+        Write-P0Template 'dropped.template' $tpl.ToString()
+        $map = Write-P0Map 'map-dropped.json' 'dropped.template'
+        $proj = Join-Path $p0 'proj-dropped'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $defs, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "a placeholder on a dropped directive line must abort. output: $out"
+        Assert-True ($out -match 'X11') "the abort must name the placeholder. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
+    }
+
+    Test-Case 'a template whose last line ends with a bare CR renders LF (no manufactured CRLF)' {
+        # interrogator finding: the slurp joins lines with LF, so a final line ending in a
+        # bare CR (no LF) looked like a CRLF ending and flipped every line to CRLF, where the
+        # pre-rewrite engine stripped the line-trailing CR and wrote LF (verified against the
+        # old engine). The content CR at EOF is dropped, the file stays LF.
+        $fs = Join-Path $tmp2 'trailcr-stack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/t.template'), "l1`nl2`nl3`r", [System.Text.UTF8Encoding]::new($false))
+        $tmap = Join-Path $tmp2 'trailcr-map.json'
+        @{ entries = @(
+            @{ source = 'scratch/t.template'; target = 'out.txt'; mode = 'render'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $tmap
+        $tproj = Join-Path $tmp2 'trailcr-proj'
+        New-Item -ItemType Directory -Path $tproj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $fs, '-Defaults', (Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json'), '-ProjectRoot', $tproj, '-Map', $tmap) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "the render must succeed. output: $out"
+        $bytes = [System.IO.File]::ReadAllText((Join-Path $tproj 'out.txt'))
+        Assert-Equal "l1`nl2`nl3`n" $bytes "a bare CR at EOF must not flip the file to CRLF: $($bytes -replace "`r", '<CR>' -replace "`n", '<LF>')"
+    }
+
     Test-Case 'install-map targets and sources cannot escape their roots (path containment)' {
         # security-auditor findings (hardening plan Task 3): a target is joined to the
         # staging dir and to the project root and a source to the stack root, then handed to
@@ -526,6 +573,8 @@ A demo tool.
             @{ Name = 'backslash'; Target = '..\..\escaped.txt' }
             @{ Name = 'backslash-mixed'; Target = 'a\..\escaped.txt' }
             @{ Name = 'dot-segment'; Target = './escaped.txt' }
+            @{ Name = 'empty-segment'; Target = 'a//escaped.txt' }
+            @{ Name = 'drive-prefix'; Target = 'C:/escaped.txt' }
             @{ Name = 'tab-forge'; Target = "p`ncopy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
             @{ Name = 'mode-forge'; Target = 'ok.md'; Mode = "copy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
             @{ Name = 'class-forge'; Target = 'ok.md'; Class = "cls`ncopy`tstack/hooks/lib.sh`t../../escaped.txt`tcls" }
@@ -642,8 +691,11 @@ mkdir -p "$proj"
 # A symlinked directory: 'ln -s' degrades to a real directory on MSYS, so use a junction
 # there (Windows junction = reparse point, which test -L reports and cp follows).
 case ${OSTYPE:-} in
-    msys*|cygwin*) cmd //c "mklink /J $(cygpath -w "$proj/link") $(cygpath -w "$outside")" >/dev/null ;;
-    *) ln -s "$outside" "$proj/link" ;;
+    msys*|cygwin*)
+        cmd //c "mklink /J $(cygpath -w "$proj/link") $(cygpath -w "$outside")" >/dev/null
+        [ -L "$proj/link" ] || { echo "harness: junction not created"; exit 3; } ;;
+    *) ln -s "$outside" "$proj/link" || { echo "harness: link not created"; exit 3; }
+       [ -L "$proj/link" ] || { echo "harness: link not created"; exit 3; } ;;
 esac
 # $BASH is the absolute interpreter this harness runs under: the engine must start with
 # the stripped PATH in effect for its own children (bash -n is only used for .sh targets).

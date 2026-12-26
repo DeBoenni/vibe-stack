@@ -38,5 +38,5 @@ reduce ($hashes | records)[] as $line ({};
 | ($f[1] // "") as $src
 | if ($hash | has($src) | not)
   then "hashjoin: no sha256 entry for source path: \($src)\n" | halt_error(1)
-  else "{\"path\":\"\(($f[2] // "") | esc)\",\"source\":\"\(($f[4] // "") | esc)\",\"sha256\":\"\($hash[$src])\",\"class\":\"\($f[3] // "")\"}"
+  else "{\"path\":\"\(($f[2] // "") | esc)\",\"source\":\"\(($f[4] // "") | esc)\",\"sha256\":\"\($hash[$src])\",\"class\":\"\(($f[3] // "") | esc)\"}"
   end
