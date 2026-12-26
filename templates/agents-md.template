@@ -112,8 +112,12 @@ the rest is used on demand:
   code + stdout, fail open on error). Prerequisite: bash where Vibe runs sessions —
   Git Bash on Windows (ships with Git for Windows), bash on Linux/macOS:
   `session-context` (session_start: branch + `git status` into new sessions),
-  `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices), `run-fast-checks`
-  (post_tool on edits: the fast-check command, see `CONSTRAINTS.md`) and
+  `guard-shell` and `guard-git-commit-push` (pre_tool deny matrices — command-shaped rules
+  only: force-push, root deletes, `eval`/`iex`, forbidden commands and staged files,
+  pushes to the default branch), `guard-file-write` (pre_tool on `write_file`/`edit`:
+  denies writes into protected read-only dirs by path identity — the primary protected-dir
+  enforcement), `guard-shell-audit` (post_tool on the shell tools: log-only, never denies),
+  `run-fast-checks` (post_tool on edits: the fast-check command, see `CONSTRAINTS.md`) and
   `run-tests-after-test-engineer` (post_agent). All hook behavior is covered by the
   vibe-config guard tests.
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →

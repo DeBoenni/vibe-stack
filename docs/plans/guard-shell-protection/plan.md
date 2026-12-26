@@ -67,14 +67,15 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 - **D4 — Option E is a gated experiment, not a shipped rule.** Probe matrix and
   false-positive measurement first; implementation only if the measured false-positive rate
   is zero on the matrix (threshold confirmed by human 2026-12-26, open question 2). Single
-  shape, builtin-only, word cap with **skip-on-cap** (never a fallback shape).
+  shape, builtin-only, size cap in characters with **skip-on-cap** (never a fallback shape).
 - **D5 — One shape only, fail toward ALLOW everywhere.** No coarse fallback, no dual-shape
   contract, no fail-closed-on-ambiguity path in any new rule (the abandoned branch's core
   mistake).
 - **D6 — Perf budget as a constraint.** Builtin-only decision path, one jq spawn per hook
-  run, word cap. Recorded in `CONSTRAINTS.md` ("Measured, not yet enforced" → enforced row
-  once measured). Measured precedent: builtin-only proto **84 ms** vs ERE hook **192 ms**
-  (analysis Phase 0 record); the ERE patterns were the limiter, not spawns.
+  run, size cap in characters with skip-on-cap. Recorded in `CONSTRAINTS.md`
+  ("Measured, not yet enforced" → enforced row once measured). Measured precedent:
+  builtin-only proto **84 ms** vs ERE hook **192 ms** (analysis Phase 0 record); the ERE
+  patterns were the limiter, not spawns.
 - **D7 — Failure modes unchanged.** Fail-open + loud for all guard hooks; `strict = true`
   only for `guard-git-commit-push`, and only after its failure exits return non-zero
   (ADR-009 D3 unchanged).
@@ -149,10 +150,14 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 **Checkpoint 2:** file-tool writes into protected dirs deny in dogfood under every approval policy probed in Task 0.1; human review before Phase 3.
 
 ### Phase 3 — Guard-shell reshape (D2)
-- [ ] **Task 3.1:** Remove the protected-dir ERE block + header comments from `templates/hooks/Guard-Shell-Command.sh.template` (127 → ~85 lines); delete the shell protected-dir pins (`test/templates-01/09`, rendered suite Part 2b) and retarget the placeholder-parity/validation pins.
-- [ ] **Task 3.2:** Add the anti-over-deletion pin: the trimmed guard still denies force-push, `rm -rf /` (root forms) and `eval`/`iex`; reads from protected dirs ALLOW through every path.
-- [ ] **Task 3.3:** Update docs (`runtime-environments.md`, `template-spec.md`, `how-vibe-stack-works.md`, `AGENTS.md` hook description, `docs/README.md`) — no shell-write enforcement claim (D8).
-- [ ] **Task 3.4:** Dogfood + full suite + rendered guard suite (default and protected-values renders).
+- [x] **Task 3.1:** Remove the protected-dir ERE block + header comments from `templates/hooks/Guard-Shell-Command.sh.template` (127 → ~85 lines); delete the shell protected-dir pins (`test/templates-01/09`, rendered suite Part 2b) and retarget the placeholder-parity/validation pins.
+  - **Done 2026-12-26 — this phase's commits.** Template 127 → 85 lines (block + header comments removed; zero READONLY_DIR_LIST/protectedDirs references remain). Red evidence captured before pin deletion: the slice-8 case FAILed ('expected deny for cp … references/probe.json, got:') and direct probes showed writes ALLOW while the `rm -rf /` liveness control still DENIED. Deleted: templates-01 slice-8 case (117 lines), rendered-suite Part 2b (41 lines), 3 vacuous defaults.json allow_shell_samples. Retargeted: templates-09 trailing-slash check now renders Guard-File-Write; validation pins (templates-02/04/05/06) kept. Groups green: templates-01 7/7, templates-09 6/6.
+- [x] **Task 3.2:** Add the anti-over-deletion pin: the trimmed guard still denies force-push, `rm -rf /` (root forms) and `eval`/`iex`; reads from protected dirs ALLOW through every path.
+  - **Done 2026-12-26 — this phase's commits.** Two new Test-Cases in templates-01 (pure +95-line insertion, group 8/0 pre-removal): 'Phase 3 anti-over-deletion: eval/iex variants still deny' (6 samples incl. bare eval/iex — previously unpinned) and 'Phase 3: reads from protected dirs ALLOW through every path' (6 spelling families + an `rm -rf /` liveness control so the allows cannot pass vacuously). Force-push and rm-rf root-form pins already existed and still pass.
+- [x] **Task 3.3:** Update docs (`runtime-environments.md`, `template-spec.md`, `how-vibe-stack-works.md`, `AGENTS.md` hook description, `docs/README.md`) — no shell-write enforcement claim (D8).
+  - **Done 2026-12-26 — this phase's commits.** All current-tense shell-write enforcement claims rewritten to post-Phase-3 reality with Guard-File-Write pointers (runtime-environments.md slice-8 paragraph + ADR-007 D3 bullet; template-spec.md hook set + placeholder attribution + samples note; how-vibe-stack-works.md interview answer; AGENTS.md + agents-md.template full hook set; docs/README.md ADR-007 row marked superseded, ADR-009 row gained the ADR-011 pointer). L-18/L-19 measurements kept verbatim under 'Pre-Phase-3 historical record' markers. O3 folded in: 'word cap' reconciled to 'size cap in characters with skip-on-cap' at ADR-011 D6, plan D4/D6 + risk table, and the audit template comment. Flagged not edited: CONSTRAINTS.md:31 wording (floor — owner decision), docs/ai-assistant-system.md:35-36 stale hook list (follow-up slice), plan.md Phase 4 task text wording (Phase 4 owner).
+- [x] **Task 3.4:** Dogfood + full suite + rendered guard suite (default and protected-values renders).
+  - **Done 2026-12-26 — this phase's commits.** Dogfood re-rendered (Guard-Shell-Command added to the dogfood map; rendered shell guard now 84 lines). From Git Bash: repo suite **168/0**, dogfood guard suite (protected-values render) **36/0**, default-values scratch render (138 files) with its rendered suite **20/0** and the empty-list skip notes firing correctly.
 
 **Checkpoint 3:** shell guard is command-shaped only; file-tool protection (Phase 2) verified live, so no coverage gap for file tools; human review.
 
@@ -212,7 +217,7 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
 | Shell-write coverage gap between Phase 3 and a sandbox backend | Medium (accepted residual) | Documented per D8; option E mitigates literal shapes; option G measures actual bypass attempts |
 | Perf regression | Medium | D6 budget in CONSTRAINTS.md; builtin-only path; interleaved A/B measurement at Task 4.3 |
 | Dual-shape drift | High (abandoned-branch lesson) | D5: one shape only, no fallback, skip-on-cap |
-| DoS via long commands | Low | Word cap with skip-on-cap (the 251-word shape measured 1773 ms on the abandoned branch) |
+| DoS via long commands | Low | Size cap in characters with skip-on-cap (the 251-word shape measured 1773 ms on the abandoned branch) |
 | Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 6.1); "merged" is not "deployed" |
 | Persistently failing fast check nag-loops the agent (Phase 5) | Low | The harness bounds post_agent retries (shared budget of 3 per turn); the deny text says "fix, do not weaken"; infrastructure problems warn only, never deny |
 

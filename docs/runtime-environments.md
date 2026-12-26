@@ -158,18 +158,27 @@ obfuscation classes:
   --name-only -z`), so non-ASCII names reach the forbidden patterns unquoted instead of
   the quotePath-mangled `"d\303\241ta.log"` form whose trailing quote defeated `$` anchors.
 
-Since fix slice 8 (ADR-007) the protected read-only dir rules match the write **target**
-per verb class instead of any path in the command string: `cp`/`copy` deny a
-last-operand target (trailing flags, redirections and comments after the target word
-are ignored) and GNU target-directory flag forms (`-t`, bundled short flags ending in
-`t`, `--target-directory` and its unambiguous prefixes, plus literal `-destination`
-for the PowerShell `cp` alias), the PowerShell copy family (`copy` alias and
-`Copy-Item`) denies `-Destination` and its prefixes, `mv`/delete verbs and
-`tee`/`set-content`/`out-file`/`add-content` deny any operand, `echo` denies only a
-redirection target. Reads from a protected dir therefore ALLOW (read-only, not
-no-read) while writes into it still DENY — the slice-1 false positives (denied reads
-from `skills/vibe-stack-init/references/`, denied commands merely mentioning the
-path) are gone.
+Protected-dir enforcement left the shell guard in the Phase 3 reshape (ADR-011 D2):
+the shell-tool guards are command-shaped only — force-push, root deletes, `eval`/`iex`
+and the project's forbidden-command rules in `guard-shell`, plus the git guard's
+push-to-default-branch, refspec-less-push and forbidden-staged-file rules; every
+path-deciding rule was removed. Protected-dir writes are enforced by the
+`Guard-File-Write` file-tool hook (`pre_tool` on `write_file`/`edit`, deciding by path
+identity from `tool_input.file_path` — ADR-011 D1, the primary enforcement). Reads
+from a protected dir ALLOW at every layer (read-only, not no-read). Shell writes into
+protected dirs are an accepted, documented residual — no shell-write enforcement
+claim before the sandbox trial measures a backend (ADR-009 D5, carried over as
+ADR-011 D8); the `Guard-Shell-Audit` post_tool hook logs shell commands mentioning a
+protected dir (log-only, never denies) as data for any future admission decision.
+The pre-reshape shell-side write-target rules (ADR-007, fix slice 8) survive below
+only as marked pre-Phase-3 historical records.
+
+**Pre-Phase-3 historical record — kept for the decision trail, not current wiring.**
+The limitation below was measured on the shell guard's protected-dir ERE rules
+(HEAD `174f0bb`), before the Phase 3 reshape removed them; the `Guard-File-Write`
+file-tool hook decides by path identity and does not share this word-boundary
+limitation (degenerate list entries there skip with a loud canary), and the rendered
+suite's per-dir samples moved to the file-tool hook pins in the same reshape.
 
 **Known limitation — protected dirs must start with a word character (audit finding
 L-18, pre-existing, not a slice-8 regression).** A `READONLY_DIR_LIST` entry whose
@@ -204,18 +213,18 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   (multi-line command truncation differences) are moot for the same reason.
 - Git global options added by future git versions (the fragment tracks the measured
   version's usage line).
-- Protected-dir rules (ADR-007 D3): an attached `-tDIR` form (`cp -treferences/ …`),
-  multi-line command strings (jq-absent machines only), and bare dir targets without
-  a trailing slash (`cp x references`, incl. the flag form) slip past the cp target
-  matching; cp with a target-directory flag family form (`-t`/`-T`/
-  `--target-directory`/`--no-target-directory`, incl. prefixes) still denies a
-  protected path in source position (fail-closed); the PowerShell `cp`-alias prefix
-  forms not ending in `t` (`cp -D…`) ALLOW — accepted residual (human decision
-  2026-12-22), reachable only via embedded PowerShell (t-ending prefixes like
-  `cp -Dest` accidentally deny, fail-closed); the `cpi` alias forms ALLOW
-  (pre-existing gap, part of the L-19 list below); same-named deeper directories in
-  target position still deny (over-denial); quoted `>` text and input redirects from
-  the protected dir still deny. Verb coverage gaps (audit finding L-19, measured ALLOW
+- Protected-dir enforcement is no longer part of the shell matrix (Phase 3 reshape,
+  ADR-011 D2): the shell guard matches no paths, so the ADR-007 D3 write-target
+  rules and their documented residuals (decision trail kept in ADR-007 D3) describe
+  pre-reshape wiring only. Current enforcement: the `Guard-File-Write` file-tool
+  hook denies `write_file`/`edit` targets inside a protected dir by path identity;
+  reads from protected dirs ALLOW at every layer; shell writes into protected dirs
+  are an accepted residual (ADR-009 D5/D8), logged log-only by `Guard-Shell-Audit`.
+  The general evasion classes above still bound the command-shaped rules that
+  remain.
+- **Pre-Phase-3 historical record (measured on the shell guard's since-removed
+  protected-dir rules at HEAD `174f0bb`; quotes verbatim — not current wiring):**
+  Verb coverage gaps (audit finding L-19, measured ALLOW
   on a fresh render at HEAD `174f0bb`, pre-existing class unchanged by slice 8): verbs
   outside the rule alternations write into a protected dir unseen — `install`,
   `dd of=`, `printf >`, `find -delete`/`-exec rm`, `xargs rm` (measured:

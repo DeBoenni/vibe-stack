@@ -63,9 +63,9 @@ path-deciding rules leave it. Re-baselined on mainline: template 127 → ~85 lin
 
 **D3 — A conservative shell rule is a gated experiment, not a shipped rule.** Prove-it-or-
 allow: deny only literal, cwd-anchored, unambiguous write targets; **any ambiguity allows**,
-never a coarse fallback. Single shape, builtin-only, word cap with skip-on-cap. Admitted only
-after a measured false-positive matrix per ADR-009 D2 (threshold: human-confirmed, proposed
-zero).
+never a coarse fallback. Single shape, builtin-only, size cap in characters with
+skip-on-cap. Admitted only after a measured false-positive matrix per ADR-009 D2
+(threshold: human-confirmed, proposed zero).
 
 **D4 — A post_tool audit hook ships with the reshape.** Log-only, never denies: records
 shell commands mentioning protected dirs to a gitignored log, producing real bypass and
@@ -76,9 +76,10 @@ hypothetical vector matrices).
 contract, no fail-closed-on-ambiguity path in any new rule.
 
 **D6 — Perf budget as a written constraint.** Builtin-only decision path, one jq spawn per
-hook run, word cap; recorded in `CONSTRAINTS.md`. Measured precedent: builtin-only proto
-84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md, Phase 0 record) — the
-ERE patterns were the limiter, not spawns.
+hook run, size cap in characters with skip-on-cap; recorded in `CONSTRAINTS.md`.
+Measured precedent: builtin-only proto 84 ms vs ERE hook 192 ms
+(analyses/root-aware-target-resolution.md, Phase 0 record) — the ERE patterns were the
+limiter, not spawns.
 
 **D7 — `PROTECTED_DIR_LIST` re-pointed at the file-tool hook template** *(amended
 2026-12-26 by human decision recorded in
