@@ -64,10 +64,17 @@ proved non-vacuous under mutation.
   **Acceptance:** pin test with `target: "../escaped.txt"` and an absolute target exits
   non-zero naming the entry on both write paths; a `../`-free map renders unchanged.
   **Files:** engine + 1 test group. **Scope:** S. **Depends:** none.
-  *(Done: `path_contained` rejects rooted paths, drive prefixes and `..` segments once per
-  plan entry, before anything is staged — one check upstream of both write paths. Pinned
-  with `../escaped.txt`, `a/../../escaped.txt` and `/tmp/escaped.txt` (exit 1, ok:false
-  naming `entries.N`, nothing written) plus a clean map that still renders. Mutation-verified.)*
+  *(Done: `path_contained` runs once per plan entry, before anything is staged, so it is
+  upstream of both write paths. **Review round 1 widened it**: the security-auditor and the
+  code-reviewer each *proved* two bypasses of the first version — `..\..\win.txt` (MSYS
+  resolves `\` as a separator; the check split on `/` only) wrote outside the root even under
+  `-DryRun` and on the abort path, and a decoded TAB/LF in a target forged extra unchecked
+  `plan.tsv` ops. It now also refuses backslashes, TAB/CR/LF, empty and `.` segments, and is
+  applied to `source` as well (the audit's read-side finding). Pinned with `../`,
+  `a/../../`, `/tmp/…`, `..\..\…`, `a\..\…`, `./…`, the TAB/forged-row vector, an empty
+  target and an escaping source — each run twice (plain and `-DryRun`) with the project one
+  level below a fresh outer dir, asserting the outer dir stays empty and nothing appears
+  beside the temp root. Mutation-verified: deleting the backslash rule fails the pin.)*
 
 - [x] **Task 4: JSON-escape the stdout arrays.** Pipe unresolved names
   (`render-templates.sh:989`) and seen names (`:1038`) through the existing
@@ -76,8 +83,15 @@ proved non-vacuous under mutation.
   hardening recorded in §6.12).
   **Acceptance:** template with `{{A"B}}` emits parseable JSON (`jq empty` passes); pin
   test added. **Files:** engine + 1 test group. **Scope:** XS–S. **Depends:** none.
-  *(Done: both arrays escaped. Pinned with `{{A"B}}` parsed by System.Text.Json (strict
-  RFC 8259 — stricter than `jq empty`); the pin fails with the escaping removed.)*
+  *(Done: both arrays escaped. **Review round 1 changed the encoder**: escaping through
+  `$(json_err_escape …)` costs one fork per name, so the escaping moved into a nameref
+  out-param (`json_err_escape_to`) with `json_err_escape` kept as the stdout wrapper for the
+  one-shot error paths. `test/templates-04…` pins the `{{A"B}}` case with System.Text.Json
+  (strict RFC 8259 — stricter than `jq empty`); the pin fails with the escaping removed. The
+  `bash -n` failure line was the one remaining unescaped `ok:false` interpolation and now
+  escapes `$tgtRel` too. Measured after the change (Git Bash, 3 interleaved pairs, full
+  render): out-var 169–173 ms vs fork 172–175 ms — no fork cost left; the reviewer's +28%
+  did not reproduce on this host, but the encoder is fork-free by construction.)*
 
 - [x] **Task 5: Strict deep-chain contract** (D1). After the 10-pass loop in
   `render_job`, run one detection-only pass: any remaining `{{...}}` is logged

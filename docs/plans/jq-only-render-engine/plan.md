@@ -32,10 +32,10 @@ separate follow-up plan with ADR-003's D4 golden-diff gate as the acceptance met
 
 ## 3. Current state (pre-rewrite) — how awk was used in the engine
 
-The line numbers in this table are those of the engine **before** the rewrite
-(`git show 43162d402597f76d0288f6b2456455e1086f6f64:skills/vibe-stack-init/scripts/render-templates.sh`),
-not of the rendered 1043-line file on the branch. Six embedded awk programs plus ~20 inline awk
-call sites in `render-templates.sh`:
+The line numbers in this table are those of the 905-line engine **before** the rewrite
+(`git show 0d2fc4a:skills/vibe-stack-init/scripts/render-templates.sh` — the last revision that
+still carries the embedded awk programs at these offsets), not of the rendered engine on the
+branch. Six embedded awk programs plus ~20 inline awk call sites in `render-templates.sh`:
 
 | Program | Lines | Role | Proposed replacement |
 |---|---|---|---|
