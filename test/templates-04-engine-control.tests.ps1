@@ -400,37 +400,42 @@ A demo tool.
         Assert-Equal "x=final`n" $rendered 'fixpoint chain resolution'
     }
 
-    Test-Case 'Phase 0 pin: the 10-pass fixpoint cap leaves deeper chains unsubstituted (current behavior)' {
-        # Plan 6.6 gap. Current engine: a 12-link chain needs 12 passes; the loop caps
-        # at 10, so {{L11}} remains in the written output and the render still exits 0
-        # (every name is SEEN, not UNRESOLVED — the unresolved abort does not fire).
-        # Pinned as-is: changing this is a deliberate behavior decision, not a rewrite
-        # implementation detail.
+    Test-Case 'Phase 0 pin: a chain deeper than the 10-pass cap aborts as unresolved (strict contract)' {
+        # Plan 6.6 gap, decided in hardening plan Task 5 (D1): the engine header promises
+        # that no {{NAME}} may remain and that a leftover aborts with exit 1 and writes
+        # NOTHING. A 12-link chain exceeds the 10-pass cap, so substitution stops with
+        # {{L11}} still in the text; that leftover is now recorded as UNRESOLVED and the
+        # render aborts instead of writing a file containing a live placeholder (the
+        # previous pinned behavior was exit 0 with {{L11}} written). No shipped template
+        # chains deeper than the cap, so no real render changes (golden-diff 9/9).
         $chainLines = @(1..12 | ForEach-Object { "# default: L$_ = {{L$($_ + 1)}}" }) + '# default: L13 = final' + 'x={{L1}}'
         Write-P0Template 'chain12.template' (($chainLines -join "`n") + "`n")
         $map = Write-P0Map 'map-chain12.json' 'chain12.template'
         $proj = Join-Path $p0 'proj-chain12'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
-        Assert-Equal 0 $LASTEXITCODE "capped chain still exits 0 (current behavior). output: $out"
-        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
-        Assert-Equal "x={{L11}}`n" $rendered 'pass cap leaves the 11th link unsubstituted'
+        Assert-Equal 1 $LASTEXITCODE "capped chain must abort. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-False $j.ok 'capped chain: ok:false'
+        Assert-True (@($j.unresolved) -contains 'L11') "capped chain: the leftover placeholder must be named. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
     }
 
-    Test-Case 'Phase 0 pin: cyclic placeholders hit the pass cap and render with the placeholder remaining (current behavior)' {
-        # Plan 6.6 gap. A<->B alternates every pass, so newtext never equals text and
-        # the 10-pass cap stops the loop with {{CA}} still in the output, exit 0.
-        # NOTE: this contradicts the engine header contract ("no {{NAME}} may remain") —
-        # flagged to the human with the Phase 0 report; pinned here as current behavior
-        # so the rewrite has a stable target either way.
+    Test-Case 'Phase 0 pin: cyclic placeholders abort as unresolved instead of rendering a live {{...}}' {
+        # Plan 6.6 gap, decided in hardening plan Task 5 (D1). A<->B alternates every pass,
+        # so the fixpoint never settles and the cap stops the loop with {{CA}} still in the
+        # text; the leftover is recorded as UNRESOLVED and the render aborts (the previous
+        # pinned behavior was exit 0 with {{CA}} written — it contradicted the header).
         Write-P0Template 'cyclic.template' "# default: CA = {{CB}}`n# default: CB = {{CA}}`nx={{CA}}`n"
         $map = Write-P0Map 'map-cyclic.json' 'cyclic.template'
         $proj = Join-Path $p0 'proj-cyclic'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $p0, '-Defaults', $p0defaults, '-ProjectRoot', $proj, '-Map', $map) 2>&1 | Out-String
-        Assert-Equal 0 $LASTEXITCODE "cyclic placeholders still exit 0 (current behavior). output: $out"
-        $rendered = [System.IO.File]::ReadAllText((Join-Path $proj 'out.txt'))
-        Assert-Equal "x={{CA}}`n" $rendered 'cyclic placeholder remains after the pass cap'
+        Assert-Equal 1 $LASTEXITCODE "cyclic placeholders must abort. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-False $j.ok 'cyclic: ok:false'
+        Assert-True (@($j.unresolved) -contains 'CA') "cyclic: the leftover placeholder must be named. output: $out"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
     }
 
     Test-Case 'Phase 0 pin: the ok:true summary carries the complete JSON schema' {
