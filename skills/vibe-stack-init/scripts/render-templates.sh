@@ -102,27 +102,6 @@ if [[ -z $Defaults ]]; then Defaults=$StackRoot/skills/vibe-stack-init/reference
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
 
-# path_contained <rel> — true (rc 0) when rel is a project-relative path that stays inside
-# the root it is joined to: not rooted (no leading /, no drive prefix), no '..' segment.
-# Install-map targets become staging names and then tar/cp destinations under both the
-# staging dir and the project root, so a '..' or an absolute target would write outside
-# the project (security-auditor LOW; the old engine had the same hole). The check runs
-# once per plan entry, before anything is staged, so it covers the tar pipe and the
-# no-tar cp fallback alike.
-path_contained() {
-    local rel=$1 seg rest
-    case $rel in
-        ''|/*) return 1 ;;
-        [A-Za-z]:*) return 1 ;;
-    esac
-    rest=$rel
-    while :; do
-        seg=${rest%%/*}
-        if [[ $seg == '..' ]]; then return 1; fi
-        [[ $rest == */* ]] || return 0
-        rest=${rest#*/}
-    done
-}
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
@@ -135,7 +114,9 @@ StackManifest=$StackRoot/stack/manifest.json
 # error-message interpolation downstream (defense in depth; the paths reach jq
 # as quoted argv and error JSON via json_err_escape, but the TSV consumers
 # split on TAB/newline).
-for p in "$Map" "$Defaults" "$StackManifest" "${Values:+"$Values"}"; do
+inputPaths=("$Map" "$Defaults" "$StackManifest")
+if [[ -n $Values ]]; then inputPaths+=("$Values"); fi
+for p in "${inputPaths[@]}"; do
     case $p in
         *$'\t'*|*$'\n'*|*$'\r'*) echo "input path contains a control character: $p" >&2; exit 2 ;;
     esac
@@ -176,13 +157,16 @@ JQDIR=$ScriptDir/jq
 command -v jq >/dev/null 2>&1 || { echo "jq is required by the render engine (ADR-008) but is not on PATH" >&2; exit 2; }
 
 # ---- parse inputs ----------------------------------------------------------
-# json_err_escape <string> — JSON-escape a string for interpolation into the ok:false
-# error JSON. Backslash, quote, \n \r \t first, then every remaining C0 byte as \u00XX
+# json_err_escape_to <string> <out-var> — JSON-escape into the named variable (nameref
+# out-param). Backslash, quote, \n \r \t first, then every remaining C0 byte as \u00XX
 # (same substitution order and loop as lib.sh json_escape, M-6; NUL cannot occur in a
-# bash variable). Measured in the slice-6c review round: an unescaped quote, TAB or CR
-# in the interpolated path made the stdout line invalid RFC-8259 JSON off-Windows.
-json_err_escape() {
+# bash variable). The out-var form exists because the stdout arrays escape one value per
+# line: a command substitution there costs a fork per name, which measured +28% on a full
+# render on Git Bash. Reserved names: the out-var must not collide with this function's
+# locals (s, i, hex, ch, __je).
+json_err_escape_to() {
     local s=$1 i hex ch
+    local -n __je=$2
     s=${s//\\/\\\\}
     s=${s//\"/\\\"}
     s=${s//$'\n'/\\n}
@@ -193,7 +177,44 @@ json_err_escape() {
         printf -v ch "\\x$hex"
         s=${s//"$ch"/"\\u00$hex"}
     done
-    printf '%s' "$s"
+    __je=$s
+}
+# json_err_escape <string> — the same escaping on stdout, for the one-shot ok:false error
+# paths. Measured in the slice-6c review round: an unescaped quote, TAB or CR in the
+# interpolated path made the stdout line invalid RFC-8259 JSON off-Windows.
+json_err_escape() {
+    local out
+    json_err_escape_to "$1" out
+    printf '%s' "$out"
+}
+
+# path_contained <rel> — true (rc 0) when rel stays inside the root it is joined to.
+# Install-map targets are joined to the staging dir and the project root, sources to the
+# stack root, and the result is handed to tar, cp and the shell. Refused:
+#   - rooted paths and drive prefixes (absolute, or drive-relative),
+#   - a backslash anywhere: MSYS/DOS resolve '\' as a separator even though this walk
+#     splits on '/', so '..\..\x' would otherwise climb out,
+#   - TAB, CR or LF: plan.tsv and the stderr diagnostics are line/TAB delimited, so one
+#     field could forge extra ops and log lines (validate-then-transport mismatch),
+#   - empty and '.' segments: the reported target name would stop matching the path
+#     actually written.
+# One check per plan entry, before anything is staged, covers the tar pipe and the no-tar
+# cp fallback alike.
+path_contained() {
+    local rel=$1 seg rest
+    case $rel in
+        ''|/*) return 1 ;;
+        [A-Za-z]:*) return 1 ;;
+        *\\*) return 1 ;;
+        *$'\t'*|*$'\r'*|*$'\n'*) return 1 ;;
+    esac
+    rest=$rel
+    while :; do
+        seg=${rest%%/*}
+        case $seg in ''|.|..) return 1 ;; esac
+        [[ $rest == */* ]] || return 0
+        rest=${rest#*/}
+    done
 }
 # Raw NUL bytes in JSON input are rejected by jq's own parser. The wire-form
 # \u0000 escape (valid JSON) is rejected fail-closed inside json_to_tsv.
@@ -634,13 +655,14 @@ render_pass() {
     __rp=$out$text
 }
 
-# render_mark_leftovers <text> — detection only, no substitution: record every
-# placeholder still in the text as UNRESOLVED. A well-formed {{NAME}} or
-# {{NAME:marker}} records its name, any other token records the token itself, and a
-# '{{' with no closing '}}' records '{{' (the same classification render_pass uses,
-# so the log stays consistent with a mid-pass UNRESOLVED).
+# render_mark_leftovers <text> — detection only, no substitution: record every placeholder
+# still in the text as UNRESOLVED, with render_pass's classification so the reported names
+# match a mid-pass abort: a well-formed {{NAME}} or {{NAME:sq}}/{{NAME:toml}} records its
+# name, a well-formed name with any other marker records the token (that is what
+# render_pass logs for it), and any malformed token records the token itself ('{{' for an
+# unclosed pair, the empty flag for '{{}}').
 render_mark_leftovers() {
-    local text=$1 prefix seg token name
+    local text=$1 prefix seg token name marker
     while [[ $text == *"{{"* ]]; do
         prefix=${text%%"{{"*}
         seg=${text:${#prefix}+2}
@@ -651,10 +673,17 @@ render_mark_leftovers() {
         fi
         token=${seg%%"}}"*}
         text=${seg:${#token}+2}
-        name=$token
-        if [[ $token == *:* ]]; then name=${token%%:*}; fi
+        name=$token marker=''
+        if [[ $token == *:* ]]; then
+            name=${token%%:*}
+            marker=${token#*:}
+        fi
         if [[ -n $name && $name != *[!A-Z0-9_]* ]]; then
-            rUnresolved[$name]=1
+            if [[ -z $marker || $marker == sq || $marker == toml ]]; then
+                rUnresolved[$name]=1
+            else
+                rUnresolved[$token]=1
+            fi
         elif [[ -n $token ]]; then
             rUnresolved[$token]=1
         else
@@ -686,20 +715,11 @@ render_job() {
         if [[ $newtext == "$text" ]]; then break; fi
         text=$newtext
     done
-    # Strict cap (hardening plan Task 5, decision D1): the cap can leave a placeholder
-    # behind (a chain deeper than the cap, or a cycle). What is left is recorded as
-    # UNRESOLVED so the existing abort fires — exit 1, nothing written — which is what the
-    # header contract promises. No shipped template reaches the cap (golden-diff 9/9).
-    if [[ $text == *"{{"* ]]; then render_mark_leftovers "$text"; fi
-    logbuf=''
-    for s in "${!rSeen[@]}"; do logbuf+="SEEN"$'\t'"$s"$'\n'; done
-    for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
-    if [[ $rUnresolvedEmpty -eq 1 ]]; then logbuf+="UNRESOLVED"$'\t'$'\n'; fi
-    if [[ -n $logbuf ]]; then printf '%s' "$logbuf" >> "$log"; fi
     # A stray extra CR (a template line ending \r\r\n) must not survive as \r\r: collapse
-    # CR runs before the EOL decision, so the rejoin below sees one CR per line ending
-    # (H-4 contract; the old awk engine stripped one CR per line and never emitted \r\r).
-    while [[ $text == *$'\r\r'* ]]; do text=${text//$'\r\r'/$'\r'}; done
+    # CRs that run straight into a line ending, so the rejoin below sees one CR per line
+    # ending (H-4 contract; the old awk engine stripped one CR per line and never emitted
+    # \r\r). Only line endings are touched — a CR run mid-line is content, not a separator.
+    while [[ $text == *$'\r\r\n'* ]]; do text=${text//$'\r\r\n'/$'\r\n'}; done
     crlf=0
     if [[ $text == *$'\r\n'* ]]; then crlf=1; fi
     if [[ $LF == 1 ]]; then
@@ -727,6 +747,17 @@ render_job() {
         done
         if [[ ${#parts[@]} -eq 0 ]]; then out=''; else printf -v out '%s'"$sep" "${parts[@]}"; fi
     fi
+    # Strict cap: the 10-pass fixpoint can leave a placeholder behind (a chain deeper than
+    # the cap, or a cycle). Anything still in the OUTPUT is recorded as UNRESOLVED, so the
+    # existing abort fires — exit 1, nothing written — instead of writing a file with a live
+    # {{...}} in it, which is what the header contract promises. No shipped template reaches
+    # the cap. Detection runs on the final text so dropped directive lines are not reported.
+    if [[ $out == *"{{"* ]]; then render_mark_leftovers "$out"; fi
+    logbuf=''
+    for s in "${!rSeen[@]}"; do logbuf+="SEEN"$'\t'"$s"$'\n'; done
+    for s in "${!rUnresolved[@]}"; do logbuf+="UNRESOLVED"$'\t'"$s"$'\n'; done
+    if [[ $rUnresolvedEmpty -eq 1 ]]; then logbuf+="UNRESOLVED"$'\t'$'\n'; fi
+    if [[ -n $logbuf ]]; then printf '%s' "$logbuf" >> "$log"; fi
     printf '%s' "$out" > "$O"
 }
 
@@ -818,11 +849,29 @@ while IFS= read -r n; do
     decode_token "${planMode[$n]-}" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planSrc[$n]-}" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planTgt[$n]-}" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
-    # Containment: a target is joined to the staging dir and to the project root below,
-    # so a '..' or a rooted path would escape the project (Task 3; abort before staging).
+    # Containment: a source is joined to the stack root and a target to the staging dir and
+    # the project root, then handed to cp, tar and the shell. Both must stay inside those
+    # roots and must not carry the TAB/CR/LF that would forge extra plan.tsv ops. Every
+    # check runs before anything is staged, so the tar pipe and the no-tar cp fallback are
+    # covered alike, and an abort writes nothing anywhere.
+    if [[ -z $src ]]; then
+        printf '{"ok":false,"error":"install map entry has an empty source"}\n'
+        printf 'install map entry must name a source file: entries.%s\n' "$n" >&2
+        exit 1
+    fi
+    if ! path_contained "$src"; then
+        printf '{"ok":false,"error":"install map source escapes the stack root: %s"}\n' "$(json_err_escape "$src")"
+        printf 'install map source must be a stack-relative path: entries.%s source is %s\n' "$n" "$src" >&2
+        exit 1
+    fi
+    if [[ -z $tgt ]]; then
+        printf '{"ok":false,"error":"install map entry has an empty target"}\n'
+        printf 'install map entry must name a target path: entries.%s\n' "$n" >&2
+        exit 1
+    fi
     if ! path_contained "$tgt"; then
         printf '{"ok":false,"error":"install map target escapes the project root: %s"}\n' "$(json_err_escape "$tgt")"
-        printf 'install map target must be a project-relative path without "..": entries.%s target is %s\n' "$n" "$tgt" >&2
+        printf 'install map target must be a project-relative path: entries.%s target is %s\n' "$n" "$tgt" >&2
         exit 1
     fi
     decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
@@ -961,7 +1010,7 @@ fi
 # bash -n guard on every rendered .sh target (abort names the failing file).
 while IFS="$tab" read -r staged tgtRel; do
     [[ -n $staged ]] || continue
-    bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$tgtRel"; cat "$work/shn.err" >&2; exit 1; }
+    bash -n "$staged" 2>"$work/shn.err" || { printf '{"ok":false,"error":"rendered sh fails bash -n: %s"}\n' "$(json_err_escape "$tgtRel")"; cat "$work/shn.err" >&2; exit 1; }
 done < "$work/shTargets.tsv"
 
 # Split the shared render log into seen.txt / unresolved.txt (in process).
@@ -1051,14 +1100,16 @@ if [[ -n $manifestOp ]]; then
 fi
 
 # ---- validate: abort before writing anything if placeholders remain ---------
-# Both stdout arrays are JSON-escaped: a placeholder token is template text, so it may
-# contain a quote, backslash or control char, and interpolating it raw emitted invalid
-# JSON (pre-existing parity with the old engine; hardened here per hardening plan Task 4).
+# Both stdout arrays are JSON-escaped through the out-var encoder: a placeholder token is
+# raw template text, so it may contain a quote, backslash or control char, and
+# interpolating it raw emitted invalid JSON (escaping via command substitution cost a fork
+# per name — +28% on a full render, measured in review, hence the out-var form).
 if [[ -s $work/unresolved.txt ]]; then
-    u=''; uN=0
+    u=''; uN=0 esc=''
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ $uN -gt 0 ]]; then u+=","; fi
-        u+="\"$(json_err_escape "$line")\""
+        json_err_escape_to "$line" esc
+        u+="\"$esc\""
         uN=$((uN + 1))
     done < <(sort -u "$work/unresolved.txt")
     printf '{"ok":false,"unresolved":[%s]}\n' "$u"
@@ -1104,10 +1155,11 @@ if [[ $DryRun -eq 0 ]]; then
     fi
 fi
 
-seenJson=''; sjN=0
+seenJson=''; sjN=0 esc=''
 while IFS= read -r line || [[ -n $line ]]; do
     if [[ $sjN -gt 0 ]]; then seenJson+=","; fi
-    seenJson+="\"$(json_err_escape "${line%%$tab*}")\""
+    json_err_escape_to "${line%%$tab*}" esc
+    seenJson+="\"$esc\""
     sjN=$((sjN + 1))
 done < <(sort -u "$work/seen.txt")
 if [[ $DryRun -eq 1 ]]; then dryJson=true; else dryJson=false; fi

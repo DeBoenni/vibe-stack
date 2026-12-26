@@ -510,16 +510,24 @@ A demo tool.
         Assert-False (@($j2.PSObject.Properties.Name) -contains 'error') 'unresolved shape has no error key'
     }
 
-    Test-Case 'install-map targets cannot escape the project root (path containment)' {
-        # security-auditor LOW (hardening plan Task 3): a map target is joined to the
-        # staging dir and to the project root, so a '..' segment or a rooted target would
-        # write outside the project. The engine checks every plan entry before staging, so
-        # one check covers the tar write path and the no-tar cp fallback alike. A map with
-        # ordinary relative targets must be unaffected (asserted last).
+    Test-Case 'install-map targets and sources cannot escape their roots (path containment)' {
+        # security-auditor findings (hardening plan Task 3): a target is joined to the
+        # staging dir and to the project root and a source to the stack root, then handed to
+        # cp, tar and the shell. The first version walked '/' segments only, which the audit
+        # broke with Windows backslash separators ('..\..\x' climbs out on Git Bash and
+        # wrote outside the root even under -DryRun), and TAB/newline bytes forged extra
+        # plan.tsv ops. The predicate now also refuses backslashes and TAB/CR/LF, and applies
+        # to sources. Every check runs before staging, so the tar pipe and the no-tar cp
+        # fallback are covered alike; a '../'-free map still renders (asserted last).
         $vectors = @(
-            @{ Name = 'dotdot'; Target = '../escaped.txt' },
-            @{ Name = 'nested'; Target = 'a/../../escaped.txt' },
+            @{ Name = 'dotdot'; Target = '../escaped.txt' }
+            @{ Name = 'nested'; Target = 'a/../../escaped.txt' }
             @{ Name = 'absolute'; Target = '/tmp/escaped.txt' }
+            @{ Name = 'backslash'; Target = '..\..\escaped.txt' }
+            @{ Name = 'backslash-mixed'; Target = 'a\..\escaped.txt' }
+            @{ Name = 'dot-segment'; Target = './escaped.txt' }
+            @{ Name = 'tab-forge'; Target = "p`ncopy`tscratch/x`t/tmp/injected`tclass" }
+            @{ Name = 'empty'; Target = '' }
         )
         $problems = [System.Collections.Generic.List[string]]::new()
         foreach ($v in $vectors) {
@@ -527,17 +535,40 @@ A demo tool.
             @{ entries = @(
                 @{ source = 'templates/manifest.json.template'; target = $v.Target; mode = 'render'; class = 'template' }
             ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mpath
-            $cproj = Join-Path $tmp2 ("contain-proj-" + $v.Name)
-            New-Item -ItemType Directory -Path $cproj -Force | Out-Null
-            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $cproj, '-Map', $mpath) 2>&1 | Out-String
-            if ($LASTEXITCODE -ne 1) { $problems.Add("$($v.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
-            if ($out -notmatch '\{"ok":false,"error":"install map target escapes the project root: ') {
-                $problems.Add("$($v.Name): missing the ok:false containment error. output: $out")
+            foreach ($dryRun in @($false, $true)) {
+                $label = if ($dryRun) { $v.Name + '-dryrun' } else { $v.Name }
+                # The project sits one level below $outer, so a '../' escape lands in $outer and
+                # a '..\..' escape lands in $tmp2: asserting only the project dir (as the first
+                # version did) cannot see either.
+                $outer = Join-Path $tmp2 ("contain-outer-" + $label)
+                $cproj = Join-Path $outer 'proj'
+                New-Item -ItemType Directory -Path $cproj -Force | Out-Null
+                $extra = @()
+                if ($dryRun) { $extra = @('-DryRun') }
+                $out = Invoke-Bash $engine (@('-StackRoot', $stackRoot, '-ProjectRoot', $cproj, '-Map', $mpath) + $extra) 2>&1 | Out-String
+                if ($LASTEXITCODE -ne 1) { $problems.Add("${label}: expected exit 1, got $LASTEXITCODE. output: $out"); continue }
+                if ($out -notmatch '\{"ok":false,"error":"install map (target|source|entry)') {
+                    $problems.Add("${label}: missing the ok:false containment error. output: $out")
+                }
+                if ($out -notmatch 'entries\.0') { $problems.Add("${label}: abort must name the map entry. output: $out") }
+                $written = @(Get-ChildItem -LiteralPath $outer -Recurse -File -Force).Count
+                if ($written -ne 0) { $problems.Add("${label}: $written file(s) written at or outside the project root on abort") }
+                if (Test-Path -LiteralPath (Join-Path $tmp2 'escaped.txt')) {
+                    $problems.Add("${label}: a two-level-escaping target wrote beside the temp root")
+                }
             }
-            if ($out -notmatch 'entries\.0') { $problems.Add("$($v.Name): abort must name the map entry. output: $out") }
-            $written = @(Get-ChildItem -LiteralPath $cproj -Recurse -File -Force).Count
-            if ($written -ne 0) { $problems.Add("$($v.Name): $written file(s) written on abort") }
         }
+        # A source outside the stack root must not be read into the project either.
+        $srcEscape = Join-Path $tmp2 'contain-src-escape.json'
+        @{ entries = @(
+            @{ source = '../outside-the-stack.txt'; target = 'leak.txt'; mode = 'copy'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $srcEscape
+        $sproj = Join-Path $tmp2 'contain-proj-src'
+        New-Item -ItemType Directory -Path $sproj -Force | Out-Null
+        $outSrc = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $sproj, '-Map', $srcEscape) 2>&1 | Out-String
+        Assert-Equal 1 $LASTEXITCODE "a source escaping the stack root must abort. output: $outSrc"
+        Assert-True ($outSrc -match 'install map source escapes the stack root') "the abort must name the source problem. output: $outSrc"
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $sproj -Recurse -File -Force).Count 'nothing may be written on abort'
         Assert-Equal 0 $problems.Count "containment failures: $($problems -join '; ')"
         # The rejection must not be a blanket refusal: the ordinary reduced map still renders.
         $okproj = Join-Path $tmp2 'contain-ok'
