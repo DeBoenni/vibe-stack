@@ -511,16 +511,14 @@ A demo tool.
     }
 
     Test-Case 'a placeholder that survives on a dropped directive line still aborts (no silent loss)' {
-        # interrogator finding: directive-shaped lines are dropped AFTER substitution, so a
-        # value that introduces a placeholder on the LAST pass lands a placeholder on a line
-        # that is then discarded — no pass ever sees it, the leftover scan only saw the written
-        # text, and the render reported success while breaking the header's "no {{NAME}} may
+        # Directive-shaped lines are dropped AFTER substitution, so a value that introduces a
+        # placeholder on the LAST pass lands it on a line that is then discarded — no pass ever
+        # sees it, so the render reported ok:true while breaking the header's "no {{NAME}} may
         # remain" promise. Dropped lines are scanned.
         # The chain length is load-bearing: pass k resolves X(k) and does not rescan what it
         # inserted, so pass 10 must introduce {{X11}}. A 9-link chain would let pass 10 see it
         # and this pin would pass with the fix removed. If the 10-pass cap ever changes, re-check
-        # that this pin still discriminates. Its positive twin — a dropped directive line with
-        # no placeholder must still render ok:true — is pinned with the directive grammar.
+        # that this pin still discriminates.
         $defs = Join-Path $p0 'defaults-dropped.json'
         $chain = New-Object System.Text.StringBuilder
         [void]$chain.Append('{')
@@ -554,13 +552,9 @@ A demo tool.
     }
 
     Test-Case 'a template whose last line ends with a bare CR renders LF (no manufactured CRLF)' {
-        # interrogator finding: the slurp joins lines with LF, so a final line ending in a bare
-        # CR (no LF) looked like a CRLF ending and flipped every line to CRLF. The content CR at
-        # EOF is dropped, so the file stays LF. This is a contract choice, not old-engine parity:
-        # the pre-rewrite engine set no BINMODE, so on this host's text-mode awk it saw no CR and
-        # wrote LF, while a byte-exact awk would have written CRLF (its crlf test is
-        # index(text,"\r\n")>0 over the same "\n"-joined slurp). Host-dependent bytes are what
-        # the rewrite removes, so LF is chosen for every host. Scope: one trailing CR.
+        # A bare CR at EOF must not manufacture a CRLF file: the content CR is dropped, so the
+        # output stays LF. Contract choice, not old-engine parity — do not restore CRLF
+        # (plan.md §6.12 F3). Scope: one trailing CR.
         $fs = Join-Path $tmp2 'trailcr-stack'
         New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null

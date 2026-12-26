@@ -270,13 +270,18 @@ files array sorted by path. Every other byte stays byte-exact.
   current output changes. Accepted.
 - **A template whose last line ends in a bare CR and no LF renders LF (F3).** The slurp joins
   lines with LF, so such a file looks like a CRLF file and would flip every line; the engine
-  re-reads it and drops the content CR, so the output stays LF. The old engine's bytes for
-  this input were *host-dependent*: it set no `BINMODE`, and its `crlf` test
+  re-reads it and drops the content CR, so a template with no other CRLF stays LF. The old
+  engine's bytes for this input were *host-dependent*: it set no `BINMODE`, and its `crlf` test
   (`index(text,"\r\n")>0`) ran over the same `"\n"`-joined slurp, so a text-mode awk — Git
   Bash's gawk drops a trailing CR before awk sees it, measured — wrote LF, while a byte-exact
-  awk would have written CRLF. The rewrite exists to remove host-dependent bytes, so LF is
-  the chosen contract on every host. No shipped template contains CR. Accepted (final
-  adversarial review, hardening plan round 5).
+  awk would have written CRLF (both modes run: the byte-exact shim reproduces the CRLF output,
+  and the old engine on a template of one bare CR writes nothing at all). The rewrite exists to
+  remove host-dependent bytes, so LF is the chosen contract on every host. Scope, verified by
+  run: a template that also contains a genuine CRLF stays CRLF (F2 above wins — `a<CR><LF>b<CR>`
+  renders `a<CR><LF>b<CR><LF>`), and a template ending in *two* CRs with no LF still reads as a
+  CRLF file (`abc<CR><CR>` renders CRLF), because the D2 collapse of `\r\r\n` → `\r\n` leaves a
+  real CRLF in the text. No shipped template contains CR. Accepted (final adversarial review,
+  hardening plan round 5).
 - **Undecodable quoted tokens render UNRESOLVED (fail-closed)** instead of aborting with a
   PARSE_ERROR, and **empty TSV keys are skipped**. Declared drifts from the Phase 2 renderer
   review. Accepted.
