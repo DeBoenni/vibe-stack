@@ -659,6 +659,66 @@ echo "outside-count=$(ls -A "$outside" | wc -l)"
         Assert-True (Test-Path -LiteralPath (Join-Path $sproj 'link')) 'the symlink itself stays untouched'
     }
 
+    Test-Case 'the no-tar write fallback replaces a link at the final path component instead of writing through it' {
+        # security-auditor round-3 finding: the directory-component guard skips the last
+        # segment, and cp follows both a symlinked destination file and a hard link. The
+        # fallback now unlinks the destination before copying, which replaces either kind of
+        # link (the tar path already did). Pinned with a hard link, which needs no special
+        # privileges, plus a real symlink when the host can create one ('ln -s' degrades to a
+        # copy on MSYS unless winsymlinks is enabled).
+        $fs = Join-Path $tmp2 'final-link-stack'
+        New-Item -ItemType Directory -Path (Join-Path $fs 'stack') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $fs 'scratch') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $stackRoot 'stack/manifest.json') -Destination (Join-Path $fs 'stack/manifest.json')
+        [System.IO.File]::WriteAllText((Join-Path $fs 'scratch/x.template'), "hello`n", [System.Text.UTF8Encoding]::new($false))
+        $outside = Join-Path $tmp2 'final-link-outside'
+        New-Item -ItemType Directory -Path $outside -Force | Out-Null
+        $victim = Join-Path $outside 'victim.txt'
+        $harness = Join-Path $tmp2 'final-link-harness.sh'
+        $harnessText = @'
+set -u
+bare=$1; outside=$2; proj=$3; engine=$4; stack=$5; map=$6; kind=$7; defaults=$8
+mkdir -p "$bare"
+for t in jq mkdir cp dirname sort mktemp rm sha256sum; do
+    p=$(command -v "$t") || { echo "harness: missing $t" >&2; exit 3; }
+    printf '#!/bin/sh\nexec %s "$@"\n' "$p" > "$bare/$t"
+    chmod +x "$bare/$t"
+done
+mkdir -p "$proj"
+printf 'ORIGINAL-VICTIM\n' > "$outside/victim.txt"
+case $kind in
+    hard) ln "$outside/victim.txt" "$proj/planted.txt" ;;
+    sym)
+        MSYS=winsymlinks:nativestrict ln -s "$outside/victim.txt" "$proj/planted.txt" 2>/dev/null || ln -s "$outside/victim.txt" "$proj/planted.txt"
+        if [ ! -L "$proj/planted.txt" ]; then echo "skip=no-real-symlink"; exit 0; fi ;;
+esac
+PATH=$bare "$BASH" "$engine" -StackRoot "$stack" -Defaults "$defaults" -ProjectRoot "$proj" -Map "$map"
+echo "engine-exit=$?"
+echo "victim=$(cat "$outside/victim.txt")"
+echo "planted-is-link=$([ -L "$proj/planted.txt" ] && echo yes || echo no)"
+'@
+        [System.IO.File]::WriteAllText($harness, ($harnessText -replace "`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
+        $fmap = Join-Path $tmp2 'final-link-map.json'
+        @{ entries = @(
+            @{ source = 'scratch/x.template'; target = 'planted.txt'; mode = 'render'; class = 'template' }
+            @{ source = 'stack/manifest.json'; target = '.vibe/manifest.json'; mode = 'manifest'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $fmap
+        $problems = [System.Collections.Generic.List[string]]::new()
+        $defaultsPath = Join-Path $stackRoot 'skills/vibe-stack-init/references/defaults.json'
+        foreach ($kind in @('hard', 'sym')) {
+            $proj = Join-Path $tmp2 ("final-link-proj-" + $kind)
+            Remove-Item -LiteralPath $proj -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $out = Invoke-Bash $harness @((Join-Path $tmp2 ("bare-bin-" + $kind)), $outside, $proj, $engine, $fs, $fmap, $kind, $defaultsPath) 2>&1 | Out-String
+            if ($out -match 'skip=no-real-symlink') { continue }
+            if ($out -notmatch 'engine-exit=0') { $problems.Add("${kind}: render must succeed. output: $out"); continue }
+            if ($out -notmatch 'victim=ORIGINAL-VICTIM') { $problems.Add("${kind}: the file outside the project was overwritten. output: $out") }
+            if ($out -notmatch 'planted-is-link=no') { $problems.Add("${kind}: the planted link must be replaced by a real file. output: $out") }
+            if (-not (Test-Path -LiteralPath (Join-Path $proj 'planted.txt'))) { $problems.Add("${kind}: the target must still be written") }
+        }
+        Assert-Equal 0 $problems.Count "final-component link failures: $($problems -join '; ')"
+    }
+
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }
