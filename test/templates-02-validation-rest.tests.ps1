@@ -454,6 +454,22 @@ try {
         Assert-Equal 0 @(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count 'nothing may be written on abort'
     }
 
+    Test-Case 'Phase 1 accepted drift pin: duplicate keys collapse last-wins (jq semantic parse)' {
+        # Code-review Required (Phase 1 v2): jq parses semantically, so duplicate
+        # keys collapse last-wins before validation — the old awk parser emitted
+        # both occurrences and validate.awk checked both. Recorded as an accepted
+        # drift in the plan (section 6.12); pinned here so the behavior is
+        # deliberate, not accidental. The render path is unaffected (loadinto is
+        # last-wins on both engines).
+        $proj = Join-Path $s6c 'l9-dupkey'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $vals = Join-Path $s6c 'l9-dupkey-values.json'
+        [System.IO.File]::WriteAllText($vals, '{"PROJECT_NAME":"first","PROJECT_NAME":"second"}', [System.Text.UTF8Encoding]::new($false))
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals, '-DryRun') 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "duplicate keys must not abort (last-wins accepted drift). output: $out"
+        Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $out"
+    }
+
     # ---- L-8 coverage: the 3 hooks that previously got only bash -n --------------------
 
 } finally {

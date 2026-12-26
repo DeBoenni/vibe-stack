@@ -242,6 +242,28 @@ outside awk; it is also platform-dependent today (mawk vs gawk). The new engine 
 install-map document order (deterministic); `test/golden-diff.sh` compares both sides with the
 files array sorted by path. Every other byte stays byte-exact.
 
+**Accepted drifts (recorded during Phase 1 v2 code review; do not "fix"):**
+
+- **Duplicate keys: jq last-wins.** jq parses semantically, so `{"a":1,"a":2}` collapses
+  to `{"a":2}` before validation sees it — the old awk parser emitted both occurrences
+  and validate.awk checked both (first-failure-wins). The render path is unaffected
+  (render.awk's loadinto is last-wins on both sides). An invalid *first* occurrence is
+  now silently dropped instead of rejected — a defense-in-depth strictness reduction,
+  not an exploitable bypass (the value actually substituted is always the validated
+  one). Accepted: spec-undefined input, last-wins everywhere downstream.
+- **Number normalization.** jq re-encodes numbers via `@json`: `1e2`→`1E+2` on jq 1.7+
+  (decNumber literal preservation, exponent case changed); `1e2`→`100` on jq 1.6
+  (IEEE-double normalization). Raw-class numeric values render differently from the old
+  engine's raw-token passthrough. See OQ-3 answer for the version-floor implications.
+- **Root-shape path differences.** Scalar root emits nothing (old: one empty-path line);
+  root-array element paths are `0`/`1` (old: `.0`/`.1`). No consumer-visible effect —
+  all four JSON inputs are objects at root. (Note: `0` matches the placeholder name
+  regex `^[A-Z0-9_]+$`; a future stack template containing `{{0}}` would read
+  root-array values.json entries, which the old engine could not. Inert today.)
+- **Empty/whitespace/multi-document inputs.** Rejected fail-closed via the slurp-mode
+  length check (code-review Critical fix, Phase 1) — this restores the old parser's
+  strictness, it is not a drift.
+
 ## 7. Architecture decisions for the rewrite
 
 ### D1 — bash for template text substitution, jq for structured data
@@ -351,7 +373,13 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 - [x] Golden diff passes (9/9; err-badjson stderr differs in parser detail text only — advisory)
 - [x] Full test suite passes (152/0 from Git Bash)
 - [x] No awk in JSON parsing path (remaining awk: render.awk, hashjoin.awk, jsonlib.awk-for-render, inline one-liners — all Phase 2 targets)
-- [x] Performance re-measured: **~1618 ms** full render (1615/1645/1593) vs ~1547 ms baseline — ~4.6% delta from 4 jq spawns replacing 1 awk driver spawn (fixed cost; the +74% per-entry $(...) regression class is structurally avoided by in-process nameref decode)
+- [x] Performance re-measured (interleaved A/B, 15 pairs, warmup, medians — code-review
+  Required protocol): **old 1600 ms vs new 1575 ms — at parity (-1%, within noise)**.
+  Mitigations applied after the first review measured +15~27%: eliminated 4 `tr -d '\r'`
+  spawns (CRLF stripped in bash consumer read loops; gawk text-mode getline handles it
+  for awk consumers) and 8 `json_no_nul` spawns (jq natively rejects raw NUL). The
+  batched shape is preserved (4 fixed jq spawns, not per-file/per-entry); the +74%
+  per-entry $(...) regression class is structurally avoided by in-process nameref decode.
 
 ### Phase 2: Template rendering → bash (render.awk)
 
@@ -437,6 +465,19 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 1. Accept jq's UTF-8 decoding as it is more correct.
 2. Include the one-liner in `analyze-agents.md.sh`.
 3. We will work on that while implementation.
+   **Answered during Phase 1 (v2):** the jq program uses only jq >= 1.5 features
+   (`paths`, `getpath`, `any/2`, `explode`, `error`, `@json`, `//`, slurp mode `-s`) —
+   no probe extension needed for features. **However**, number-literal preservation
+   differs between jq 1.6 (IEEE-double normalization: `1e3`→`1000`) and jq 1.7+
+   (decNumber literal preservation: `1e3`→`1E+3`). On jq 1.6 an exponent-form
+   number-class value (e.g. `{"HOOK_TIMEOUTS": 1e3}`) normalizes to `1000` and
+   passes the number regex where the old engine's raw token `1e3` was rejected;
+   on jq 1.7+ it renders `1E+3` and is rejected (matching the old engine's
+   strictness). **Accepted drift** (code-review Required, Phase 1): the floor
+   stays at jq >= 1.6 (Debian 12 ships 1.6; raising it would break that
+   platform); the drift is narrow (only exponent-form numbers in number-class
+   values — unusual in practice) and recorded here. The init probe continues
+   to target jq >= 1.6.
 4. Plan approved to be implemented in the branch `feat/jq-only-render-engine`
 5. **File order in manifest/summary (raised during Phase 1 design):** the old engine's plan /
    manifest / summary file order is gawk hash-iteration order (verified: manifest files[0] is
