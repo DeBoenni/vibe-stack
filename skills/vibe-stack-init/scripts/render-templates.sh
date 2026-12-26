@@ -101,6 +101,28 @@ if [[ -z $Map ]]; then Map=$StackRoot/skills/vibe-stack-init/references/install-
 if [[ -z $Defaults ]]; then Defaults=$StackRoot/skills/vibe-stack-init/references/defaults.json; fi
 
 abs() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$(pwd)" "$1" ;; esac; }
+
+# path_contained <rel> — true (rc 0) when rel is a project-relative path that stays inside
+# the root it is joined to: not rooted (no leading /, no drive prefix), no '..' segment.
+# Install-map targets become staging names and then tar/cp destinations under both the
+# staging dir and the project root, so a '..' or an absolute target would write outside
+# the project (security-auditor LOW; the old engine had the same hole). The check runs
+# once per plan entry, before anything is staged, so it covers the tar pipe and the
+# no-tar cp fallback alike.
+path_contained() {
+    local rel=$1 seg rest
+    case $rel in
+        ''|/*) return 1 ;;
+        [A-Za-z]:*) return 1 ;;
+    esac
+    rest=$rel
+    while :; do
+        seg=${rest%%/*}
+        if [[ $seg == '..' ]]; then return 1; fi
+        [[ $rest == */* ]] || return 0
+        rest=${rest#*/}
+    done
+}
 StackRoot=$(abs "$StackRoot")
 ProjectRoot=$(abs "$ProjectRoot")
 Map=$(abs "$Map")
@@ -761,6 +783,13 @@ while IFS= read -r n; do
     decode_token "${planMode[$n]-}" mode || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planSrc[$n]-}" src || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     decode_token "${planTgt[$n]-}" tgt || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
+    # Containment: a target is joined to the staging dir and to the project root below,
+    # so a '..' or a rooted path would escape the project (Task 3; abort before staging).
+    if ! path_contained "$tgt"; then
+        printf '{"ok":false,"error":"install map target escapes the project root: %s"}\n' "$(json_err_escape "$tgt")"
+        printf 'install map target must be a project-relative path without "..": entries.%s target is %s\n' "$n" "$tgt" >&2
+        exit 1
+    fi
     decode_token "${planClass[$n]-}" cls || { printf 'PARSE_ERROR: undecodable map field for entries.%s\n' "$n" >&2; exit 1; }
     printf '%s\t%s\t%s\t%s\n' "$mode" "$src" "$tgt" "$cls" >> "$work/plan.tsv"
 done < <(printf '%s\n' "${!planSrc[@]}" | sort -n)
