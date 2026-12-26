@@ -424,7 +424,7 @@ printf 'nul_rc=%s\n' "$?"
         Assert-Equal 1 ([regex]::Matches($codeText, 'command -v jq')).Count "exactly one jq presence gate expected in lib.sh"
         Assert-Equal 0 ([regex]::Matches($codeText, 'jq -(r|c)\b')).Count "no old-style jq invocation forms may remain in lib.sh"
         Assert-Equal 1 ([regex]::Matches($codeText, 'jq -e\b')).Count "the only jq -e usage may be the functional probe literal (a future jq -e extraction without -j must not evade the pins)"
-        foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit') {
+        foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit', 'Guard-Shell-Audit') {
             $lines = Get-Content -LiteralPath (Join-Path $stackRoot "templates/hooks/$t.sh.template")
             $calls = @($lines | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '\bjson_load\b' })
             Assert-Equal 1 $calls.Count "$t must call json_load exactly once, got: $($calls -join ' | ')"

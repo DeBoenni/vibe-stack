@@ -303,12 +303,10 @@ else
 fi
 
 # ---- Part 2b-2: audit hook (option G, ADR-011 D4) -----------------------------
-# The audit hook is log-only: it NEVER denies. Pins: a command mentioning a
-# protected dir appends exactly one log line; a clean command appends none; the hook
-# never emits a deny; a jq-less runtime fails open with ONE system_message warning
-# (ADR-008 D2). The dir list is extracted from the rendered hook with the same
-# fail-loud contract as Part 2b; the hook runs from a temp cwd so the log lands
-# there, not in the project.
+# Log-only, never denies. The dir list is extracted from the rendered hook with the
+# same fail-loud contract as Part 2b. Behavior pins run a COPY of the hook + lib.sh
+# in a temp dir (the log anchors to the hook's own location) from a foreign cwd
+# without .vibe/ — pinning cwd-independence (review L-1/L-3).
 auditLine=$(grep -m1 'read -ra auditDirs' "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null || true)
 if [[ -n $auditLine ]]; then
     if [[ $auditLine == *"<<< ''"* ]]; then
@@ -323,28 +321,43 @@ if [[ -n $auditLine ]]; then
             firstAuditDir=''
             for pd in "${testAuditDirs[@]}"; do
                 [[ -n $pd ]] || continue
-                while [[ $pd == */ ]]; do pd=${pd%/}; done
+                while [[ $pd == */ || $pd == *\\ ]]; do pd=${pd%?}; done
                 [[ -n $pd ]] || continue
                 [[ -n $firstAuditDir ]] || firstAuditDir=$pd
                 audited=$((audited + 1))
                 arun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-audit.XXXXXXXX")
-                mkdir -p "$arun/.vibe"
+                mkdir -p "$arun/.vibe/hooks" "$arun/foreign"
+                cp "$hooksDir/Guard-Shell-Audit.sh" "$hooksDir/lib.sh" "$arun/.vibe/hooks/"
                 alog=$arun/.vibe/guard-audit.log
+                ahook=$arun/.vibe/hooks/Guard-Shell-Audit.sh
                 # mention -> exactly one log line naming the dir; no deny; exit 0
                 sample="cp /tmp/vibe-stack-probe.md $pd/vibe-stack-probe.md"
                 payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
-                out=$(cd "$arun" && printf '%s' "$payload" | bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                out=$(cd "$arun/foreign" && printf '%s' "$payload" | bash "$ahook" 2>/dev/null); rc=$?
                 if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ -f $alog ]] && [[ $(grep -c . "$alog") -eq 1 ]] && grep -qF "$pd" "$alog"; then
                     ok "audit dir '$pd': a mention logs one line, never denies"
                 else
                     bad "audit dir '$pd': a mention logs one line, never denies" "rc=$rc out=$out log=$(cat "$alog" 2>/dev/null)"
                 fi
                 # clean command -> no new log line, no deny, exit 0
-                out=$(cd "$arun" && printf '%s' '{"tool_input":{"command":"git status"}}' | bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                out=$(cd "$arun/foreign" && printf '%s' '{"tool_input":{"command":"git status"}}' | bash "$ahook" 2>/dev/null); rc=$?
                 if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $(grep -c . "$alog") -eq 1 ]]; then
                     ok "audit dir '$pd': a clean command logs nothing"
                 else
                     bad "audit dir '$pd': a clean command logs nothing" "rc=$rc out=$out"
+                fi
+                # symlinked log is refused (review L-2): the append must not follow a link
+                rm -f "$alog"
+                printf 'sentinel\n' > "$arun/target.txt"
+                if MSYS=winsymlinks:nativestrict ln -s "$arun/target.txt" "$alog" 2>/dev/null && [[ -L $alog ]]; then
+                    out=$(cd "$arun/foreign" && printf '%s' "$payload" | bash "$ahook" 2>/dev/null); rc=$?
+                    if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $(cat "$arun/target.txt") == sentinel ]]; then
+                        ok "audit dir '$pd': a symlinked log is refused"
+                    else
+                        bad "audit dir '$pd': a symlinked log is refused" "rc=$rc out=$out target=$(cat "$arun/target.txt")"
+                    fi
+                else
+                    echo "note: cannot create a symlink on this host — symlink-refusal pin skipped for '$pd'"
                 fi
                 rm -rf "$arun"
             done
@@ -357,9 +370,10 @@ if [[ -n $auditLine ]]; then
                     echo 'note: cannot hide jq on this host — jq-less audit pin skipped'
                 else
                     arun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-audit.XXXXXXXX")
-                    mkdir -p "$arun/.vibe"
+                    mkdir -p "$arun/.vibe/hooks" "$arun/foreign"
+                    cp "$hooksDir/Guard-Shell-Audit.sh" "$hooksDir/lib.sh" "$arun/.vibe/hooks/"
                     payload=$(printf '{"tool_input":{"command":"cp /tmp/x %s/y"}}' "$(json_escape "$firstAuditDir")")
-                    out=$(cd "$arun" && printf '%s' "$payload" | PATH="$newpath" bash "$hooksDir/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
+                    out=$(cd "$arun/foreign" && printf '%s' "$payload" | PATH="$newpath" "$BASH" "$arun/.vibe/hooks/Guard-Shell-Audit.sh" 2>/dev/null); rc=$?
                     warnings=$(printf '%s' "$out" | grep -c '"system_message"')
                     if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $warnings -eq 1 ]]; then
                         ok 'audit hook: a jq-less runtime fails open with ONE warning'

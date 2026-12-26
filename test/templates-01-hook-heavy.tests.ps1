@@ -324,14 +324,10 @@ try {
     }
 
     Test-Case 'option G: guard-shell-audit logs protected-dir mentions, never denies, fails open' {
-        # Plan docs/plans/guard-shell-protection/plan.md Phase 1 Task 1.2 (ADR-011 D4):
-        # the audit hook is a post_tool LOG-ONLY instrument on the shell tools — it
-        # appends one line to .vibe/guard-audit.log when a command mentions a protected
-        # dir, and never denies, never blocks, and exits 0 on every error path
-        # (fail-open). The log is the real bypass/false-positive data source for every
-        # future shell-rule admission decision (ADR-009 D2). Red-green: before the
-        # template exists the render fails, so every assert below is red on the
-        # unmodified tree.
+        # Plan Phase 1 Task 1.2 / ADR-011 D4: post_tool LOG-ONLY instrument — a command
+        # mentioning a protected dir appends one line to .vibe/guard-audit.log; never
+        # denies, never blocks, exit 0 on every error path (fail-open; jq-less = ONE
+        # system_message warning, ADR-008 D2). Red-green: pre-template the render fails.
         $proj = Join-Path $tmp2 'g-audit'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'g-audit-values.json'
@@ -340,12 +336,17 @@ try {
         Assert-Equal 0 $LASTEXITCODE "render exit. output: $out"
         $hook = Join-Path $proj '.vibe/hooks/Guard-Shell-Audit.sh'
         Assert-FileExists $hook
+        # Extraction-anchor pin: the rendered suite locates the dir list by grepping
+        # this line; a rename must fail HERE loudly instead of silently skipping the
+        # rendered-suite audit pins.
+        Assert-True ((Get-Content -LiteralPath $hook -Raw) -match 'read -ra auditDirs <<<') 'rendered audit hook must carry the auditDirs extraction anchor line'
 
-        # The hook logs relative to its cwd (hooks run in the project root): run it
-        # from a temp cwd with a .vibe/ dir so the log lands there, not in the repo.
+        # The log anchors to the hook's own location (BASH_SOURCE), not the cwd:
+        # run from a foreign cwd WITHOUT .vibe/ — the log must still land next to
+        # the hook (review L-1/L-3: cwd-relative logging silently lost data).
         $run = Join-Path $tmp2 'g-audit-run'
-        New-Item -ItemType Directory -Path (Join-Path $run '.vibe') -Force | Out-Null
-        $log = Join-Path $run '.vibe/guard-audit.log'
+        New-Item -ItemType Directory -Path $run -Force | Out-Null
+        $log = Join-Path $proj '.vibe/guard-audit.log'
         $invokeHook = {
             param([string]$Payload)
             Push-Location $run
@@ -365,45 +366,65 @@ try {
         Assert-True ($lines[0] -match 'references') "log line must name the matched dir, got: $($lines[0])"
         Assert-True ($lines[0] -match [regex]::Escape('cp /tmp/x references/y')) "log line must carry the command, got: $($lines[0])"
 
-        # a write-ish mention still only logs (never denies)
+        # TAB flattening (review N1/L-5): a decoded TAB inside the command must not
+        # forge extra log columns — the line stays 3 TAB-separated fields. Single-quoted
+        # PS string: fully literal, so the wire form carries the JSON \t escape.
+        $r = & $invokeHook '{"tool_input":{"command":"cp /tmp/x references/y\tforged\tfields"}}'
+        Assert-Equal 0 $r.Exit "audit hook must exit 0 on a TAB command. output: $($r.Out)"
+        $tabLine = @(Get-Content -LiteralPath $log | Select-Object -Last 1)[0]
+        Assert-Equal 3 @($tabLine -split "`t").Count "log line must keep exactly 3 TAB-separated fields, got: $tabLine"
+
+        # quote fragmentation (review M-1): ref''erences executes as references —
+        # normalize_cmd must make the instrument see the executed word like the deny
+        # layer does, so the mention LOGS. PS single-quoted strings escape a quote by
+        # doubling it, so four quotes here render the two literal quotes on the wire.
+        $r = & $invokeHook '{"tool_input":{"command":"cp /tmp/x ref''''erences/y"}}'
+        Assert-Equal 0 $r.Exit "audit hook must exit 0 on a fragmented mention. output: $($r.Out)"
+        Assert-Equal 3 @(Get-Content -LiteralPath $log).Count "a quote-fragmented mention must log (normalize_cmd), got: $($r.Out)"
+
         $r = & $invokeHook '{"tool_input":{"command":"rm references/y"}}'
         Assert-Equal 0 $r.Exit "audit hook must exit 0. output: $($r.Out)"
         Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "audit hook must NEVER deny, got: $($r.Out)"
-        Assert-Equal 2 @(Get-Content -LiteralPath $log).Count "second mention must append one more line"
+        Assert-Equal 4 @(Get-Content -LiteralPath $log).Count "second mention must append one more line"
 
-        # clean command -> no new log line, no deny, exit 0
         $r = & $invokeHook '{"tool_input":{"command":"git status"}}'
         Assert-Equal 0 $r.Exit "audit hook must exit 0 on a clean command. output: $($r.Out)"
         Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "audit hook must NEVER deny, got: $($r.Out)"
-        Assert-Equal 2 @(Get-Content -LiteralPath $log).Count "a clean command must not log"
+        Assert-Equal 4 @(Get-Content -LiteralPath $log).Count "a clean command must not log"
 
-        # empty rendered list -> silent no-op (skip contract), exit 0, no log file
+        # word cap with skip-on-cap (review M-2 / plan D6): an over-cap command is
+        # not logged, and still exits 0 without denying.
+        $longCmd = ('x' * 300000) + ' references/y'
+        $r = & $invokeHook ('{"tool_input":{"command":"' + $longCmd + '"}}')
+        Assert-Equal 0 $r.Exit "over-cap command must still exit 0. output: $($r.Out)"
+        Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "over-cap must never deny, got: $($r.Out)"
+        Assert-Equal 4 @(Get-Content -LiteralPath $log).Count "an over-cap command must not log (skip-on-cap)"
+
+        # empty rendered list -> silent no-op (skip contract)
         $projEmpty = Join-Path $tmp2 'g-audit-empty'
         New-Item -ItemType Directory -Path $projEmpty -Force | Out-Null
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $projEmpty, '-Map', $reducedMapAudit) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render exit (empty list default). output: $out"
         $hookEmpty = Join-Path $projEmpty '.vibe/hooks/Guard-Shell-Audit.sh'
         Assert-FileExists $hookEmpty
-        $runEmpty = Join-Path $tmp2 'g-audit-empty-run'
-        New-Item -ItemType Directory -Path (Join-Path $runEmpty '.vibe') -Force | Out-Null
-        Push-Location $runEmpty
+        Push-Location $run
         try {
             $o = '{"tool_input":{"command":"cp /tmp/x references/y"}}' | & $script:Bash (ConvertTo-BashPath $hookEmpty) 2>$null | Out-String
             $rc = $LASTEXITCODE
         } finally { Pop-Location }
         Assert-Equal 0 $rc "empty-list audit hook must exit 0. output: $o"
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "empty-list audit hook must not deny, got: $o"
-        Assert-False (Test-Path -LiteralPath (Join-Path $runEmpty '.vibe/guard-audit.log')) 'empty list must log nothing'
+        Assert-False (Test-Path -LiteralPath (Join-Path $projEmpty '.vibe/guard-audit.log')) 'empty list must log nothing'
 
-        # jq-less runtime -> fail open: exit 0, no deny, exactly ONE system_message
-        # warning (ADR-008 D2). Same PATH-filtering simulation as the templates-10 pin.
+        # jq-less runtime -> fail open: exit 0, no deny, ONE system_message warning
+        # (ADR-008 D2). Same PATH-filtering simulation as the templates-10 pin.
         $payloadFile = Join-Path $tmp2 'g-audit-nojq-payload.json'
         [System.IO.File]::WriteAllText($payloadFile, '{"tool_input":{"command":"cp /tmp/x references/y"}}', [System.Text.UTF8Encoding]::new($false))
         $probe = Join-Path $tmp2 'g-audit-nojq-probe.sh'
         @'
 #!/usr/bin/env bash
 set -u
-hook=$1; payloadFile=$2; rundir=$3
+hook=$1; payloadFile=$2
 jqdir=$(dirname "$(command -v jq)")
 newpath=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$jqdir" | paste -sd: -)
 if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
@@ -411,16 +432,16 @@ if ( PATH="$newpath"; command -v jq >/dev/null 2>&1 ); then
   exit 0
 fi
 printf 'precondition-ok=1\n'
-cd "$rundir" || exit 1
 out=$(PATH="$newpath" "$BASH" "$hook" < "$payloadFile" 2>/dev/null)
 rc=$?
 printf 'rc=%s\n%s\n' "$rc" "$out"
 '@ | Set-Content -LiteralPath $probe
-        $o = Invoke-Bash $probe @((ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile), (ConvertTo-BashPath $run)) 2>&1 | Out-String
+        $o = Invoke-Bash $probe @((ConvertTo-BashPath $hook), (ConvertTo-BashPath $payloadFile)) 2>&1 | Out-String
         Assert-True ($o -match 'precondition-ok=1') "the no-jq simulation precondition must hold (jq hidden). output: $o"
         Assert-True ($o -match 'rc=0') "jq-less audit hook must exit 0 (fail open). output: $o"
         Assert-False ($o -match '"decision"\s*:\s*"deny"') "a jq-less audit hook must NOT deny, got: $o"
         Assert-Equal 1 ([regex]::Matches($o, '"system_message"')).Count "exactly ONE system_message warning expected, got: $o"
+        Assert-Equal 4 @(Get-Content -LiteralPath $log).Count "the jq-less run must not log"
     }
 
 } finally {

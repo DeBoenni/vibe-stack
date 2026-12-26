@@ -56,10 +56,9 @@ match = "re:bash|git_bash|process_start"
 description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.sh)."
 command = "bash .vibe/hooks/Guard-Shell-Command.sh"
 
-# Audit instrument for the protected read-only dirs (option G, ADR-011 D4): log-only,
-# never denies, never blocks — records shell commands that mention a protected dir to
-# .vibe/guard-audit.log (gitignored via *.log) as data for future rule-admission
-# decisions. Fail-open on every error path.
+# Audit instrument for the protected read-only dirs (ADR-011 D4): log-only, never
+# denies — records shell commands mentioning a protected dir to .vibe/guard-audit.log
+# (gitignored via *.log). Fail-open on every error path.
 [[hooks]]
 name = "guard-shell-audit"
 type = "post_tool"
