@@ -1,6 +1,12 @@
 # ADR-003: Keep awk for template rendering — batch, don't rewrite
 
-**Status:** Accepted (2026-12-21)
+**Status:** Superseded by the [jq-only render engine plan](../plans/jq-only-render-engine/plan.md)
+(implemented on branch `feat/jq-only-render-engine-v2`): the render engine is now jq-only
+(JSON parsing, validation, and the hash join in jq; template text substitution in in-process
+bash) and awk is eliminated from the engine. **D4 (golden-diff gate) carries over** as the
+acceptance method for changes to the rendering pipeline, now automated in `test/golden-diff.sh`.
+D2/D3 (batched shape) also carry over as engine architecture. The record below is kept for the
+decision trail.
 
 **Related:** [ADR-002](ADR-002-bash-project-surface.md) (bash project surface, D5 invariant:
 jq-optional JSON parsing via awk), [docs/plans/test-suite-performance/plan.md](../plans/test-suite-performance/plan.md)
