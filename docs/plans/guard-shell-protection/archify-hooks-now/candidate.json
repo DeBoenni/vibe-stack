@@ -39,6 +39,7 @@
       "label": "guard-shell",
       "sublabel": "pre_tool deny matrix",
       "detail": "Denies: eval/iex/Invoke-Expression, rm of the working-tree root or --no-preserve-root, force-push, pwsh -EncodedCommand, downloads piped to a shell, project FORBIDDEN_COMMAND_RULES, and writes into protected dirs (references/; reads allowed). Text matching — defense-in-depth, not a security boundary.",
+      "note": "Pre-Phase-3 snapshot (captured before the guard-shell reshape, plan Tasks 3.1-3.2): the shell guard no longer denies writes into protected dirs — that enforcement moved to guard-file-write — and the protected-dir source line below is stale.",
       "tag": "whole session tree",
       "sources": [
         { "path": "templates/hooks/Guard-Shell-Command.sh.template", "line": 59, "label": "deny matrix" },

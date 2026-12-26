@@ -345,6 +345,69 @@ were fixed in the Phase 1 fix round; deferred items name their owning task.
   `process.start` call itself was denied with the generic "Tool execution denied by approval
   policy" reason under headless auto-approve while the post_tool hook still fired.
 
+### Checkpoint 3 review notes (self-review gate after Phase 3, 2026-12-26)
+
+Four persona seats spawned in parallel on the scoped diff `4649528..HEAD` (code-reviewer,
+security-auditor, interrogator, comment-hunter); every finding below was proven by a run
+against the real rendered hook unless marked unproven. A fix-round worker applied the
+accepted findings; the main session re-verified the blocker fix with its own live probes.
+
+**Fixed in the Checkpoint 3 fix round:**
+- F1 (BLOCKER — proven independently by comment-hunter, security-auditor, interrogator and
+  code-reviewer): the Task 3.4 dogfood re-render silently dropped the repo's two
+  project-specific FORBIDDEN_COMMAND_RULES (`pwsh -EncodedCommand`, `curl|wget| sh`) — not
+  protected-dir rules, out of Phase 3 scope. Root cause: the dogfood values file is a temp
+  file that was never committed, and the template's empty comment default rendered the
+  missing value silently; no sample pinned the rules, so green suites missed it. Live proof
+  at HEAD: `pwsh -EncodedCommand SQBFAFgA` ALLOWed where base 4649528 DENIED. Fixed: rules
+  recovered byte-exact from the 4649528 render into the dogfood values, dogfood re-rendered,
+  and two DENY_SHELL_SAMPLES added so the rendered dogfood suite now pins both rules
+  (dogfood suite asserts 'guard-shell denies every DENY_SHELL_SAMPLES command' with 19
+  samples). Main-session spot-check re-verified: both DENY with their project reasons,
+  `cp … references/y` still ALLOWs (block gone), `rm -rf /` / force-push / `eval` still DENY.
+- F2 (proven by interrogator + code-reviewer): `.vibe/manifest.json` stale — 12 entries'
+  sha256 no longer matched the files on disk and 2 installed hooks (Guard-Shell-Audit,
+  Guard-File-Write) had no entries; partly pre-existing (Phases 1-2 and older hand-edits),
+  partly Phase 3. vibe-stack-update diffs against this manifest and would have mis-reported
+  (a stale generic-class lib.sh entry makes update skip a file as 'locally modified').
+  Fixed per the update skill's section-2 procedure: all hashes refreshed LF-normalized
+  (ADR-004 D2), the 2 missing hook entries added from install-map.json, CRLF formatting
+  preserved, stack.version deliberately NOT bumped (release mechanics = Phase 6). Audit after:
+  zero stale, zero missing, zero unlisted.
+- Orphaned 'Part 2b' references (comment-hunter + code-reviewer): the rendered-suite header
+  comment, the 'Part 2b-2'/'Part 2b-3' banners and the 'same fail-loud contract as Part 2b'
+  cross-references dangled after Part 2b's deletion. Renumbered: audit section → Part 2b,
+  file-write → Part 2c, floor-guard → Part 2d; cross-references fixed.
+- Stale comments (comment-hunter): templates-09 '— including the protected-dirs rules —'
+  removed; the new templates-01 Phase 3 case's 14-line narration trimmed to 2 lines;
+  the template's L-3 comment (mid-sentence break + history narration) shrunk to one line;
+  archify-hooks-now/candidate.json annotated as a pre-Phase-3 snapshot.
+- delegation-workflow.md:66-68 (comment-hunter + security-auditor + code-reviewer): the doc
+  renders {{FORBIDDEN_COMMAND_RULES}} into its text, so it listed the two project rules the
+  hook had lost. Accurate again after the F1 fix — verified by probes, no edit needed.
+
+**Verified clean (interrogator + security-auditor + code-reviewer, by execution):** hostile
+renders (degenerate/TAB/quote rules) fail loud at render; the trimmed hook carries zero
+READONLY_DIR_LIST/protectedDirs/regex_escape references; command-shaped rules (force-push,
+rm -rf root forms, eval/iex) intact; new pins cannot pass vacuously (liveness controls);
+Guard-File-Write remains the sole enforcement (denies relative + Windows-absolute, allows
+deeper same-named dirs); no current-tense shell-write enforcement claim remains in docs/,
+AGENTS.md or templates/ outside marked historical sections.
+
+**Flagged, not fixed (owner decisions / follow-ups):** CONSTRAINTS.md:31 'word-capped'
+wording vs the 262144-char cap (quality floor — owner decision); docs/ai-assistant-system.md
+:35-36 stale hook list (follow-up slice); plan.md Phase 4 task text still says 'word cap'
+(Phase 4 owner adopts the reconciled wording); AGENTS.md says run-fast-checks is post_agent
+while agents-md.template says post_tool (pre-existing; Phase 5 reworks the trigger anyway);
+the 3 references/-reading allow_shell_samples removed as vacuous in 58b8d68 (reads-ALLOW
+coverage moved to the templates-01 pin); process gap — no tool maintains .vibe/manifest.json
+between init/update runs, which is how F2 accumulated across phases (recommend a follow-up
+tool or a standing refresh step).
+
+**Suites after the fix round (Git Bash):** repo 168/0, dogfood guard 36/0 (including the two
+new project-rule deny pins), manifest audit zero stale/missing/unlisted, unresolved-placeholder
+grep clean.
+
 ## 8. Checkpoint 2 anomaly — root cause and fix (implementation-phase evidence, 2026-12-26)
 
 Found during Task 2.2 validation, when live headless probes of the dogfood file-tool guard
