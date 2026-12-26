@@ -8,7 +8,7 @@
 #   a user-level plugin install (~/.vibe/plugins/vibe-stack).
 #
 # Runs wherever Vibe runs hook commands: Git Bash on native Windows, bash on Linux/macOS.
-# Dependencies: bash, jq, sed, grep, coreutils; sha256 via
+# Dependencies: bash >= 5.2, jq >= 1.6, coreutils; sha256 via
 # sha256sum (Linux, Git Bash), shasum -a 256 (macOS) or openssl as fallback.
 #
 # Placeholder resolution order (highest wins):
@@ -254,9 +254,8 @@ parse_detail() {
 # unfiltered paths plus an explicit type select keeps null/false/number parity.
 # Slurp mode (-s) + the length==1 check rejects empty, whitespace-only, and
 # multi-document inputs (jq would otherwise silently accept them). MSYS jq
-# writes \r\n line terminators; the \r is stripped in the bash consumers' read
-# loops (${line%$'\r'}), while awk consumers read through gawk's text-mode
-# getline which translates CRLF natively. No raw \r can occur inside a field
+# writes \r\n line terminators; the \r is stripped in the consumers' read
+# loops (${line%$'\r'}). No raw \r can occur inside a field
 # (@json escapes \r in values; keys are control-char-checked). The output
 # redirection creates $output when the command starts, before jq reads the
 # input — the M-3 SIGTERM anchor (defaults.tsv appears when the defaults parse
@@ -320,9 +319,8 @@ validate_values() {
     local number_re='^[0-9]+(\.[0-9]+)?$'
     local enum_re='^(pr-human-approval|agent-commits-per-slice|human-commits-only)$'
     while IFS= read -r line; do
-        line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r (gawk getline does not)
-        # First-tab split, mirroring the old validate.awk and the renderer's
-        # loadinto(): no tab -> skip; empty name -> skip.
+        line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r
+        # First-tab split: no tab -> skip; empty name -> skip.
         [[ $line == *$'\t'* ]] || continue
         name=${line%%$'\t'*}
         token=${line#*$'\t'}
@@ -621,9 +619,8 @@ render_job() {
     local -a SL=() parts=()
     rMap=() rSeen=() rUnresolved=() rUnresolvedEmpty=0
     # Slurp: mapfile splits the file into lines in one pass and the join
-    # re-appends one \n per line, so the text always ends with \n exactly like
-    # awk's slurp(). bash read keeps a CR that gawk's text-mode getline would
-    # strip — the binary-read semantics the H-4 CRLF contract pins.
+    # re-appends one \n per line, so the text always ends with \n. bash read
+    # keeps a CR — the binary-read semantics the H-4 CRLF contract pins.
     if [[ -f $T ]]; then
         mapfile -t SL < "$T"
         if [[ ${#SL[@]} -gt 0 ]]; then printf -v text '%s\n' "${SL[@]}"; fi
@@ -733,12 +730,12 @@ else
 fi
 # Build plan.tsv from map.tsv: one line per install-map entry that has a source —
 # mode <TAB> srcRel <TAB> tgtRel <TAB> class, fields decoded with decode_token.
-# Entries emit in install-map document order (ascending array index; deterministic,
-# unlike the old gawk hash-iteration order — the golden-diff gate normalizes
-# files-array order). Entries without a source produce no line.
+# Entries emit in install-map document order (ascending array index; deterministic
+# — the golden-diff gate normalizes files-array order). Entries without a source
+# produce no line.
 declare -A planMode=() planSrc=() planTgt=() planClass=()
 while IFS= read -r line; do
-    line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r (gawk getline does not)
+    line=${line%$'\r'}  # MSYS jq writes \r\n; bash read keeps the \r
     [[ $line == *$'\t'* ]] || continue
     path=${line%%$'\t'*}
     token=${line#*$'\t'}
