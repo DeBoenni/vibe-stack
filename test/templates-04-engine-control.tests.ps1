@@ -461,6 +461,25 @@ A demo tool.
         }
     }
 
+    Test-Case 'Phase 0 pin: a map without a manifest entry still emits files:[] in the ok:true summary' {
+        # Code-review Phase 0 finding: the engine emits "files":[] (despite written>N)
+        # when the install map has no manifest-mode entry — filesArray stays '[]' because
+        # the manifest op is what populates it. Pinned here so a rewrite that always
+        # emits a populated files array (or drops the key) fails loud.
+        $noManifestMap = Join-Path $tmp2 'no-manifest-map.json'
+        @{ entries = @(
+            @{ source = 'templates/constraints-md.template'; target = 'AGENTS.md'; mode = 'render'; class = 'template' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $noManifestMap
+        $proj = Join-Path $tmp2 'p0-nomanifest'
+        New-Item -ItemType Directory -Path $proj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $noManifestMap) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "no-manifest render must succeed. output: $out"
+        $j = $out | ConvertFrom-Json
+        Assert-True $j.ok 'summary.ok'
+        Assert-True ($j.written -ge 1) 'written >= 1 (the render entry was written)'
+        Assert-Equal 0 @($j.files).Count 'files is an empty array when the map has no manifest entry'
+    }
+
     Test-Case 'Phase 0 pin: ok:false summaries carry the error and unresolved shapes' {
         # Plan Task 0.2: the two abort contracts — {"ok":false,"error":...} (re-init
         # protection) and {"ok":false,"unresolved":[...]} (placeholder abort) — with
