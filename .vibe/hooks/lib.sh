@@ -170,6 +170,85 @@ normalize_cmd() {
     printf '%s' "$s"
 }
 
+# normalize_path <path> — print the canonical form of <path>; return 1 with no
+# output when the input is un-normalizable (callers fail toward ALLOW, ADR-011 D1/D5).
+# Builtin-only (D6): parameter expansion and [[ ]] only, no spawns, no herestrings.
+# Canonical form: absolute against the hook cwd ($PWD), lexicographically collapsed
+# ('.' segments dropped, '..' pops one segment; '..' past the root is
+# un-normalizable), backslashes converted to slashes and the result case-folded on
+# Windows (OSTYPE msys/cygwin/mingw/win32), drive-absolute X:/... converted to the
+# Git Bash /x/... form, trailing slashes stripped. Un-normalizable (ADR-011 D1):
+# empty, over 4096 chars, contains $ ` * ? [ ] ~ (globs, expansions, home, 8.3
+# names all carry these), starts with // or \\ (UNC / \\?\ forms), drive-relative
+# (X:foo). Symlink targets are NOT resolved (lexical only) — accepted residual per
+# ADR-011 D1. The /x/ drive form matches Git Bash; Cygwin's /cygdrive/x prefix is
+# a documented residual.
+normalize_path() {
+    local p=$1
+    if [[ -z $p ]]; then return 1; fi
+    if (( ${#p} > 4096 )); then return 1; fi
+    case $p in
+        *\$*|*\`*|*\**|*\?*|*\[*|*\]*|*~*) return 1 ;;
+        //*) return 1 ;;        # UNC / implementation-defined double-slash forms
+        \\\\*) return 1 ;;      # \\?\ and \\server UNC forms
+    esac
+    local iswin=0
+    case $OSTYPE in msys*|cygwin*|mingw*|win32*) iswin=1 ;; esac
+    if (( iswin )); then
+        p=${p//\\//}
+        case $p in
+            [A-Za-z]:/*) p="/${p:0:1}${p:2}" ;;   # drive-absolute -> /x/...
+            [A-Za-z]:*) return 1 ;;                # drive-relative X:foo
+        esac
+    else
+        case $p in
+            [A-Za-z]:*) return 1 ;;                # drive forms are un-normalizable everywhere
+        esac
+    fi
+    case $p in
+        /*) ;;              # already absolute (POSIX form, incl. converted drives)
+        *) p=$PWD/$p ;;     # relative -> against the hook cwd
+    esac
+    # lexical collapse over the segments (p is absolute here)
+    local rest=${p#/} seg result=
+    local -a stack=()
+    while :; do
+        case $rest in
+            */*) seg=${rest%%/*}; rest=${rest#*/} ;;
+            *)   seg=$rest; rest= ;;
+        esac
+        case $seg in
+            ''|.) ;;
+            ..)
+                if (( ${#stack[@]} == 0 )); then return 1; fi
+                unset "stack[$((${#stack[@]} - 1))]"
+                stack=("${stack[@]}")
+                ;;
+            *) stack+=("$seg") ;;
+        esac
+        if [[ -z $rest ]]; then break; fi
+    done
+    for seg in "${stack[@]}"; do result+="/$seg"; done
+    if [[ -z $result ]]; then result=/; fi
+    if (( iswin )); then result=${result,,}; fi
+    while [[ $result == */ && $result != / ]]; do result=${result%/}; done
+    printf '%s' "$result"
+    return 0
+}
+
+# path_under_dir <path> <dir> — 0 when <path> is <dir> or inside it (path identity,
+# ADR-011 D1), 1 when not, 2 when either side is un-normalizable (skip — callers
+# fail toward ALLOW). Both sides canonicalize with normalize_path against the same
+# hook cwd, so relative inputs and relative configured dirs compare consistently.
+path_under_dir() {
+    local canonP canonD
+    canonP=$(normalize_path "$1") || return 2
+    canonD=$(normalize_path "$2") || return 2
+    if [[ $canonD == / ]]; then return 0; fi   # the root dir contains every absolute path
+    if [[ $canonP == "$canonD" || $canonP == "$canonD/"* ]]; then return 0; fi
+    return 1
+}
+
 # GIT_GLOBAL_OPTS — ERE fragment matching ONE git global option (with its argument)
 # between `git` and the subcommand, so deny patterns see through `git -C sub push ...`
 # (M-1 class). Interpolate as: git([[:space:]]+${GIT_GLOBAL_OPTS})*[[:space:]]+...
