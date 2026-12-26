@@ -50,7 +50,7 @@ try {
     Test-Case 'L-3: the guard-shell rules loop skips a TAB-less rule line instead of breaking (later rules still fire)' {
         # L-3, runtime half (pre-fix: the rules loop breaks on the first matching line even
         # when its reason is empty, so a TAB-less line that matches masks every later rule
-        # — including the protected-dirs rules — behind an empty deny that emits nothing);
+        # behind an empty deny that emits nothing);
         # see docs/analyses/bash-project-surface-audit.md. The fix under test: a line
         # without a TAB is skipped, not treated as a match with an empty reason. The test
         # hand-edits the RENDERED hook in the temp project (never the template): a TAB-less
