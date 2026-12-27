@@ -15,7 +15,7 @@
 > Update 2026-12-26: all six open questions answered by human decision (see section 6);
 > D3 amended — the placeholder is renamed `READONLY_DIR_LIST`.
 > Diagrams (archify workflow, automated gates passed 2026-12-26, not visually reviewed):
-> [today](archify-hooks-now/hooks-today.html) · [target end state](archify-hooks-target/hooks-target.html).
+> [before the plan](archify-hooks-before/hooks-before.html) · [target end state](archify-hooks-target/hooks-target.html) · [current state](archify-hooks-current/hooks-current.html).
 
 ## 1. Overview
 
@@ -388,7 +388,7 @@ accepted findings; the main session re-verified the blocker fix with its own liv
 - Stale comments (comment-hunter): templates-09 '— including the protected-dirs rules —'
   removed; the new templates-01 Phase 3 case's 14-line narration trimmed to 2 lines;
   the template's L-3 comment (mid-sentence break + history narration) shrunk to one line;
-  archify-hooks-now/candidate.json annotated as a pre-Phase-3 snapshot.
+  archify-hooks-before/candidate.json annotated as a pre-Phase-3 snapshot.
 - delegation-workflow.md:66-68 (comment-hunter + security-auditor + code-reviewer): the doc
   renders {{FORBIDDEN_COMMAND_RULES}} into its text, so it listed the two project rules the
   hook had lost. Accurate again after the F1 fix — verified by probes, no edit needed.

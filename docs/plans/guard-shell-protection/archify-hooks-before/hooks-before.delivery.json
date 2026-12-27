@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "04a49a2a-85a1-4d4c-b5f2-775ed45dd78b",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-before\\candidate.json",
+  "output": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-before\\hooks-before.html",
+  "specification": {
+    "sha256": "378aa293a6ae2dddc94d4758628a58e669590cf26806e204d7f9126d62a49f68",
+    "bytes": 7718
+  },
+  "artifact": {
+    "sha256": "b34c2c1089f96f368c5b37cba84b293394bef526f35fd5f0da339db8f63dc51d",
+    "bytes": 1228398
+  }
+}

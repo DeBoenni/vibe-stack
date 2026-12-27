@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "6f32fcea-bedb-4ce9-9f9f-73ac48a6f9a8",
+  "deliveryReceiptId": "04a49a2a-85a1-4d4c-b5f2-775ed45dd78b",
   "artifact": {
-    "path": "C:\\Users\\benja\\AppData\\Local\\Temp\\archify-explain\\.archify\\workflow-hooks-today-20261226-205430\\hooks-today.html",
-    "sha256": "7a65da66d97a7be0ffd785265f8edfbd892d1c355ec0211a7566b93e6467f12a",
-    "bytes": 1227531
+    "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-before\\hooks-before.html",
+    "sha256": "b34c2c1089f96f368c5b37cba84b293394bef526f35fd5f0da339db8f63dc51d",
+    "bytes": 1228398
   },
   "state": {
     "detail": "read",
@@ -45,13 +45,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1281,
-        "diagramWidth": 1251,
+        "readerWidth": 1254,
+        "diagramWidth": 1224,
         "pageComposition": {
           "bodyPaddingPx": 12,
-          "headerPx": 52,
+          "headerPx": 68,
           "diagramChromePx": 78,
-          "svgPx": 746,
+          "svgPx": 730,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -59,50 +59,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
-            "spaceBelowNodesPx": 23
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
+            "spaceBelowNodesPx": 22
           },
           {
             "frameId": "lane-0",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-2",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-3",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           }
         ],
@@ -151,13 +151,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1338,
-        "diagramWidth": 1308,
+        "readerWidth": 1311,
+        "diagramWidth": 1281,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 780,
+          "svgPx": 764,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -165,50 +165,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 144,
+            "heightPx": 141,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
-            "spaceBelowNodesPx": 24
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
+            "spaceBelowNodesPx": 23
           },
           {
             "frameId": "lane-0",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-2",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-3",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           }
         ],
@@ -257,13 +257,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1472,
-        "diagramWidth": 1442,
+        "readerWidth": 1446,
+        "diagramWidth": 1416,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 860,
+          "svgPx": 844,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -271,50 +271,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 158,
+            "heightPx": 155,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 26
           },
           {
             "frameId": "lane-0",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-2",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-3",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           }
         ],
@@ -522,13 +522,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1281,
-        "diagramWidth": 1251,
+        "readerWidth": 1254,
+        "diagramWidth": 1224,
         "pageComposition": {
           "bodyPaddingPx": 12,
-          "headerPx": 52,
+          "headerPx": 68,
           "diagramChromePx": 78,
-          "svgPx": 746,
+          "svgPx": 730,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -536,50 +536,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
-            "spaceBelowNodesPx": 23
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
+            "spaceBelowNodesPx": 22
           },
           {
             "frameId": "lane-0",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-2",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-3",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           }
         ],
@@ -628,13 +628,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1338,
-        "diagramWidth": 1308,
+        "readerWidth": 1311,
+        "diagramWidth": 1281,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 780,
+          "svgPx": 764,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -642,50 +642,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 144,
+            "heightPx": 141,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
-            "spaceBelowNodesPx": 24
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
+            "spaceBelowNodesPx": 23
           },
           {
             "frameId": "lane-0",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-2",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-3",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           }
         ],
@@ -734,13 +734,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1472,
-        "diagramWidth": 1442,
+        "readerWidth": 1446,
+        "diagramWidth": 1416,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 860,
+          "svgPx": 844,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -748,50 +748,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 158,
+            "heightPx": 155,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 26
           },
           {
             "frameId": "lane-0",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-2",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-3",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           }
         ],
@@ -951,13 +951,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1281,
-        "diagramWidth": 1251,
+        "readerWidth": 1254,
+        "diagramWidth": 1224,
         "pageComposition": {
           "bodyPaddingPx": 12,
-          "headerPx": 52,
+          "headerPx": 68,
           "diagramChromePx": 78,
-          "svgPx": 746,
+          "svgPx": 730,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -965,50 +965,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
-            "spaceBelowNodesPx": 23
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
+            "spaceBelowNodesPx": 22
           },
           {
             "frameId": "lane-0",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-2",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           },
           {
             "frameId": "lane-3",
-            "heightPx": 131,
+            "heightPx": 128,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 70,
-            "spaceAboveNodesPx": 45,
+            "nodeSpanPx": 68,
+            "spaceAboveNodesPx": 44,
             "spaceBelowNodesPx": 16
           }
         ],
@@ -1057,13 +1057,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1338,
-        "diagramWidth": 1308,
+        "readerWidth": 1311,
+        "diagramWidth": 1281,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 780,
+          "svgPx": 764,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -1071,50 +1071,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 144,
+            "heightPx": 141,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
-            "spaceBelowNodesPx": 24
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
+            "spaceBelowNodesPx": 23
           },
           {
             "frameId": "lane-0",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-2",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           },
           {
             "frameId": "lane-3",
-            "heightPx": 137,
+            "heightPx": 134,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 73,
-            "spaceAboveNodesPx": 47,
+            "nodeSpanPx": 71,
+            "spaceAboveNodesPx": 46,
             "spaceBelowNodesPx": 17
           }
         ],
@@ -1163,13 +1163,13 @@
         "primaryLabelCollisions": [],
         "primaryLabelCheckStatus": "checked",
         "ok": true,
-        "readerWidth": 1472,
-        "diagramWidth": 1442,
+        "readerWidth": 1446,
+        "diagramWidth": 1416,
         "pageComposition": {
           "bodyPaddingPx": 64,
-          "headerPx": 60,
+          "headerPx": 76,
           "diagramChromePx": 84,
-          "svgPx": 860,
+          "svgPx": 844,
           "cardsPx": 0,
           "viewBoxHeight": 728
         },
@@ -1177,50 +1177,50 @@
         "workflowLanes": [
           {
             "frameId": "lane-1",
-            "heightPx": 158,
+            "heightPx": 155,
             "nodeCount": 3,
             "nodeIds": [
               "guardshell",
               "guardgit",
               "deny"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 26
           },
           {
             "frameId": "lane-0",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "call",
               "done"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-2",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 1,
             "nodeIds": [
               "exec"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           },
           {
             "frameId": "lane-3",
-            "heightPx": 151,
+            "heightPx": 148,
             "nodeCount": 2,
             "nodeIds": [
               "fastchecks",
               "retry"
             ],
-            "nodeSpanPx": 80,
-            "spaceAboveNodesPx": 52,
+            "nodeSpanPx": 79,
+            "spaceAboveNodesPx": 51,
             "spaceBelowNodesPx": 19
           }
         ],
@@ -1363,7 +1363,7 @@
     "contactSheet": null
   },
   "sidecars": {
-    "receipt": "hooks-today.browser-check.json",
+    "receipt": "hooks-before.browser-check.json",
     "files": []
   }
 }
