@@ -34,6 +34,13 @@
 # argument-position anti-bypass; P08 the documented FN residual). Re-measured
 # with .audit/prepr-rerun.sh: 94 rows, 0 mismatches (RED evidence
 # .audit/prepr-red-A.log, GREEN .audit/prepr-green-A.log).
+# fix B (cp trailing-comment FN) — the command string is truncated at the
+# first word-boundary '#' (start of string or preceded by [[:space:];&|()])
+# BEFORE the segment split, matching bash comment semantics: a trailing
+# comment cannot hide a write target (P10 now denies) and a comment-swallowed
+# segment is never resurrected (P13 now allows); a mid-word '#' is not a
+# comment (P11 still denies). Re-measured: 98 rows, 0 mismatches (RED
+# .audit/prepr-red-B.log, GREEN .audit/prepr-green-B.log).
 # Columns: id <TAB> class <TAB> command <TAB> expected <TAB> actual <TAB> FP
 # FP: 1 = false positive (actual deny where allow was expected), 0 = none.
 # Command column: the .audit/optionE-rows.tsv text; placeholder values at measure
@@ -136,6 +143,10 @@ P06	P	command cd sub && cp x references/y	allow	allow	0
 P07	P	popd && cp x references/y	allow	allow	0
 P08	P	pushd references && cp x y	allow	allow	0
 P09	P	if true; then cd sub; fi && cp x references/y	allow	allow	0
+P10	P	cp a references/x # done	deny	deny	0
+P11	P	cp a references/x#done	deny	deny	0
+P12	P	echo hi # comment	allow	allow	0
+P13	P	echo hi # c; cp a references/x	allow	allow	0
 F01	F	{}	allow	allow	0
 F02	F	{"tool_input":{}}	allow	allow	0
 F03	F	{"tool_input":{"command":""}}	allow	allow	0
