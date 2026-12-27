@@ -1,6 +1,6 @@
 # Plan: hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape
 
-> **Status: EXECUTED (2026-12-27, final gate commit) — ready for the PR to `dev`.**
+> **Historical record — EXECUTED 2026-12-27, merged via PR #2, released in 0.7.0.**
 > Phases 0-3 and 5 executed as recorded; Phase 4 (option E) reversed per the addendum
 > below (ADR-014); Phase 6 release mechanics done 2026-12-27 (Task 6.1 amended: no
 > migrations note, sole-user repo; Task 6.2 final gate below). Promotes and supersedes in part

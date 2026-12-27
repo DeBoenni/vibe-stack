@@ -1,7 +1,6 @@
 # Plan: jq-only render engine — hardening, cleanup and modernization follow-ups
 
-> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — Phases 1-3 complete; PR awaiting
-> human approval.** Review rounds 1-5 (code-reviewer + security-auditor + interrogator, every
+> **Historical record — IMPLEMENTED on `feat/jq-only-render-engine-v2`, merged via PR #1, released in 0.7.0 — Phases 1-3 complete.** Review rounds 1-5 (code-reviewer + security-auditor + interrogator, every
 > phase boundary and a closing adversarial round) each found something the previous round
 > missed; see the review-round table near the end.
 > Companion to [plan.md](plan.md) (the implemented v2 rewrite on `feat/jq-only-render-engine-v2`).
@@ -131,8 +130,8 @@ proved non-vacuous under mutation.
 - [x] `bash test/golden-diff.sh` 9/9
 - [x] Full suite green from Git Bash (one suite per worktree); `bash test/vibe-config.tests.sh` 32/0
 - [x] Mutation spot-checks still caught: boundary inversion in the directive matcher → golden-diff fails (5 scenarios); fixpoint cap change (10→2) → templates-04 fails
-- [ ] Human review of the Phase 1 diff before Phase 2 — persona reviews run (code-reviewer +
-      security-auditor on `83cae50^..eecdd86`); the human gate is the PR approval
+- [x] Human review of the Phase 1 diff before Phase 2 — persona reviews run (code-reviewer +
+      security-auditor on `83cae50^..eecdd86`); the human gate is the PR approval — done: PR #1 approved and merged, released in 0.7.0
 
 ### Phase 2 — Simplification (each refactor behind the golden-diff gate)
 

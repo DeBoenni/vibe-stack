@@ -1,6 +1,6 @@
 # Plan: jq-only render engine — eliminate awk from render-templates.sh
 
-> **Status: IMPLEMENTED on `feat/jq-only-render-engine-v2` — awk is eliminated from the entire project surface (render engine + analyzer). All phases complete. Ready for human review and PR.**
+> **Historical record — IMPLEMENTED on `feat/jq-only-render-engine-v2`, merged via PR #1, released in 0.7.0.** awk is eliminated from the entire project surface (render engine + analyzer); all phases complete.
 > Promotes [docs/ideas/jq-only-render-engine.md](../../ideas/jq-only-render-engine.md) from idea to plan.
 > Supersedes [ADR-003](../../adr/ADR-003-keep-awk-batch-dont-rewrite.md) D1 (keep awk) and [ADR-010](../../adr/ADR-010-engine-awk-files-and-batched-parse.md) (ship awk files);
 > ADR-003 D4 (golden-diff gate) carries over as the acceptance method, as ADR-008's consequences prescribe.
@@ -456,7 +456,7 @@ See 6.1 and Open Questions. The plan is written to accommodate either decision.
 - [x] Zero awk in the project surface (engine + analyzer) — verified by grep
 - [x] Docs current — ADR-003/ADR-010 superseded, ADR-008 consequences updated, AGENTS.md,
   CHANGELOG, troubleshooting, idea doc all updated (commits bd0d454, 73817ce)
-- [ ] Ready for human review and PR
+- [x] Ready for human review and PR — done: reviewed (rounds 1–5, see hardening-and-cleanup-plan.md), merged via PR #1, released in 0.7.0
 
 ## 9. Risks and mitigations
 
