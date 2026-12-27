@@ -10,8 +10,10 @@ jobs:
   test:
     # windows-latest: the suite is developed and verified on Windows (Git Bash);
     # its first ubuntu run (2026-12-27) exposed 7 Windows-isms (Start-Process
-    # -WindowStyle, jq-hiding simulation, detached-HEAD default branch, pwsh
-    # null handling). Linux portability is a follow-up, not a release blocker.
+    # -WindowStyle, jq-hiding simulation). Two further failures were detached-HEAD
+    # artifacts of actions/checkout, fixed by the ci-run branch step below and a
+    # null-safe branch read in the L-15 test. Linux portability is a follow-up,
+    # not a release blocker.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +23,11 @@ jobs:
           "C:\Program Files\Git\usr\bin" >> $env:GITHUB_PATH
           "C:\Program Files\Git\ucrt64\bin" >> $env:GITHUB_PATH
           "C:\Program Files\Git\bin" >> $env:GITHUB_PATH
+      - name: Create a local branch (actions/checkout leaves a detached HEAD)
+        # The analyzer test expects DEFAULT_BRANCH auto-derived from git (branch --show-current);
+        # on a detached HEAD git yields nothing and the analyzer correctly reports 'missing'.
+        # A local branch makes the CI checkout match a real project checkout.
+        run: git checkout -b ci-run
       - name: Repo test suite (pwsh 7+, preinstalled on GitHub-hosted runners)
         run: pwsh -NoProfile -File test/run-tests.ps1
       - name: vibe-config guard tests (bash)
