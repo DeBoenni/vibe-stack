@@ -7,6 +7,91 @@ $tmp2 = New-TestWorkspace
 $s6c = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-s6c-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $s6c | Out-Null
 
+# --- fix E/F pin helpers (Run-Fast-Checks watchdog + debounce) --------------------------
+function Read-S6cFileShared([string]$Path) {
+    # Read a file another process may still hold open for writing (an orphaned
+    # grandchild of a killed hook keeps the handle): share read/write/delete.
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $fs = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+    try { return [System.IO.StreamReader]::new($fs).ReadToEnd() } finally { $fs.Dispose() }
+}
+
+function Invoke-S6cHookBounded {
+    # Bounded, TMPDIR-isolated hook invocation for the Run-Fast-Checks fix pins.
+    # Unlike Invoke-S6cHook: (1) the wait is bounded EXTERNALLY — WaitForExit with a
+    # timeout, then the process tree is killed — so a hanging hook (the pre-fix
+    # watchdog hang) fails the pin fast instead of hanging the suite; (2) TMPDIR is
+    # pointed at a caller-controlled dir (exported by the runner) so the debounce
+    # state files land where the pin can poison and inspect them; (3) stdout/stderr
+    # go to files via a tiny runner script, so an orphaned grandchild holding a pipe
+    # open cannot block the reader. Returns @{ Out; Err; Exit; TimedOut; Elapsed }.
+    param(
+        [string]$Hook,
+        [string]$Payload,
+        [string]$cwd,
+        [string]$TmpDir = '',
+        [int]$TimeoutSeconds = 30
+    )
+    $dir = Join-Path $s6c ('inv-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $payloadFile = Join-Path $dir 'payload.json'
+    $outFile = Join-Path $dir 'out.txt'
+    $errFile = Join-Path $dir 'err.txt'
+    $runner = Join-Path $dir 'runner.sh'
+    Write-S6cText $payloadFile $Payload
+    # LF endings guaranteed (explicit `n join) — the runner is a bash script.
+    Write-S6cText $runner (@(
+        '#!/usr/bin/env bash'
+        'if [[ -n $5 ]]; then export TMPDIR="$5"; fi'
+        'exec bash "$1" < "$2" > "$3" 2> "$4"'
+    ) -join "`n")
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = $script:Bash
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = $cwd
+    $tmpArg = ''
+    if ($TmpDir) { $tmpArg = ConvertTo-BashPath $TmpDir }
+    foreach ($a in @((ConvertTo-BashPath $runner), (ConvertTo-BashPath $Hook), (ConvertTo-BashPath $payloadFile), (ConvertTo-BashPath $outFile), (ConvertTo-BashPath $errFile), $tmpArg)) {
+        $psi.ArgumentList.Add($a)
+    }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $exited = $p.WaitForExit($TimeoutSeconds * 1000)
+    $sw.Stop()
+    $timedOut = -not $exited
+    if ($timedOut) {
+        # red-run bound: kill the whole tree so a hanging hook fails fast
+        try { $p.Kill($true) } catch { try { $p.Kill() } catch {} }
+        try { $p.WaitForExit(15000) } catch {}
+    }
+    $exit = $null
+    if (-not $timedOut) { $exit = $p.ExitCode }
+    $p.Dispose()
+    return @{
+        Out      = Read-S6cFileShared $outFile
+        Err      = Read-S6cFileShared $errFile
+        Exit     = $exit
+        TimedOut = $timedOut
+        Elapsed  = $sw.Elapsed
+    }
+}
+
+function Get-S6cDebounceKey([string]$cwd) {
+    # The debounce key exactly as the hook computes it — key=${PWD//[!A-Za-z0-9._-]/_}
+    # over the POSIX form of the cwd (bash converts its Windows working directory at
+    # startup; ConvertTo-BashPath produces the same form via cygpath).
+    (ConvertTo-BashPath $cwd) -replace '[^A-Za-z0-9._-]', '_'
+}
+
+function New-S6cSymlink([string]$Target, [string]$Link) {
+    # Create a REAL symlink via MSYS bash, mirroring the existing symlink pins:
+    # 'ln -s' degrades to a copy on MSYS unless winsymlinks is enabled. Returns
+    # $true only when the link is a real symlink ([[ -L ]]), $false when the host
+    # cannot create one (the caller emits a skip-note).
+    $null = Invoke-BashArgs @('-c', 'MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null || ln -s "$1" "$2" 2>/dev/null; [[ -L $2 ]]', '_', $Target, $Link)
+    return ($LASTEXITCODE -eq 0)
+}
+
 try {
     Test-Case 'L-8 coverage: rendered Run-Fast-Checks is silent on the stub default, denies a failing check, silent on success (exit 0)' {
         # Coverage for L-8. Default render keeps the stub FAST_CHECK_COMMAND (prints a
@@ -76,6 +161,34 @@ try {
         Assert-True ($h.Out -match '"system_message"') "a watchdog exceed must warn via system_message, got: $($h.Out)"
         Assert-False ($h.Out -match '"decision"\s*:\s*"deny"') "a slow check is not a failing check — the watchdog must not deny, got: $($h.Out)"
         Assert-True ($sw.Elapsed.TotalSeconds -lt 4) "the watchdog must kill well under the natural 5s runtime, took $([math]::Round($sw.Elapsed.TotalSeconds, 2))s"
+    }
+
+    Test-Case 'fix E: a TERM-ignoring fast check is KILLed after the grace — the hook returns within cap+grace with the warn sysmsg (exit 0, never a deny)' {
+        # Pre-fix the hook blocked at 'wait "$checkpid"' until the check ended
+        # naturally (~30s here): a check that ignores SIGTERM (trap '' TERM) survived
+        # the watchdog's TERM. The invocation is bounded EXTERNALLY (WaitForExit +
+        # process-tree kill) so the red run fails fast instead of hanging the suite;
+        # the bound must stay under the check's natural 30s or the pin cannot
+        # discriminate. GREEN: TERM, bounded grace poll, KILL, warn sysmsg, exit 0.
+        $r = Render-S6cFull 'p5e-term' @{ FAST_CHECK_COMMAND = "trap '' TERM; sleep 30"; FAST_CHECK_TIMEOUT_SECONDS = '2' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $grace = 5 # template default; read back from the render when present
+        $m = Select-String -LiteralPath $hook -Pattern '^FAST_CHECK_KILL_GRACE_SECONDS=([0-9]+)$'
+        if ($m) { $grace = [int]$m.Matches[0].Groups[1].Value }
+        $cap = 2
+        $bound = $cap + $grace + 8 # margin: bash startup, read -t overshoot, nap granularity
+        Assert-True ($bound -lt 30) "the bound (${bound}s) must stay under the check's natural 30s runtime"
+        $cwd = Join-Path $r.Proj 'e-cwd'
+        New-Item -ItemType Directory -Path $cwd -Force | Out-Null
+        $h = Invoke-S6cHookBounded $hook '{}' -cwd $cwd -TimeoutSeconds $bound
+        Assert-False $h.TimedOut "the hook must return within cap+grace+margin (${bound}s) — pre-fix it blocks at wait until the check ends naturally (~30s)"
+        Assert-Equal 0 $h.Exit 'hook must exit 0 when the watchdog fires (fail-open)'
+        Assert-True ($h.Out -match '"system_message"') "a watchdog exceed must warn via system_message, got: $($h.Out)"
+        Assert-True ($h.Out -match 'exceeded the 2s watchdog') "the warn must name the watchdog exceed, got: $($h.Out)"
+        Assert-False ($h.Out -match '"decision"\s*:\s*"deny"') "a slow check is not a failing check — the watchdog must not deny, got: $($h.Out)"
+        Assert-Equal 1 @($h.Out -split "`r?`n" | Where-Object { $_.Trim() }).Count "exactly one JSON answer per run, got: $($h.Out)"
+        Assert-True ($h.Elapsed.TotalSeconds -lt $bound) "the hook took $($h.Elapsed.TotalSeconds)s, bound is ${bound}s"
     }
 
     Test-Case 'Phase 5: post_tool path filter skips listed patterns silently and runs non-matching paths' {
