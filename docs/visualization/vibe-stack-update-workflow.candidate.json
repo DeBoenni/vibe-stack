@@ -1,0 +1,415 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "vibe-stack-update — How the Update Skill Works",
+  "locale": "en",
+  "output": "vibe-stack-update-workflow.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/DeBoenni/vibe-stack",
+   "provider": "github",
+   "revision": "f2836976a67dd0ea26177ecc5fe629edcaecf078"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "lanes": [
+  {
+   "id": "human",
+   "label": "Human"
+  },
+  {
+   "id": "skill",
+   "label": "vibe-stack-update skill"
+  },
+  {
+   "id": "guards",
+   "label": "Stops / failures",
+   "variant": "exception"
+  },
+  {
+   "id": "data",
+   "label": "Manifests — sha256 of LF-normalized bytes (ADR-004 D2)"
+  },
+  {
+   "id": "copy",
+   "label": "Copy path"
+  },
+  {
+   "id": "skip",
+   "label": "Skip path"
+  },
+  {
+   "id": "review",
+   "label": "Review path"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "01 / Locate & Load",
+   "nodeIds": [
+    "invoke",
+    "locate",
+    "stop"
+   ]
+  },
+  {
+   "id": "p1",
+   "label": "02 / Diff",
+   "nodeIds": [
+    "diff"
+   ]
+  },
+  {
+   "id": "p2",
+   "label": "03 / Classify",
+   "nodeIds": [
+    "gchanged",
+    "glocal",
+    "gup",
+    "tmpl",
+    "new"
+   ]
+  },
+  {
+   "id": "p3",
+   "label": "04 / Apply",
+   "nodeIds": [
+    "apply",
+    "refresh",
+    "migrations"
+   ]
+  },
+  {
+   "id": "p4",
+   "label": "05 / Verify & Report",
+   "nodeIds": [
+    "verify",
+    "vfail",
+    "report"
+   ]
+  }
+ ],
+ "mainPath": [
+  "invoke",
+  "locate",
+  "diff",
+  "gchanged",
+  "apply",
+  "refresh",
+  "migrations",
+  "verify",
+  "report"
+ ],
+ "nodes": [
+  {
+   "id": "invoke",
+   "lane": "human",
+   "type": "external",
+   "icon": "person",
+   "label": "User invokes skill",
+   "sublabel": "vibe-stack-update at project root",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 6,
+     "label": "skill entry"
+    }
+   ]
+  },
+  {
+   "id": "locate",
+   "lane": "skill",
+   "type": "backend",
+   "icon": "search",
+   "label": "Locate both manifests",
+   "sublabel": "project .vibe/manifest.json + stack manifest.json",
+   "detail": "The stack manifest's hashes are verified against the files on disk before comparison; the project manifest records the hash at init time for drift detection.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 11,
+     "label": "step 0 locate"
+    }
+   ]
+  },
+  {
+   "id": "stop",
+   "lane": "guards",
+   "type": "security",
+   "icon": "stop",
+   "label": "Stop: not initialized",
+   "sublabel": "no .vibe/manifest.json"
+  },
+  {
+   "id": "diff",
+   "lane": "data",
+   "type": "backend",
+   "icon": "sync",
+   "label": "Diff manifests",
+   "sublabel": "sha256 compare per entry",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 21,
+     "label": "step 1 diff"
+    }
+   ]
+  },
+  {
+   "id": "gchanged",
+   "lane": "copy",
+   "type": "backend",
+   "icon": "success",
+   "label": "Generic: changed",
+   "sublabel": "stack hash differs — copy",
+   "tag": "safe to copy"
+  },
+  {
+   "id": "glocal",
+   "lane": "skip",
+   "type": "backend",
+   "icon": "lock",
+   "label": "Generic: locally modified",
+   "sublabel": "project hash differs — skip",
+   "detail": "Locally modified generic files are skipped and reported (\"locally modified, left untouched\"), never overwritten."
+  },
+  {
+   "id": "gup",
+   "lane": "data",
+   "type": "backend",
+   "icon": "neutral",
+   "label": "Generic: up to date",
+   "sublabel": "hash matches — skip"
+  },
+  {
+   "id": "tmpl",
+   "lane": "skill",
+   "type": "security",
+   "icon": "lock",
+   "label": "Template: project-owned",
+   "sublabel": "never overwrite",
+   "detail": "Rendered per project at init (AGENTS.md, personas, hooks, guard tests, .vibe/manifest.json) — reported as \"yours, not updated\".",
+   "tag": "class template"
+  },
+  {
+   "id": "new",
+   "lane": "review",
+   "type": "backend",
+   "icon": "doc",
+   "label": "New in stack",
+   "sublabel": "copy if install-map entry exists and target absent",
+   "detail": "Otherwise listed as \"new in the stack, review manually\".",
+   "tag": "class generic"
+  },
+  {
+   "id": "apply",
+   "lane": "copy",
+   "type": "backend",
+   "icon": "upload",
+   "label": "Copy changed generic files",
+   "sublabel": "byte-identical from stack/",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 50,
+     "label": "step 2 apply"
+    }
+   ]
+  },
+  {
+   "id": "refresh",
+   "lane": "skill",
+   "type": "database",
+   "icon": "sync",
+   "label": "Refresh .vibe/manifest.json",
+   "sublabel": "update sha256 + bump stack.version"
+  },
+  {
+   "id": "migrations",
+   "lane": "review",
+   "type": "backend",
+   "icon": "doc",
+   "label": "Print migration notes",
+   "sublabel": "stack/manifest.json migrations [{ version, note }]",
+   "detail": "Every note whose version is newer than the project's recorded stack.version is printed before the commit suggestion — behavior-changing updates of generic files.",
+   "sources": [
+    {
+     "path": "stack/manifest.json",
+     "line": 4,
+     "label": "migrations array"
+    }
+   ]
+  },
+  {
+   "id": "verify",
+   "lane": "skill",
+   "type": "backend",
+   "icon": "eye",
+   "label": "Verify",
+   "sublabel": "guard tests green + no {{...}} remains",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 56,
+     "label": "step 3 verify"
+    }
+   ]
+  },
+  {
+   "id": "vfail",
+   "lane": "guards",
+   "type": "security",
+   "icon": "failure",
+   "label": "Verification fails",
+   "sublabel": "tests fail or placeholders remain"
+  },
+  {
+   "id": "report",
+   "lane": "human",
+   "type": "backend",
+   "icon": "success",
+   "label": "Report to user",
+   "sublabel": "table updated / skipped / project-owned / new + suggest commit",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-update/SKILL.md",
+     "line": 61,
+     "label": "step 4 report"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "e0",
+   "from": "invoke",
+   "to": "locate"
+  },
+  {
+   "id": "e1",
+   "from": "locate",
+   "to": "stop",
+   "label": "not initialized",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e2",
+   "from": "locate",
+   "to": "diff",
+   "label": "loaded",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e3",
+   "from": "diff",
+   "to": "gchanged",
+   "label": "stack hash differs",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e4",
+   "from": "diff",
+   "to": "glocal",
+   "label": "project hash differs",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e5",
+   "from": "diff",
+   "to": "gup",
+   "label": "hash matches",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e6",
+   "from": "diff",
+   "to": "tmpl",
+   "label": "class template",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e7",
+   "from": "diff",
+   "to": "new",
+   "label": "only in stack",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e8",
+   "from": "gchanged",
+   "to": "apply",
+   "label": "safe to copy",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e9",
+   "from": "apply",
+   "to": "refresh",
+   "label": "copied"
+  },
+  {
+   "id": "e10",
+   "from": "refresh",
+   "to": "migrations",
+   "label": "refreshed"
+  },
+  {
+   "id": "e11",
+   "from": "migrations",
+   "to": "verify"
+  },
+  {
+   "id": "e12",
+   "from": "verify",
+   "to": "report",
+   "label": "clean",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e13",
+   "from": "verify",
+   "to": "vfail",
+   "label": "fails",
+   "variant": "security",
+   "role": "error"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "File classification rules",
+   "items": [
+    "class generic — byte-identical copies from stack/, safe to update only when the project file still matches the recorded hash",
+    "class template — rendered per project (AGENTS.md, personas, hooks, guard tests), project-owned, never overwritten",
+    "new stack files are copied only if an install-map entry exists and the target path is absent; otherwise \"review manually\""
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Manifests",
+   "items": [
+    "stack/manifest.json: sha256 + class of every stack/ file + the migrations array",
+    ".vibe/manifest.json (in the project): same for the installed files + the recorded stack.version",
+    "hashes are of LF-normalized bytes (ADR-004 D2); the stack manifest is verified against disk before comparing"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Guard rails",
+   "items": [
+    "locally modified generic files are skipped and reported, never overwritten",
+    "verification re-runs the project's guard tests (test/vibe-config.tests.sh) and asserts no {{PLACEHOLDER}} remains",
+    "migration notes newer than the recorded stack.version are printed; stack.version is bumped afterwards"
+   ]
+  }
+ ]
+}
