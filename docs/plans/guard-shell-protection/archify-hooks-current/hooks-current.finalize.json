@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "workflow",
   "quality": "showcase",
-  "startedAt": "2026-12-27T15:48:13.120Z",
+  "startedAt": "2026-12-27T16:04:40.347Z",
   "specification": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
-    "sha256": "f1f49184e728729bf76e86bffa01990d4f801559375ac799a436e45ea84a1585",
-    "bytes": 10058
+    "sha256": "9bc8240d1ad2841d94dbea0dbdce975710d9f7b4953638f1fd039870c649dc66",
+    "bytes": 10029
   },
   "artifact": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
-    "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
-    "bytes": 1236190
+    "sha256": "9ca2523f0eaf1ec08e1bbf90ecccec4411228f0f86c2b9e74f16feebf143bf52",
+    "bytes": 1236103
   },
   "stages": {
     "validate": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "f1f49184e728729bf76e86bffa01990d4f801559375ac799a436e45ea84a1585",
-          "bytes": 10058
+          "sha256": "9bc8240d1ad2841d94dbea0dbdce975710d9f7b4953638f1fd039870c649dc66",
+          "bytes": 10029
         },
         "validation": {
           "checksPassed": 9,
@@ -56,7 +56,7 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 909,
+      "durationMs": 943,
       "command": [
         "C:\\Program Files\\nodejs\\node.exe",
         "C:\\Users\\benja\\.vibe\\skills\\archify\\bin\\archify.mjs",
@@ -72,19 +72,19 @@
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "90bfa73f-c50f-4eb8-aa8d-987b589101ee",
+        "receiptId": "dfb07b0a-2217-4ed5-b077-015018b269dd",
         "ok": true,
         "command": "deliver",
         "type": "workflow",
         "input": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
         "output": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
         "specification": {
-          "sha256": "f1f49184e728729bf76e86bffa01990d4f801559375ac799a436e45ea84a1585",
-          "bytes": 10058
+          "sha256": "9bc8240d1ad2841d94dbea0dbdce975710d9f7b4953638f1fd039870c649dc66",
+          "bytes": 10029
         },
         "artifact": {
-          "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
-          "bytes": 1236190
+          "sha256": "9ca2523f0eaf1ec08e1bbf90ecccec4411228f0f86c2b9e74f16feebf143bf52",
+          "bytes": 1236103
         },
         "validation": {
           "checksPassed": 9,
@@ -116,7 +116,7 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 152,
+      "durationMs": 153,
       "command": [
         "C:\\Program Files\\nodejs\\node.exe",
         "C:\\Users\\benja\\.vibe\\skills\\archify\\bin\\archify.mjs",
@@ -128,8 +128,8 @@
         "ok": true,
         "file": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
         "artifact": {
-          "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
-          "bytes": 1236190
+          "sha256": "9ca2523f0eaf1ec08e1bbf90ecccec4411228f0f86c2b9e74f16feebf143bf52",
+          "bytes": 1236103
         },
         "checks": [
           {
@@ -246,13 +246,13 @@
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "90bfa73f-c50f-4eb8-aa8d-987b589101ee"
+        "deliveryReceiptId": "dfb07b0a-2217-4ed5-b077-015018b269dd"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1764,
+      "durationMs": 3264,
       "command": [
         "C:\\Program Files\\nodejs\\node.exe",
         "C:\\Users\\benja\\.vibe\\skills\\archify\\bin\\archify.mjs",
@@ -270,11 +270,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "90bfa73f-c50f-4eb8-aa8d-987b589101ee",
+        "deliveryReceiptId": "dfb07b0a-2217-4ed5-b077-015018b269dd",
         "artifact": {
           "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
-          "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
-          "bytes": 1236190
+          "sha256": "9ca2523f0eaf1ec08e1bbf90ecccec4411228f0f86c2b9e74f16feebf143bf52",
+          "bytes": 1236103
         },
         "state": {
           "detail": "read",
@@ -1637,8 +1637,8 @@
     "revision": "5fc08fb7036703fe671b580bef545a00f0fccfcd",
     "count": 9
   },
-  "finishedAt": "2026-12-27T15:48:16.438Z",
-  "durationMs": 3318,
+  "finishedAt": "2026-12-27T16:04:45.287Z",
+  "durationMs": 4939,
   "update": {
     "status": "current",
     "installedVersion": "3.4.0",

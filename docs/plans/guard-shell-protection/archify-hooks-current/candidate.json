@@ -138,7 +138,7 @@
    "icon": "lock",
    "label": "Guard-Shell-Command",
    "sublabel": "pre_tool shell + git guards",
-   "detail": "Shipped (Phase 3 reshape; the Phase 4 option E stage was removed before release, ADR-014). Guard-Shell-Command keeps command-shaped catastrophic rules only (eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES incl. a project rule denying pushes to dev); all path-deciding rules left it — shell writes into protected dirs beyond those rules are a documented residual (ADR-011 D8) until a harness sandbox backend exists. Guard-Git-Commit adds the staged forbidden-file and push guards: pushing to main is always denied here; dev is denied by Guard-Shell-Command project rule — pull request + human approval is the only path to both.",
+   "detail": "Shipped (Phase 3 reshape; the Phase 4 option E stage was removed before release, ADR-014). Guard-Shell-Command keeps command-shaped catastrophic rules only (eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES incl. a project rule denying ALL pushes — the human pushes); all path-deciding rules left it — shell writes into protected dirs beyond those rules are a documented residual (ADR-011 D8) until a harness sandbox backend exists. Guard-Git-Commit adds the staged forbidden-file and push guards (main + refspec-less, defense in depth); no pushes by the agent — the human pushes and opens the PR.",
    "tag": "catastrophic rules only",
    "sources": [
     {
