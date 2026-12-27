@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "0549def5bb47f67288145be483e140f79350ec2f00113b2ce7267ac13e12a80f",
+      "sha256": "94c889f125e7127fa4c85f555b2a19172ba6e3062b17b60006ec589d1f9d4eb1",
       "class": "template"
     },
     {
@@ -734,7 +734,7 @@
     {
       "path": "AGENTS.md",
       "source": "templates/agents-md.template",
-      "sha256": "2d87b1ab1f2a7a19e3cfef4412c0683a03e989bc1fd01436732722de692f597c",
+      "sha256": "ac8255d8022cca53552219570920b27201fdcc8c232afc28f86f1b8561c2294b",
       "class": "template"
     },
     {
@@ -776,7 +776,7 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Command.sh",
       "source": "templates/hooks/Guard-Shell-Command.sh.template",
-      "sha256": "24ba42cac192bc218880270794b84225804c5d3ee0dcd16f7c522a718d8549cc",
+      "sha256": "332f04f131356eeb6c728256174e9f0ce2b3df6192868a36becc44c30aec9d97",
       "class": "template"
     },
     {
@@ -800,7 +800,7 @@
     {
       "path": ".vibe/hooks/Guard-Git-Commit.sh",
       "source": "templates/hooks/Guard-Git-Commit.sh.template",
-      "sha256": "dcee1821545a374386194e7c394e0a51fa06a7cbc85be01e303e4465a3c3a35f",
+      "sha256": "6a3c18b35f48447df3ebe4bd8fb974195908a2532941829225a158b039c787a3",
       "class": "template"
     },
     {
