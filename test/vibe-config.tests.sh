@@ -425,6 +425,19 @@ if [[ -n $fwLine ]]; then
                 else
                     bad "file-write dir '$pd': un-normalizable input skips (ALLOW)" "rc=$rc out=$out"
                 fi
+                # Short-name (8.3) Windows paths contain ~ — normalize_path rejects ~
+                # by design (tilde-expansion protection), so the hook fails toward ALLOW
+                # with the loud un-normalizable message. GitHub runners expose their temp
+                # dir via its short name (RUNNER~1 — measured 2026-12-27 via the CI diag
+                # notes); this pin documents that residual as tested behavior on every
+                # host (normalize_path is lexical — no stat — so the pin is portable).
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "C:/Users/RUNNER~1/AppData/Local/Temp/x/$pd/probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'un-normalizable spelling'* ]]; then
+                    ok "file-write dir '$pd': short-name (~) Windows-absolute path fails toward ALLOW with the loud message (documented residual)"
+                else
+                    bad "file-write dir '$pd': short-name (~) Windows-absolute path fails toward ALLOW with the loud message (documented residual)" "rc=$rc out=$out"
+                fi
                 # Windows-form hook cwd (measured 2026-12-26: the local runtime
                 # spawns hooks with PWD=C:/... - plan section 7, Checkpoint 2
                 # anomaly): a Windows-absolute write into the protected dir must
