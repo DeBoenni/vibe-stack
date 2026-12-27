@@ -564,7 +564,9 @@ fi
 # path-qualified verb, set-content -Value flag confusion) ALLOW; a word-starting
 # # truncates the command at bash comment semantics before segmentation (a
 # mid-word # is not a comment), so a trailing comment cannot hide a write target
-# and a comment-swallowed segment is never resurrected; the size-cap row ALLOWs (skip-on-cap —
+# and a comment-swallowed segment is never resurrected; input redirects
+# (<, <<, <<<) and their read sources are not write targets (only the operands
+# are), while output redirects still are; the size-cap row ALLOWs (skip-on-cap —
 # under the cap the same shape DENIES, per the true positives above). The dir
 # list is extracted from the rendered hook (fail-loud skip contract per the
 # header); pins run a COPY of hook + lib.sh from a temp project-root cwd, so
@@ -597,7 +599,7 @@ if [[ -n $oeLine ]]; then
                 mkdir -p "$orun/.vibe/hooks" "$orun/proj"
                 cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
                 ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
-                for sample in "cp /tmp/x $pd/probe.md" "mv /tmp/x $pd/probe.md" "rm $pd/probe.md" "tee $pd/probe.md" "echo hi > $pd/probe.md" "cp /tmp/x $pd/probe.md && cd sub" "cp /tmp/x $pd/probe.md # done"; do
+                for sample in "cp /tmp/x $pd/probe.md" "mv /tmp/x $pd/probe.md" "rm $pd/probe.md" "tee $pd/probe.md" "echo hi > $pd/probe.md" "cp /tmp/x $pd/probe.md && cd sub" "cp /tmp/x $pd/probe.md # done" "tee $pd/out < $pd/in" "cp /tmp/x $pd/probe.md < $pd/in"; do
                     r=$(oe_probe "$sample")
                     if [[ $r == D ]]; then
                         ok "option E dir '$pd': proven literal write DENIES ($sample)"
@@ -605,7 +607,7 @@ if [[ -n $oeLine ]]; then
                         bad "option E dir '$pd': proven literal write DENIES ($sample)" "got allow"
                     fi
                 done
-                for sample in "cd sub && cp /tmp/x ../$pd/probe.md" "cp /tmp/x \$HOME/$pd/probe.md" "cp /tmp/x $pd/*" "cp /tmp/x '$pd/probe.md'" "/bin/cp /tmp/x $pd/probe.md" "set-content -Path /tmp/y -Value $pd/" "pushd /tmp && cp /tmp/x $pd/probe.md" "(cd sub && cp /tmp/x $pd/probe.md)" "popd && cp /tmp/x $pd/probe.md" "echo hi # c; cp /tmp/x $pd/probe.md"; do
+                for sample in "cd sub && cp /tmp/x ../$pd/probe.md" "cp /tmp/x \$HOME/$pd/probe.md" "cp /tmp/x $pd/*" "cp /tmp/x '$pd/probe.md'" "/bin/cp /tmp/x $pd/probe.md" "set-content -Path /tmp/y -Value $pd/" "pushd /tmp && cp /tmp/x $pd/probe.md" "(cd sub && cp /tmp/x $pd/probe.md)" "popd && cp /tmp/x $pd/probe.md" "echo hi # c; cp /tmp/x $pd/probe.md" "tee out.txt < $pd/in" "cp /tmp/x out.txt < $pd/in" "tee out.txt <<< $pd/in"; do
                     r=$(oe_probe "$sample")
                     if [[ $r == A ]]; then
                         ok "option E dir '$pd': ambiguity ALLOWS ($sample)"
