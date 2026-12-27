@@ -129,6 +129,19 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `pwsh -NoProfile -File test/regenerate-manifest.ps1`).
 - **Fail-open contract** is unchanged: hooks answer via exit code + stdout JSON, any failure
   passes through with a UI warning; `strict = true` escalates.
+- **`run-fast-checks` trigger + emission contract** (Phase 5, [ADR-013](adr/ADR-013-run-fast-checks-once-per-turn.md)).
+  Default trigger: `post_agent` match `main` — once per main-agent turn, not after every edit
+  (tool calls within a turn run concurrently, so the old per-edit `post_tool` trigger spawned
+  one full check per edit at once). A commented-out `post_tool` per-edit alternative (payload
+  path filter via `FAST_CHECK_SKIP_PATHS` + 60 s debounce coalesce) sits in the rendered
+  `hooks.toml`; the same script supports both, keyed off the payload shape. Emission: one JSON
+  answer per run, exit 0 always — hard failures (fast-check rc≠0, floor-guard exit 1)
+  accumulate into a deny, which post_agent injects as a retry message so the agent fixes its
+  own output; infrastructure problems (watchdog exceed, floor guard unrunnable, node missing)
+  emit a warn-only system_message; never both. The command must complete in **seconds**
+  (watchdog cap `FAST_CHECK_TIMEOUT_SECONDS`, default 120, bash-builtin `read -t` deadline;
+  exceed → kill + warn-only); a completely clean work tree skips silently, fail-open toward
+  running when git is unavailable or not a work tree.
 
 ## Deny-matrix scope (defense-in-depth, not a security boundary)
 

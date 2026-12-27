@@ -101,9 +101,17 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   enforcement — and the Guard-Shell-Audit log-only hook), `{{FORBIDDEN_PATTERN_LIST}}`,
   `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`, `{{COMMIT_POLICY}}`
   (the git guard).
-- `Run-Fast-Checks.sh.template`: post_tool hook on `write_file`/`edit` running
-  `{{FAST_CHECK_COMMAND}}` (the constraint-driven-development level-2 fast checks; default is a
-  visible stub until configured).
+- `Run-Fast-Checks.sh.template`: dual-trigger hook running `{{FAST_CHECK_COMMAND}}` (the
+  constraint-driven-development level-2 fast checks; default is a visible stub until
+  configured). Default trigger `post_agent` match `main` — once per main-agent turn, not
+  after every edit; a commented-out `post_tool` per-edit alternative (payload path filter
+  via `{{FAST_CHECK_SKIP_PATHS}}` + 60 s debounce coalesce) sits in `hooks.toml.template`.
+  Emission: one JSON answer per run, exit 0 always — hard failures (fast-check rc≠0,
+  floor-guard exit 1) accumulate into a deny, which post_agent injects as a retry message;
+  infrastructure problems warn only; never both. Watchdog cap `{{FAST_CHECK_TIMEOUT_SECONDS}}`
+  (default 120, exceed → kill + warn-only); clean-tree skip (fail-open toward running);
+  the command must complete in seconds. Floor guard wired with `--base {{DEFAULT_BRANCH}}`,
+  silent skip when `floor-guard.mjs` is absent.
 
 ## 6. Guard test template — `templates/tests/`
 
@@ -114,9 +122,9 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   protected-dir payload samples pin the Guard-File-Write file-tool hook (path-identity
   deny on `write_file`/`edit`) — they moved there from the shell guard in the Phase 3
   reshape).
-- `--structural` runs part 1 only and exits (the per-edit fast tier a project wires via
-  `FAST_CHECK_COMMAND`); the default full run keeps the exact output contract (PASS/FAIL
-  lines, counts, exit codes) and stays the pre-PR gate.
+- `--structural` runs part 1 only and exits (the fast tier a project wires via
+  `FAST_CHECK_COMMAND` — once per main-agent turn by default); the default full run keeps
+  the exact output contract (PASS/FAIL lines, counts, exit codes) and stays the pre-PR gate.
 
 ## 7. Manifest template — `templates/manifest.json.template`
 
