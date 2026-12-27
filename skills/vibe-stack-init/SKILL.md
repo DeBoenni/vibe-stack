@@ -45,6 +45,9 @@ tool, so Git Bash is a documented prerequisite there; on Linux/macOS bash is bui
      `bash <stack root>/skills/vibe-stack-init/scripts/analyze-agents-md.sh AGENTS.md <project root>`
      Show the user the report as a table: for every stack-required item — present (with line
      evidence) / missing (the interview will ask) / auto-derived (git, directory name).
+     For `FAST_CHECK_COMMAND` the analyzer prefers lint/typecheck/floor-guard candidates and
+     reports the item missing with a rejection note when every candidate looks like the full
+     test suite (the hook contract requires seconds) — the interview then asks.
   2. Ask ONE batched decision (nothing is written before it):
      - **Preview, then decide (recommended):** run the interview now with values pre-filled from
        the AGENTS.md analysis, then `-DryRun` — its JSON lists every target file with sha256
@@ -86,9 +89,17 @@ Ask the user (batch the questions, propose defaults from repo analysis where pos
    must not contain newlines)
 10. Fixture dirs exempt from data-file commit rules? (`FIXTURE_DIR_LIST` — comma-separated paths,
     e.g. `test/`)
-10b. Fast-check command for the post-edit hook? (`FAST_CHECK_COMMAND` — default stub until set;
-    e.g. lint + typecheck + floor-guard against the default branch; must not contain single
-    quotes — it is rendered into a single-quoted bash assignment)
+10b. Fast-check command for the once-per-turn hook? (`FAST_CHECK_COMMAND` — default stub until
+    set; e.g. lint + typecheck + floor-guard against the default branch; must not contain
+    single quotes — it is rendered into a single-quoted bash assignment). **Seconds budget:**
+    the `run-fast-checks` hook fires once per main-agent turn (`post_agent` match `main`) and
+    its header contract requires the command to complete in **seconds** — never the full test
+    suite (a full suite takes minutes and would lengthen every session; the watchdog kills the
+    command at `FAST_CHECK_TIMEOUT_SECONDS`, default 120). A hard failure returns as a deny,
+    which post_agent injects as a retry message so the agent fixes its own output;
+    infrastructure problems warn only. Prefer the per-edit trigger instead? Comment out the
+    post_agent entry in the rendered `hooks.toml` and uncomment the `post_tool` alternative
+    block there — the same script then applies a payload path filter and a 60s debounce)
 11. Which personas to install? (`PERSONA_NAMES` — default all six: code-reviewer, security-auditor, test-engineer, delegate-worker, comment-hunter, interrogator. The choice is recorded in the rendered files and project manifest, so `vibe-stack-update` never re-adds an opted-out persona)
 12. Language/conventions notes for `CONVENTIONS` (path rules, error handling, doc languages)
 
