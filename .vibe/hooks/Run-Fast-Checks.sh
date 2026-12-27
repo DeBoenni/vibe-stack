@@ -36,7 +36,7 @@
 # exceed TERMs the check, the hook polls up to this long for it to die before
 # escalating to KILL — a check that ignores SIGTERM must not hang the hook at 'wait'
 # forever (fix E). The exceed always warns (never denies) and the hook always
-# returns; grandchildren of the check still survive the kill.
+# returns; grandchildren of the check still survive the kill. Value: 5, set in the body.
 # post_tool path filter: comma/space-separated bash case globs matched against
 # tool_input.file_path; a match skips the check silently (e.g. '*.md,*.txt,docs/*').
 # Empty default: no filtering. A too-broad pattern (e.g. '*') silences the post_tool
@@ -82,7 +82,7 @@ if [[ $payload == *'"tool_input"'* ]]; then
     case $parse_out in
         *$'\001'*) file_path=${parse_out#*$'\001'} ;;
         '') ;;                   # silent failure (unparseable payload, absent scope)
-        *) jq_warn=$parse_out ;; # json_load's captured jq warning
+        *) jq_warn=$parse_out ;; # the captured jq warning
     esac
 fi
 

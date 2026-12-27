@@ -7,7 +7,7 @@
 #     (FORBIDDEN_PATTERN_LIST, rendered into the heredoc below) — files under the fixture dirs
 #     (test/) stay allowed;
 #   - git push: refuse pushes whose refspec targets the default branch main
-#     (pull request + human approval before merge; the PR is the only path to dev and to main) — always, under every COMMIT_POLICY — and refuse refspec-less
+#     (pull request + human approval before merge; the PR is the only path to main (dev is denied by the guard-shell project rule)) — always, under every COMMIT_POLICY — and refuse refspec-less
 #     pushes (bare `git push`, `git push <remote>` with no refspec: they push to the
 #     upstream, which on the default branch is the default branch; M-10, slice 10).
 #
@@ -96,9 +96,9 @@ M10_NONOP="((-o|--push-option|--receive-pack|--exec|--recurse-submodules)[ ${M10
 M10_OPERAND="[^ ${M10_TAB}|;&${M10_NL}#-][^ ${M10_TAB}|;&${M10_NL}#]*"
 pushNoRefspec="git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>([ ${M10_TAB}]+${M10_NONOP})*([ ${M10_TAB}]+${M10_OPERAND}([ ${M10_TAB}]+${M10_NONOP})*)?[ ${M10_TAB}]*([|;&${M10_NL}#])"
 if re_match_i "git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+push\>[^|;&]*\<${branchEsc}\>" "$cmd"; then
-    emit_deny "pushing to $defaultBranch is not allowed; pull request + human approval before merge; the PR is the only path to dev and to main"
+    emit_deny "pushing to $defaultBranch is not allowed; pull request + human approval before merge; the PR is the only path to main (dev is denied by the guard-shell project rule)"
 elif re_match_i "$pushNoRefspec" "${cmd}${M10_NL}"; then
-    emit_deny "refspec-less push is not allowed; name the branch explicitly (e.g. git push origin <feature-branch>): a push with no refspec targets the upstream, which on $defaultBranch is $defaultBranch (pull request + human approval before merge; the PR is the only path to dev and to main)"
+    emit_deny "refspec-less push is not allowed; name the branch explicitly (e.g. git push origin <feature-branch>): a push with no refspec targets the upstream, which on $defaultBranch is $defaultBranch (pull request + human approval before merge; the PR is the only path to main (dev is denied by the guard-shell project rule))"
 elif [[ $commitPolicy == 'human-commits-only' ]] && re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then
     emit_deny "COMMIT_POLICY is 'human-commits-only' (AGENTS.md -> Git): the agent prepares changes, the human commits"
 elif re_match_i "\<git([[:space:]]+${GIT_GLOBAL_OPTS:-})*[[:space:]]+commit\>" "$cmd"; then

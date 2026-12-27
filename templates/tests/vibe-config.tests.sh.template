@@ -15,8 +15,7 @@
 # absent. Degenerate values that yield zero usable dirs (whitespace-only, slash-only)
 # fail the sampling assert loudly in 2b/2c — a canary for a hook that silently protects
 # nothing. Part 2e pins the run-fast-checks trigger/emission behavior (Phase 5, D10)
-# against doctored copies, so the project's own FAST_CHECK_COMMAND never runs (in this
-# repo it is this suite — invoking the hook unmodified would recurse).
+# against doctored copies so the project's own FAST_CHECK_COMMAND never runs.
 #
 # The .vibe/ directory is OPTIONAL: when it is absent, this prints 0 tests and exits 0,
 # so repo exports without the AI config stay green.
@@ -156,10 +155,11 @@ else
 fi
 
 # no unresolved placeholders in .vibe/ or AGENTS.md — the gitignored guard-audit.log is
-# excluded: the audit hook records shell commands verbatim, and a logged command whose
-# text contains a double-brace placeholder pattern would otherwise trip this scan on
-# every run (found 2026-12-27; recorded in ADR-014 consequences)
-leftover=$(grep -rlE --exclude=guard-audit.log '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -c . || true)
+# excluded by exact path: the audit hook records shell commands verbatim, and a logged
+# command whose text contains a double-brace placeholder pattern would otherwise trip
+# this scan on every run (found 2026-12-27; recorded in ADR-014 consequences). The
+# exclusion is path-exact, not basename-wide, so a same-named file elsewhere still scans.
+leftover=$(grep -rlE '\{\{[A-Z0-9_]+(:[a-z]+)?\}\}' "$vibeDir" "$agentsMd" 2>/dev/null | grep -vxF "$vibeDir/guard-audit.log" | grep -c . || true)
 assert_eq 'no unresolved placeholders in .vibe/ or AGENTS.md' 0 "$leftover"
 
 # floor-guard wiring pin (project opt-in): when floor-guard.mjs exists, run-fast-checks must invoke it.
@@ -557,8 +557,9 @@ else
 fi
 
 # ---- Part 2e: run-fast-checks behavior (Phase 5, D10) -------------------------
-# The as-rendered FAST_CHECK_COMMAND is project-owned — in this repo it is this very
-# suite, so invoking the hook unmodified would recurse. Behavior pins therefore run a
+# The as-rendered FAST_CHECK_COMMAND is project-owned and must never run from this
+# suite (it may be this very suite, which would recurse, or a real project check).
+# Behavior pins therefore run a
 # DOCTORED COPY in a temp dir (rendered assignment lines rewritten to stubs via sed);
 # lib.sh is copied alongside because the hook sources it
 # from its own directory. Invocations run from temp cwds that are not git work trees,
