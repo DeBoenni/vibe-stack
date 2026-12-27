@@ -1,6 +1,6 @@
 # Plan: speed up the vibe-stack test suite (~330 s → target under 60 s)
 
-> **Status: executed (2026-12-21).** All phases complete on branch
+> **Historical record — executed 2026-12-21.** All phases complete on branch
 > `feat/bash-project-surface`. Result: **326 s → 33 s** (10x), 34/34 tests pass.
 > Two commits: `6ba1082` (batched spawns + test fixtures), `0fbd7ee` (tar write +
 > copy-tree preservation). One deliberate deviation: the renderer stays in awk

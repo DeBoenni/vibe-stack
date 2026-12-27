@@ -1,6 +1,6 @@
 # Plan: test-suite performance round 2 — tiered checks, process-parallel runner, engine fixed cost
 
-> **Status: Phases 0–3 landed 2026-12-24/25; Phase 4 decision 2026-12-25: NOT
+> **Historical record — Phases 0–3 landed 2026-12-24/25; Phase 4 decision 2026-12-25: NOT
 > implemented — merge Phases 0–3 as-is (see section 5 Phase 4 entry for rationale).**
 > Revision 1 proposed three phases
 > (parallel guard suite, parallel runner, render cache). Review of the six research
