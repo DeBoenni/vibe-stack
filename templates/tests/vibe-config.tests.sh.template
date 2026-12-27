@@ -803,6 +803,100 @@ else
     bad 'run-fast-checks: post_tool debounce coalesces rapid invocations (one run)' "rc1=$rc1 rc2=$rc2 lines=$fclines out2=$out2"
 fi
 
+# (5b) fix F: debounce state is validated before it is trusted — poisoned or
+#      symlinked state fails open toward RUNNING the check; a legitimate recent
+#      timestamp still coalesces; a stale one still yields exactly one steal
+#      winner. Each scenario gets its own cwd subdir (independent debounce key,
+#      computed exactly like the hook: key=${PWD//[!A-Za-z0-9._-]/_}) and its own
+#      TMPDIR (isolated state). The doctored check writes count.txt in its cwd.
+fc_doctor "$fcrun/hook-f.sh" 'echo ran >> count.txt'
+fc_payload='{"tool_input":{"file_path":"src/a.ts"}}'
+fc_key_of() { (cd "$1" && printf '%s' "${PWD//[!A-Za-z0-9._-]/_}"); }
+fc_run_f() { # <cwd> <tmpdir> — sets globals fcout frc
+    fcout=$(printf '%s' "$fc_payload" | (cd "$1" && TMPDIR="$2" exec bash "$fcrun/hook-f.sh") 2>/dev/null); frc=$?
+}
+fc_scenario_f() { # <mode: future|nonnumeric|overflow|symlinkts|symlinkguard|recent|stale>
+    local mode=$1 dir="$fcrun/f-$1" tmp="$fcrun/ft-$1"
+    mkdir -p "$dir" "$tmp"
+    local key tsfile now lines
+    key=$(fc_key_of "$dir")
+    tsfile="$tmp/vibe-fast-check-$key.ts"
+    now=$(printf '%(%s)T' -1)
+    # baseline: no state -> the check runs and creates the state file (proves the
+    # counter and the key are live for this cwd)
+    fc_run_f "$dir" "$tmp"
+    if [[ $frc -ne 0 || -n $fcout || ! -e $dir/count.txt || ! -e $tsfile ]]; then
+        bad "run-fast-checks: debounce state validation ($mode)" "baseline broken: rc=$frc out=$fcout count-$([[ -e $dir/count.txt ]] && echo present || echo absent) ts-$([[ -e $tsfile ]] && echo present || echo absent)"
+        return
+    fi
+    if [[ $mode == recent ]]; then
+        # the baseline left a fresh timestamp: an immediate second invocation must
+        # coalesce (the check does NOT run again)
+        fc_run_f "$dir" "$tmp"
+        lines=$(wc -l < "$dir/count.txt")
+        if [[ $frc -eq 0 && -z $fcout && $lines -eq 1 ]]; then
+            ok 'run-fast-checks: a legitimate recent debounce timestamp still coalesces (one run)'
+        else
+            bad 'run-fast-checks: a legitimate recent debounce timestamp still coalesces (one run)' "rc=$frc lines=$lines out=$fcout"
+        fi
+        return
+    fi
+    rm -f "$dir/count.txt" "$tsfile"
+    case $mode in
+        future)     printf '%s\n' "$(( now + 100000 ))" > "$tsfile" ;;
+        nonnumeric) printf 'not-a-timestamp\n' > "$tsfile" ;;
+        overflow)   # 2^64 + now + 1000 as a decimal string: bash arithmetic wraps
+                    # mod 2^64, so build the 20-digit string by hand (the first 10
+                    # digits of 2^64 plus the last-10 sum; no carry while now < 2^33).
+                    # Pre-fix the wrapped value reads as a future timestamp.
+                    printf '%s\n' "1844674407$(( 3709551616 + now + 1000 ))" > "$tsfile" ;;
+        symlinkts)  # symlinked tsfile whose target holds a FRESH timestamp: pre-fix
+                    # the hook read through it and coalesced forever
+                    printf '%s\n' "$now" > "$tmp/target.ts"
+                    if ! { MSYS=winsymlinks:nativestrict ln -s "$tmp/target.ts" "$tsfile" 2>/dev/null || ln -s "$tmp/target.ts" "$tsfile" 2>/dev/null; } || [[ ! -L $tsfile ]]; then
+                        echo "note: cannot create a symlink on this host — symlinked-tsfile pin skipped"
+                        return
+                    fi ;;
+        symlinkguard) # stale valid timestamp + symlinked steal guards for the current
+                    # and neighbouring windows: pre-fix the guard read as held
+                    printf '%s\n' "$(( now - 3600 ))" > "$tsfile"
+                    printf 'x\n' > "$tmp/guard-target"
+                    local w
+                    for w in $(( now / 60 - 1 )) $(( now / 60 )) $(( now / 60 + 1 )); do
+                        MSYS=winsymlinks:nativestrict ln -s "$tmp/guard-target" "$tsfile.steal.$w" 2>/dev/null || ln -s "$tmp/guard-target" "$tsfile.steal.$w" 2>/dev/null
+                    done
+                    if [[ ! -L $tsfile.steal.$(( now / 60 )) ]]; then
+                        echo "note: cannot create a symlink on this host — symlinked-guard pin skipped"
+                        return
+                    fi ;;
+        stale)      printf '%s\n' "$(( now - 3600 ))" > "$tsfile" ;;
+    esac
+    fc_run_f "$dir" "$tmp"
+    lines=0
+    [[ -e $dir/count.txt ]] && lines=$(wc -l < "$dir/count.txt")
+    if [[ $mode == stale ]]; then
+        # the steal winner ran exactly once and refreshed the state; an immediate
+        # second invocation must coalesce against the refreshed timestamp
+        fc_run_f "$dir" "$tmp"
+        lines=0
+        [[ -e $dir/count.txt ]] && lines=$(wc -l < "$dir/count.txt")
+        if [[ $frc -eq 0 && $lines -eq 1 ]]; then
+            ok 'run-fast-checks: a stale debounce timestamp still yields exactly one steal winner'
+        else
+            bad 'run-fast-checks: a stale debounce timestamp still yields exactly one steal winner' "rc=$frc lines=$lines out=$fcout"
+        fi
+        return
+    fi
+    if [[ $frc -eq 0 && $lines -eq 1 ]]; then
+        ok "run-fast-checks: poisoned debounce state ($mode) fails open toward running the check"
+    else
+        bad "run-fast-checks: poisoned debounce state ($mode) fails open toward running the check" "rc=$frc lines=$lines out=$fcout (pre-fix the check was silently suppressed)"
+    fi
+}
+for fcmode in future nonnumeric overflow symlinkts symlinkguard recent stale; do
+    fc_scenario_f "$fcmode"
+done
+
 # (6) floor-guard behavior (opt-in on node): a floor-guard exit 1 is a hard failure
 #     and denies; the stub script sits next to the doctored hook, which is where the
 #     hook looks for it
