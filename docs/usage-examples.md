@@ -13,8 +13,7 @@ project `.vibe/`) are Vibe harness behavior.
 
 ```powershell
 pwsh -NoProfile -File test/run-tests.ps1
-# exit 0, "passed: 21  failed: 0" — skill format, manifest sha256, template rendering,
-# no project-specific content shipped from stack/
+# exit 0, "passed: 21  failed: 0" — skill format, manifest sha256, template rendering
 
 # after editing anything under stack/, refresh the manifest (idempotent — no diff when unchanged):
 pwsh -NoProfile -File test/regenerate-manifest.ps1

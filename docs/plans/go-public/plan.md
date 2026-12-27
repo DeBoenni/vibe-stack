@@ -23,11 +23,11 @@
   `DeBoenni@users.noreply.github.com`, 2 of the ID-based form); no empty emails. The Gate 4
   history rewrite is therefore moot — only the GitHub "Block command line pushes that expose my
   email" setting and `user.email` for future commits remain.
-- 17 tracked files mentioned the prior private project by name (14 at draft time); the banned-terms list
-  (`iText`, `Notenzeugnis`, `ImportExcel`, `AcroForm`, `vendored-NuGet`) now lives in
-  `test/templates-11-default-render.tests.ps1` (the old `test/templates.tests.ps1` was split into
-  numbered group files). The project name appears in 17 historical commits, so Gate 3's
-  `git filter-repo` pass over history is still required.
+- 17 tracked files mentioned the prior private project by name (14 at draft time); the scrub
+  (Gate 3) is **done** in the working tree and in history (filter-repo; verified 2026-12-27:
+  zero matches in all blobs and commit messages). The project-specific-content guard test and
+  its banned-terms list were **removed by owner decision 2026-12-27** (decision 9); the banned
+  terms themselves remain in 4 historical commits (accepted residual).
 - `docs/visualization/ai-system-visualization-i18n.html` still references `docs/graphs/` (does not
   exist; 5 mentions) and `graphify-out/` (now gitignored; 4 mentions).
 - `docs/` additionally contains `release-package.md` (release-zip distribution, decision 8),
@@ -110,7 +110,7 @@ and force-push, then contact GitHub support to purge cached views.
 ## 5. Decisions (locked 2026-12-20)
 
 1. **Prior-project naming:** generalized to "a prior private project" — scrub the 17 tracked files and
-   untrack the banned-terms list (Gate 3).
+   untrack the banned-terms list (Gate 3; the banned-terms part is superseded by decision 9).
 2. **`docs/plans/` + `docs/analyses/`:** public (changed 2026-12-20; was: dev-only) — published
    after the name scrub; they are already indexed as historical records, so the links from
    `README.md` / `docs/README.md` stay valid.
@@ -130,3 +130,13 @@ and force-push, then contact GitHub support to purge cached views.
    included); users who want only the usable product install `vibe-stack-<version>.zip` from the
    GitHub release into `~/.vibe/plugins/vibe-stack` (see `docs/release-package.md`). Cloning the
    repo remains a valid install path.
+9. **Project-specific-content guard test removed (2026-12-27, owner decision):** the
+   no-project-specific-content test in `test/templates-11-default-render.tests.ps1` and the
+   gitignored `test/.banned-terms.txt` list are deleted; template-spec criterion 4 becomes a
+   manual review criterion. Rationale: the owner considers the one-time scrub sufficient and
+   accepts losing the regression guard against future project-specific residue in
+   `stack/skills/` / rendered templates. Recorded so the lowered bar is visible, not silent.
+10. **CI runs on windows-latest (2026-12-27):** the suite's first ubuntu run exposed 7
+    Windows-isms (Start-Process `-WindowStyle`, jq-hiding simulation, detached-HEAD default
+    branch, pwsh null handling) — environment issues, not regressions. Linux portability of
+    the suite is a follow-up, not a release blocker.

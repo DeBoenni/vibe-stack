@@ -144,5 +144,6 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 2. No unresolved `{{PLACEHOLDER}}` in the output (the init skill checks, aborts otherwise).
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —
-   contains project-specific content. Enforced by the no-project-specific-content test in
-   `test/templates-11-default-render.tests.ps1`, which scans both rendered output and `stack/skills/`.
+   contains project-specific content. **Manual review criterion** (the automated
+   no-project-specific-content test was removed by owner decision 2026-12-27, go-public plan
+   decision 9); check during template/skill review.

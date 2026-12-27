@@ -14,8 +14,9 @@ recorded `stack.version`.
   each tag (`docs/release-package.md`), and docs congruence fixes (the curated graph
   `docs/graphs/` is marked optional — it is not present in this repo).
 - Prior-project references generalized to "a prior private project" across the working tree
-  (go-public Gate 3); the banned-terms list of the no-project-specific-content guard test
-  moved to the gitignored `test/.banned-terms.txt`.
+  (go-public Gate 3). The project-specific-content guard test and its gitignored
+  `test/.banned-terms.txt` list were removed (owner decision 2026-12-27, go-public plan
+  decision 9); template-spec criterion 4 is now a manual review criterion.
 
 ## 0.7.0 — jq-only render engine + hook-based protected-dir enforcement
 
