@@ -211,17 +211,19 @@ limitation (degenerate list entries there skip with a loud canary), and the rend
 suite's per-dir samples moved to the file-tool hook pins in the same reshape.
 
 **Known limitation — protected dirs must start with a word character (audit finding
-L-18, pre-existing, not a slice-8 regression).** A `READONLY_DIR_LIST` entry whose
-first character is a non-word character (`/abs/path`, `./rel`) renders fine (exit 0)
-but every generated rule is a no-op: the patterns anchor `\<` immediately before the
+L-18, pre-existing, not a slice-8 regression; historical record of the pre-Phase-3
+shell-side ERE rules, kept verbatim per the banner above).** A `PROTECTED_DIR_LIST` entry
+whose first character was a non-word character (`/abs/path`, `./rel`) rendered fine (exit 0)
+but every generated rule was a no-op: the patterns anchored `\<` immediately before the
 dir, and a word boundary cannot match before a non-word character (measured on a fresh
 render at HEAD `174f0bb`, when the placeholder was still named `PROTECTED_DIR_LIST`:
 `PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
-`cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaries
-this loudly — its Part 2b per-dir write samples FAIL (measured: suite rc=1,
-26 passed / 4 failed on such a render) — so a project configuring such a dir sees the
-failure at its first guard-suite run. Configure word-character-starting relative dir
-names (e.g. `references/`).
+`cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaried
+this loudly — its then-Part-2b per-dir write samples FAILED (measured: suite rc=1,
+26 passed / 4 failed on such a render) — so a project configuring such a dir saw the
+failure at its first guard-suite run. This limitation does not apply to the current
+`Guard-File-Write` path-identity layer (`/abs/path` and `./rel` normalize fine there);
+it is kept as the decision trail for the removed ERE mechanism.
 
 What the matrix **cannot** see (deliberate-evasion class, accepted residual risk):
 

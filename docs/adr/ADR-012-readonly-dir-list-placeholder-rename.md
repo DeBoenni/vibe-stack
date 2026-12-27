@@ -42,7 +42,8 @@ grep) — nothing to rename there.
   file is parsed but never substituted (the engine aborts only on unresolvable *used*
   placeholders), so re-running init with an old values file silently yields an empty dir
   list via the template comment default — and an empty list is pinned valid config (no
-  degenerate-list canary). Release migration guidance belongs to the plan's Phase 6.
+  degenerate-list canary). Release migration guidance belonged to the plan's Phase 6
+  *(superseded 2026-12-27: Task 6.1 amended — no migrations note, sole-user repo).*
 - Red-green evidence for the rename: renaming only the file-write template first turned
   the option-D behavior pin red (the old values key no longer fed the template; the
   comment default rendered an empty list); the full rename plus a re-rendered dogfood

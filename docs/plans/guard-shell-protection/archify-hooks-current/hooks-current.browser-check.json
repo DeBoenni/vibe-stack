@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "efd634fc-dc91-48cd-9027-a7dd58d713b2",
+  "deliveryReceiptId": "90bfa73f-c50f-4eb8-aa8d-987b589101ee",
   "artifact": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
-    "sha256": "502c36469c9141e09ebf33fdb92545f17c59a60542ff57a93d85e91b6191bb19",
-    "bytes": 1236064
+    "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
+    "bytes": 1236190
   },
   "state": {
     "detail": "read",

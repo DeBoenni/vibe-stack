@@ -27,7 +27,7 @@ vibe-stack/
   LICENSE
   plugin.json
   README.md
-  docs/  (79 files)
+  docs/  (80 files)
   skills/  (8 files)
   stack/  (111 files)
   templates/  (28 files)
@@ -41,7 +41,7 @@ One line per artifact. Every repo-relative path named in this section must exist
 gitignored ephemeral dir) — enforced by the vibe-config guard tests.
 
 - `docs/README.md` — documentation index
-- `docs/adr/` — architecture decision records (ADR-001..008)
+- `docs/adr/` — architecture decision records (ADR-001..014)
 - `docs/plans/` — plans, draft and executed with measured results
 - `docs/analyses/` — analyses (e.g. the skills audit)
 - `docs/ideas/` — ideas not yet promoted to plans

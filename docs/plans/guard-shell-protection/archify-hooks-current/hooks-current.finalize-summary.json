@@ -7,13 +7,13 @@
   "quality": "showcase",
   "specification": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
-    "sha256": "d79a830c0fd4df2ec878790ace8d284d2de492a5f000c7be452159acf8883c3a",
-    "bytes": 10016
+    "sha256": "f1f49184e728729bf76e86bffa01990d4f801559375ac799a436e45ea84a1585",
+    "bytes": 10058
   },
   "artifact": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
-    "sha256": "502c36469c9141e09ebf33fdb92545f17c59a60542ff57a93d85e91b6191bb19",
-    "bytes": 1236064
+    "sha256": "44bb00ec94fff053fcedf1fe401817645251fa279a0e78de9cc0fa59d682f0c1",
+    "bytes": 1236190
   },
   "gates": {
     "validate": "pass",
@@ -48,7 +48,7 @@
     "noticeText": null
   },
   "visualReview": "not-requested",
-  "durationMs": 4405,
+  "durationMs": 3318,
   "browserCheck": {
     "requested": true,
     "ran": true
