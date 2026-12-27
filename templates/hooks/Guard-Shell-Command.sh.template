@@ -27,7 +27,11 @@
 # Accepted residuals — all ALLOW, documented per ADR-011 D3/D8; no shell-write
 # enforcement claim beyond these literal shapes (ADR-009 D5 + ADR-011 D8): quoted
 # targets, $ substitution, backticks, backslash spellings (unquoted backslash is
-# a bash escape, not a separator — CP4 F1), cd segments, path-qualified verbs,
+# a bash escape, not a separator — CP4 F1), a cd-like verb (cd/pushd/popd in verb
+# position, after leading assignments, '(' characters and shell keywords) makes
+# the cwd ambiguous from that segment on — earlier segments still prove, later
+# segments skip (pre-PR fix A; documented FN residual: 'pushd references && cp x y'
+# allows a write that lands in the protected dir), path-qualified verbs,
 # unknown/wrapper verbs (including the set-content/copy-item family and sudo-style
 # wrappers), attached redirect forms, the &> operator, and flag tokens outside the
 # per-verb no-value allowlists (flag-value confusion — CP4 F2). Degenerate list
@@ -211,28 +215,46 @@ oe_flag_ok() {
 # distance-to-first-separator): one global replace-all of the separator class
 # with newline + mapfile over a herestring (builtin, no fork). The herestring's
 # appended newline preserves the trailing empty segment the old loop produced.
-# ANY segment whose command word is 'cd' (case-insensitive; leading VAR=value
-# assignments skipped — same tokenization as the prove loop below) -> allow the
-# whole command (cwd ambiguity).
+# The cd-like verb check lives INSIDE the proof loop below (pre-PR fix A): a
+# cd-like verb skips its own segment and ALL LATER segments (cwd ambiguity),
+# while segments BEFORE it keep full proof with deny short-circuit. The old
+# pre-loop allowed the whole command when ANY segment started with cd, which
+# let 'cp x references/y && cd sub' evade a proven write.
 mapfile -t segs <<< "${cmd//[;&|]/$'\n'}"
 
-for seg in "${segs[@]}"; do
-    toks=()
-    IFS=$' \t\n' read -ra toks <<< "$seg"
-    i=0
-    while (( i < ${#toks[@]} )) && is_assign "${toks[i]}"; do i=$((i+1)); done
-    (( i < ${#toks[@]} )) || continue
-    [[ ${toks[i],,} == cd ]] && oe_allow
-done
-
 # Per segment: verb + candidate target tokens, then prove each candidate.
+cwd_ambiguous=0
 deny_dir=''
 for seg in "${segs[@]}"; do
+    (( cwd_ambiguous )) && continue   # a cd-like verb earlier makes every later cwd ambiguous
     toks=()
     IFS=$' \t\n' read -ra toks <<< "$seg"
     i=0
     while (( i < ${#toks[@]} )) && is_assign "${toks[i]}"; do i=$((i+1)); done
     (( i < ${#toks[@]} )) || continue
+    # cd-like verb walk (pre-PR fix A): from the verb position, strip leading
+    # '(' characters and skip shell keywords and assignments — if the resulting
+    # verb is cd/pushd/popd (case-insensitive) the segment changes the cwd, so
+    # this segment and ALL LATER segments skip proof. The walk is ONLY for cd
+    # detection: write-verb detection below keeps the assignments-only skip, so
+    # keyword-prefixed write verbs remain a documented residual.
+    j=$i; wverb=''
+    while (( j < ${#toks[@]} )); do
+        w=${toks[j]}
+        while [[ $w == \(* ]]; do w=${w#\(}; done
+        [[ -n $w ]] || { j=$((j+1)); continue; }
+        case ${w,,} in
+            if|then|else|elif|fi|for|while|until|do|done|case|esac|time|builtin|command|exec|'!'|noglob)
+                j=$((j+1)); continue ;;
+        esac
+        is_assign "$w" && { j=$((j+1)); continue; }
+        wverb=${w,,}
+        break
+    done
+    if [[ $wverb == cd || $wverb == pushd || $wverb == popd ]]; then
+        cwd_ambiguous=1
+        continue
+    fi
     verb=${toks[i],,}
     [[ $verb == */* || $verb == *\\* ]] && continue   # path-qualified verb -> skip segment
     cands=()

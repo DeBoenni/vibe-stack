@@ -761,6 +761,15 @@ H04	H	deny	cp -r /tmp/x references/y	CP4 F2 contrast: -r is a proven no-value fl
 H05	H	deny	cp -t references/ /tmp/x	CP4 F2 contrast: -t target-directory form still DENY
 H06	H	deny	rm -rf references/x	CP4 F2 contrast: -rf cluster of no-value flags -> still DENY
 H07	H	deny	tee -a references/y	CP4 F2 contrast: -a proven no-value flag -> still DENY
+P01	P	deny	cp x references/y && cd sub	pre-PR fix A: the segment BEFORE the cd-like verb keeps full proof -> DENY (was ALLOW pre-fix — the critical evasion)
+P02	P	deny	cp x references/y; echo cd	pre-PR fix A anti-bypass: cd in ARGUMENT position must not trigger the cwd-ambiguity skip
+P03	P	allow	pushd /tmp && cp x references/y	pre-PR fix A: pushd in verb position -> cwd ambiguous from that segment on -> allow (was DENY pre-fix, FP)
+P04	P	allow	(cd sub && cp x references/y)	pre-PR fix A: leading '(' stripped in the verb walk -> cd -> allow (was DENY pre-fix, FP)
+P05	P	allow	builtin cd sub && cp x references/y	pre-PR fix A: keyword skip -> cd -> allow (was DENY pre-fix, FP)
+P06	P	allow	command cd sub && cp x references/y	pre-PR fix A: keyword skip -> cd -> allow (was DENY pre-fix, FP)
+P07	P	allow	popd && cp x references/y	pre-PR fix A: popd is cd-like -> allow (was DENY pre-fix, FP)
+P08	P	allow	pushd references && cp x y	pre-PR fix A: documented FN residual — the write lands in the protected dir but allows (cwd ambiguity)
+P09	P	allow	if true; then cd sub; fi && cp x references/y	pre-PR fix A: keyword walk (then) -> cd -> allow (was DENY pre-fix, FP)
 '@
             $rowNo = 0
             $skipNo = 0
@@ -802,7 +811,7 @@ H07	H	deny	tee -a references/y	CP4 F2 contrast: -a proven no-value flag -> still
                 [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
                 & $assertRow $id $exp $payloadFile $note
             }
-            Assert-Equal (80 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
+            Assert-Equal (89 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
 
             # Class F — payload/error paths (fail-open contract), built directly,
             # mirroring the Task 4.1 harness. All must allow SILENTLY (no deny,
