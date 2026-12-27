@@ -14,6 +14,24 @@
 > hand-edit on this branch (commit c208825); see decision D10.
 > Update 2026-12-26: all six open questions answered by human decision (see section 6);
 > D3 amended — the placeholder is renamed `READONLY_DIR_LIST`.
+> **Update 2026-12-27: PHASE 4 (OPTION E) REVERSED — rule removed (commit `4184a17`).**
+> Human decision in the complexity-review session: the option E prove-it-or-allow shell
+> rule is deleted; `Guard-Shell-Command` returns to its post-Phase-3 shape (81 lines,
+> command-shaped catastrophic rules only). Shell-write protection rests on option D
+> (Guard-File-Write, path identity) + option G (Guard-Shell-Audit, log-only) + the
+> documented residual + a harness sandbox backend when one exists (ADR-011 D8).
+> Decision record: [ADR-014](../../adr/ADR-014-option-e-shell-rule-removed.md)
+> (revokes ADR-011 D3; restores ADR-011 D2 to full effect). Rationale in brief: 10+
+> patch rounds after admission each added parser fragments and two quadratic perf bugs
+> while the FN residual list grew anyway; bash write-target analysis is undecidable in
+> general and the industry evidence (GuardFall 2026: 10 of 11 agents' command
+> guardrails bypassed) points to OS-level sandboxing as the only real boundary.
+> Phase 4's task text below is kept inline as the historical record, annotated as
+> reversed; the probe matrix (`optionE-probe-matrix.tsv`) is kept as annotated
+> historical evidence. Phases 0-3 and 5 are unaffected and remain executed.
+> The archify diagram snapshots below (`archify-hooks-current/` pinned at `39cf8e0`,
+> `archify-hooks-target/` from planning) predate the reversal and still depict
+> option E — regenerate via the archify skill if a post-removal diagram is wanted.
 > Diagrams (archify workflow, automated gates passed 2026-12-26, not visually reviewed):
 > [before the plan](archify-hooks-before/hooks-before.html) · [target end state](archify-hooks-target/hooks-target.html) · [current state](archify-hooks-current/hooks-current.html).
 
@@ -161,7 +179,14 @@ only once D is verified, so file-tool coverage never gaps), experiment last (E).
 
 **Checkpoint 3:** shell guard is command-shaped only; file-tool protection (Phase 2) verified live, so no coverage gap for file tools; human review.
 
-### Phase 4 — Option E experiment (gated)
+### Phase 4 — Option E experiment (gated) — **REVERSED 2026-12-27 (ADR-014, commit `4184a17`)**
+
+> Historical record below. The experiment ran, was admitted, shipped, and was then
+> removed by human decision (see the top-of-plan addendum and ADR-014 for the evidence:
+> invalidated admission evidence at CP4 F1, 10+ patch rounds adding parser fragments,
+> two quadratic perf bugs, a growing FN residual list, and the undecidability/industry
+> evidence against text-matching shell rules). The task text is kept verbatim as the
+> decision trail; none of it describes the current state of the code.
 - [x] **Task 4.1:** Build the probe matrix (literal root-anchored write targets per verb class; ambiguity classes: `cd`, `$`, globs, backslashes, path-qualified verbs, `~`, 8.3, `\\?\`, >word-cap) and measure false positives of the prove-it-or-allow rule text against it. Admission threshold confirmed by human 2026-12-26 (open question 2): zero measured false positives.
   - **Done 2026-12-26 — this phase's commit. ADMISSION: ADMITTED at zero measured false positives.** The rule text was a Phase 4 design input (no decision record specified it); v1 was designed as prove-it-or-allow (deny only proven literal cwd-anchored write targets; command-level guards for `$`/backtick/quotes; cd-segment guard; narrow verb set cp/copy/mv/rm-family/tee/echo-redirect; target proof via lib.sh normalize_path + path_under_dir; everything else allows). Measured on a 78-row matrix (21 literal true positives per verb class, 30 ambiguity rows incl. the `set-content -Value` flag-confusion FP row, 8 read/mention rows, size-cap row, multi-dir rows, plus 18 rows from the historical vectors TSV): **FP=0, FN=0**, every run exit 0, builtin-only verified (PATH-shim run: exactly 1 jq spawn per hook run = json_load). Evidence artifact: `docs/plans/guard-shell-protection/optionE-probe-matrix.tsv` (committed; 87 data rows after the Task 4.2 degenerate-config addition). Counterfactual probes confirmed the cap and config drive decisions.
 - [x] **Task 4.2:** Only if admitted: implement in `Guard-Shell-Command.sh.template` — single shape, builtin-only, word cap with skip-on-cap (D4/D5). Pins for every matrix row.
