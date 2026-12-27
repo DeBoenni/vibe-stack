@@ -14,7 +14,9 @@
 # note is printed (no assertions) only when the list renders empty or the hook line is
 # absent. Degenerate values that yield zero usable dirs (whitespace-only, slash-only)
 # fail the sampling assert loudly in 2b/2c — a canary for a hook that silently protects
-# nothing.
+# nothing. Part 2f pins the run-fast-checks trigger/emission behavior (Phase 5, D10)
+# against doctored copies, so the project's own FAST_CHECK_COMMAND never runs (in this
+# repo it is this suite — invoking the hook unmodified would recurse).
 #
 # The .vibe/ directory is OPTIONAL: when it is absent, this prints 0 tests and exits 0,
 # so repo exports without the AI config stay green.
@@ -166,6 +168,24 @@ if [[ -f $hooksDir/floor-guard.mjs ]]; then
     fi
 else
     echo 'note: no .vibe/hooks/floor-guard.mjs — floor-guard wiring pin skipped (project has not opted in)'
+fi
+
+# run-fast-checks trigger pins (Phase 5, D10; human decision 2026-12-26: both triggers
+# offered, post_agent the default). The active entry must be post_agent match "main"
+# (once per main-agent turn); the per-edit post_tool alternative stays offered but
+# commented out, with swap instructions.
+if [[ -f $vibeDir/hooks.toml ]]; then
+    fc_block=$(grep -A3 '^name = "run-fast-checks"' "$vibeDir/hooks.toml" 2>/dev/null)
+    if [[ $fc_block == *'type = "post_agent"'* && $fc_block == *'match = "main"'* ]]; then
+        ok 'run-fast-checks triggers post_agent match main (once per main-agent turn)'
+    else
+        bad 'run-fast-checks triggers post_agent match main (once per main-agent turn)' "hooks.toml run-fast-checks block: $fc_block"
+    fi
+    if grep -q '^# type = "post_tool"' "$vibeDir/hooks.toml" 2>/dev/null && grep -q '^# match = "re:write_file|edit"' "$vibeDir/hooks.toml" 2>/dev/null; then
+        ok 'run-fast-checks offers the post_tool per-edit alternative commented out'
+    else
+        bad 'run-fast-checks offers the post_tool per-edit alternative commented out' 'no commented post_tool alternative in hooks.toml'
+    fi
 fi
 
 [[ $structural -eq 1 ]] && finish
@@ -612,5 +632,115 @@ if [[ -n $oeLine ]]; then
 else
     echo 'note: rendered shell hook has no dirs_raw line (older hook shape) — option E samples skipped'
 fi
+
+# ---- Part 2f: run-fast-checks behavior (Phase 5, D10) -------------------------
+# The as-rendered FAST_CHECK_COMMAND is project-owned — in this repo it is this very
+# suite, so invoking the hook unmodified would recurse. Behavior pins therefore run a
+# DOCTORED COPY in a temp dir (rendered assignment lines rewritten to stubs, the same
+# sed approach as Part 2e); lib.sh is copied alongside because the hook sources it
+# from its own directory. Invocations run from temp cwds that are not git work trees,
+# so the clean-tree skip fails open toward running — except the clean-tree pin, which
+# builds a real work tree. Payload '{}' is the post_agent shape; a payload carrying
+# tool_input.file_path is the post_tool shape.
+fcrun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fc.XXXXXXXX")
+cp "$hooksDir/lib.sh" "$fcrun/lib.sh"
+fcsrc=$hooksDir/Run-Fast-Checks.sh
+fc_doctor() { # <out-file> <fast-check-command> [cap-seconds] [skip-paths]
+    local out=$1 cmd=$2 cap=${3:-} skip=${4:-}
+    cp "$fcsrc" "$out"
+    sed -i "s|^FAST_CHECK_COMMAND=.*$|FAST_CHECK_COMMAND='$cmd'|" "$out"
+    if [[ -n $cap ]]; then
+        sed -i "s|^FAST_CHECK_TIMEOUT_SECONDS=.*$|FAST_CHECK_TIMEOUT_SECONDS=$cap|" "$out"
+    fi
+    if [[ -n $skip ]]; then
+        sed -i "s|^FAST_CHECK_SKIP_PATHS=.*$|FAST_CHECK_SKIP_PATHS='$skip'|" "$out"
+    fi
+}
+
+# (1) hard failure -> deny (post_agent injects it as a retry message), exit 0, one answer
+fc_doctor "$fcrun/hook-deny.sh" 'exit 3'
+out=$(printf '{}' | (cd "$fcrun" && bash "$fcrun/hook-deny.sh") 2>/dev/null); rc=$?
+if [[ $rc -eq 0 ]] && is_deny "$out" && [[ $out != *'system_message'* ]]; then
+    ok 'run-fast-checks: a failing fast check denies (retry message), exit 0, one JSON answer'
+else
+    bad 'run-fast-checks: a failing fast check denies (retry message), exit 0, one JSON answer' "rc=$rc out=$out"
+fi
+
+# (2) passing check stays silent
+fc_doctor "$fcrun/hook-ok.sh" 'echo ok'
+out=$(printf '{}' | (cd "$fcrun" && bash "$fcrun/hook-ok.sh") 2>/dev/null); rc=$?
+if [[ $rc -eq 0 && -z $out ]]; then
+    ok 'run-fast-checks: a passing fast check stays silent (exit 0)'
+else
+    bad 'run-fast-checks: a passing fast check stays silent (exit 0)' "rc=$rc out=$out"
+fi
+
+# (3) watchdog: a slow check is capped — warn-only sysmsg, exit 0, well under the
+#     natural runtime (a slow check is not a failing check, so never a deny)
+fc_doctor "$fcrun/hook-wd.sh" 'sleep 5' 1
+t0=${EPOCHREALTIME/[.,]/}
+out=$(printf '{}' | (cd "$fcrun" && bash "$fcrun/hook-wd.sh") 2>/dev/null); rc=$?
+t1=${EPOCHREALTIME/[.,]/}
+if [[ $rc -eq 0 && $out == *'system_message'* && $out != *'"decision":"deny"'* && $(( t1 - t0 )) -lt 4000000 ]]; then
+    ok 'run-fast-checks: the watchdog caps a slow check (warn-only, well under natural runtime)'
+else
+    bad 'run-fast-checks: the watchdog caps a slow check (warn-only, well under natural runtime)' "rc=$rc elapsed_us=$(( t1 - t0 )) out=$out"
+fi
+
+# (4) clean-tree skip: a real clean work tree skips silently (check provably never
+#     runs); one untracked file -> the check runs and its failure denies
+fcrepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fcr.XXXXXXXX")
+(cd "$fcrepo" && git init -q -b main . && git config user.email t@example.com && git config user.name t && printf 'x\n' > f.txt && git add f.txt && git commit -qm init) 2>/dev/null
+fc_doctor "$fcrun/hook-clean.sh" 'echo ran > marker-ran; exit 3'
+out=$(printf '{}' | (cd "$fcrepo" && bash "$fcrun/hook-clean.sh") 2>/dev/null); rc=$?
+if [[ $rc -eq 0 && -z $out && ! -e $fcrepo/marker-ran ]]; then
+    ok 'run-fast-checks: a clean work tree skips silently (check never runs)'
+else
+    bad 'run-fast-checks: a clean work tree skips silently (check never runs)' "rc=$rc out=$out marker-$([[ -e $fcrepo/marker-ran ]] && echo present || echo absent)"
+fi
+printf 'dirty\n' > "$fcrepo/dirty.txt"
+out=$(printf '{}' | (cd "$fcrepo" && bash "$fcrun/hook-clean.sh") 2>/dev/null); rc=$?
+if [[ $rc -eq 0 && -e $fcrepo/marker-ran ]] && is_deny "$out"; then
+    ok 'run-fast-checks: a dirty work tree runs the check and denies on failure'
+else
+    bad 'run-fast-checks: a dirty work tree runs the check and denies on failure' "rc=$rc out=$out"
+fi
+rm -rf "$fcrepo"
+
+# (5) post_tool shape: the path filter skips listed globs silently (check provably
+#     never runs); the debounce coalesces rapid invocations from the same cwd
+fc_doctor "$fcrun/hook-pt.sh" "echo ran >> \"$fcrun/count.txt\"" '' '*.md'
+out=$(printf '{"tool_input":{"file_path":"notes.md"}}' | (cd "$fcrun" && bash "$fcrun/hook-pt.sh") 2>/dev/null); rc=$?
+if [[ $rc -eq 0 && -z $out && ! -e $fcrun/count.txt ]]; then
+    ok 'run-fast-checks: a post_tool path matching the skip list is filtered silently'
+else
+    bad 'run-fast-checks: a post_tool path matching the skip list is filtered silently' "rc=$rc out=$out"
+fi
+out1=$(printf '{"tool_input":{"file_path":"src/a.ts"}}' | (cd "$fcrun" && bash "$fcrun/hook-pt.sh") 2>/dev/null); rc1=$?
+out2=$(printf '{"tool_input":{"file_path":"src/b.ts"}}' | (cd "$fcrun" && bash "$fcrun/hook-pt.sh") 2>/dev/null); rc2=$?
+fclines=$(wc -l < "$fcrun/count.txt" 2>/dev/null || echo 0)
+if [[ $rc1 -eq 0 && $rc2 -eq 0 && $fclines -eq 1 && -z $out2 ]]; then
+    ok 'run-fast-checks: post_tool debounce coalesces rapid invocations (one run)'
+else
+    bad 'run-fast-checks: post_tool debounce coalesces rapid invocations (one run)' "rc1=$rc1 rc2=$rc2 lines=$fclines out2=$out2"
+fi
+
+# (6) floor-guard behavior (opt-in on node): a floor-guard exit 1 is a hard failure
+#     and denies; the stub script sits next to the doctored hook, which is where the
+#     hook looks for it
+if command -v node >/dev/null 2>&1; then
+    printf 'process.exit(1);\n' > "$fcrun/floor-guard.mjs"
+    fc_doctor "$fcrun/hook-fg.sh" 'echo ok'
+    out=$(printf '{}' | (cd "$fcrun" && bash "$fcrun/hook-fg.sh") 2>/dev/null); rc=$?
+    rm -f "$fcrun/floor-guard.mjs"
+    if [[ $rc -eq 0 ]] && is_deny "$out" && [[ $out == *'Floor guard'* ]]; then
+        ok 'run-fast-checks: a floor-guard violation (exit 1) denies'
+    else
+        bad 'run-fast-checks: a floor-guard violation (exit 1) denies' "rc=$rc out=$out"
+    fi
+else
+    echo 'note: no node on PATH — run-fast-checks floor-guard deny pin skipped'
+fi
+rm -rf "$fcrun"
 
 finish

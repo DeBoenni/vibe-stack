@@ -32,7 +32,7 @@
     {
       "path": ".vibe/hooks/Run-Fast-Checks.sh",
       "source": "templates/hooks/Run-Fast-Checks.sh.template",
-      "sha256": "f4cffa5a53f94b17097463b399877e5d44baff99038a0eba33ca8bdbb73adeb5",
+      "sha256": "e8fc8b822f2db2da7461155f8c182975886c1cfefa43d4b192602c85a20a89de",
       "class": "template"
     },
     {
@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "a4f37f606bdb3558e631d56afc07faeb579d14b2f9d78a0d2e6d4dc548ae5fbb",
+      "sha256": "fce9530347886a51865307b17ade6c02ebef5697373fa6f2fdc55cbf0d6b9cf6",
       "class": "template"
     },
     {
@@ -752,7 +752,7 @@
     {
       "path": ".vibe/hooks.toml",
       "source": "templates/hooks/hooks.toml.template",
-      "sha256": "f9019f8dee95fea6da3fbe81bb9f770503617aebe65a464733c8aa0ea96f2693",
+      "sha256": "46a00fe238e8b8f6dc6535adb2363f30982272fbc93943f6c75f1cd2f025762f",
       "class": "template"
     },
     {
