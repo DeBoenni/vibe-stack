@@ -7,13 +7,13 @@
   "quality": "showcase",
   "specification": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
-    "sha256": "a6c97795e4535e07c8cb3e7a05f577d1fb5f857c2d793dc1119187b2a05ebc03",
-    "bytes": 9888
+    "sha256": "d79a830c0fd4df2ec878790ace8d284d2de492a5f000c7be452159acf8883c3a",
+    "bytes": 10016
   },
   "artifact": {
     "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
-    "sha256": "9ab3dae91678536da5142393a6e4aacce098c5e9038785e959aac4e5a258f7f3",
-    "bytes": 1236528
+    "sha256": "502c36469c9141e09ebf33fdb92545f17c59a60542ff57a93d85e91b6191bb19",
+    "bytes": 1236064
   },
   "gates": {
     "validate": "pass",
@@ -34,7 +34,7 @@
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "39cf8e013a05728aae99562e8c009dd574503189",
+    "revision": "5fc08fb7036703fe671b580bef545a00f0fccfcd",
     "count": 9
   },
   "update": {
@@ -42,13 +42,13 @@
     "installedVersion": "3.4.0",
     "availableVersion": "3.4.0",
     "releaseNotes": null,
-    "checkedAt": "2026-12-26T16:31:29.129Z",
+    "checkedAt": "2026-12-27T15:24:54.549Z",
     "source": "cache",
     "noticeRequired": false,
     "noticeText": null
   },
   "visualReview": "not-requested",
-  "durationMs": 3218,
+  "durationMs": 4405,
   "browserCheck": {
     "requested": true,
     "ran": true
