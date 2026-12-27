@@ -50,6 +50,14 @@
 # entry's deny, descendant config unchanged. Re-measured with
 # .audit/prepr-fixC.sh: 10 rows, 0 mismatches (RED .audit/prepr-red-C.log,
 # GREEN .audit/prepr-green-C.log); command-row regression 98/98.
+# fix D (tee/cp stdin-redirect FP) — in the operand scans (the mv/rm-family/tee
+# any-operand loop AND the cp scan) the input redirect operators '<', '<<',
+# '<<<' and the token following each (the read source) are skipped; for cp the
+# target is the last OPERAND token after that exclusion. Output redirects are
+# unchanged (their targets are writes). Class P rows P14-P19: the read source
+# no longer drives the deny (P14/P17/P19 now allow), the write target still
+# proves (P15/P16 still deny). Re-measured: 104 rows, 0 mismatches (RED
+# .audit/prepr-red-D.log, GREEN .audit/prepr-green-D.log).
 # Columns: id <TAB> class <TAB> command <TAB> expected <TAB> actual <TAB> FP
 # FP: 1 = false positive (actual deny where allow was expected), 0 = none.
 # Command column: the .audit/optionE-rows.tsv text; placeholder values at measure
@@ -156,6 +164,12 @@ P10	P	cp a references/x # done	deny	deny	0
 P11	P	cp a references/x#done	deny	deny	0
 P12	P	echo hi # comment	allow	allow	0
 P13	P	echo hi # c; cp a references/x	allow	allow	0
+P14	P	tee out.txt < references/in	allow	allow	0
+P15	P	tee references/out < references/in	deny	deny	0
+P16	P	cp a references/x < references/in	deny	deny	0
+P17	P	cp a out.txt < references/in	allow	allow	0
+P18	P	tee out.txt << EOF	allow	allow	0
+P19	P	tee out.txt <<< references/in	allow	allow	0
 F01	F	{}	allow	allow	0
 F02	F	{"tool_input":{}}	allow	allow	0
 F03	F	{"tool_input":{"command":""}}	allow	allow	0
