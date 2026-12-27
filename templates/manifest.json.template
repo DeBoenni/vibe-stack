@@ -1,0 +1,8 @@
+{
+  "$comment": "Project manifest written by vibe-stack-init. class 'generic' files come byte-identical from the stack and are the only ones vibe-stack-update may overwrite; class 'template' files were rendered per project and are never overwritten. sha256 is of the file as installed.",
+  "stack": {
+    "name": "{{STACK_NAME}}",
+    "version": "{{STACK_VERSION}}"
+  },
+  "files": {{GENERATED_FILES}}
+}

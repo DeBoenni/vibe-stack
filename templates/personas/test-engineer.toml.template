@@ -1,0 +1,23 @@
+# Subagent profile for the test-engineer persona.
+# The persona body stays in test-engineer.md (single source of truth); this file
+# only makes it spawnable by the model as a subagent (config_name: "test-engineer").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+# default: DISPLAY_NAME = Test Engineer
+# default: PERSONA_SCOPE = ref:defaults.json#persona_scope.working
+# default: ALLOWED_WRITE_PATHS = test/
+# default: TEST_COMMAND = the project's test-suite command
+# default: TOOL_PERMISSIONS = ref:defaults.json#tool_permissions.working
+
+agent_type = "subagent"
+display_name = "{{DISPLAY_NAME}}"
+description = "Designs and writes tests for the project, runs them with the project's pinned test runner, and analyzes coverage gaps. Unlike the reviewer personas this subagent may create and edit test files under {{ALLOWED_WRITE_PATHS}} and run {{TEST_COMMAND:toml}} — the session's approval policy still governs every call."
+
+instructions = """
+Your first action on every spawn: read the file `.vibe/agents/test-engineer.md` in the session's working directory (the project root) and follow it exactly. That file is your complete persona definition — test-level selection, the prove-it (failing-first) pattern for bugs, the test-runner conventions and the pointer to `.vibe/references/testing-patterns.md`. Do not substitute your own testing style.
+
+{{PERSONA_SCOPE}}
+"""
+
+{{TOOL_PERMISSIONS}}

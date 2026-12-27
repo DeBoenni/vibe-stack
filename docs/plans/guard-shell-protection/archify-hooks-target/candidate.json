@@ -1,0 +1,128 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Target end state — hooks after the guard-shell-protection plan",
+    "locale": "en",
+    "output": "hooks-target.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/DeBoenni/vibe-stack",
+      "provider": "github",
+      "revision": "c208825565c8f8b4b445777b670d8675aea0b02c"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "lanes": [
+    { "id": "agent", "label": "Agent — main session + subagents" },
+    { "id": "guards", "label": "Guards — file tools + shell", "variant": "exception" },
+    { "id": "tools", "label": "Tool execution" },
+    { "id": "checks", "label": "Post-turn checks" }
+  ],
+  "phases": [
+    { "id": "p_call", "label": "Tool call", "nodeIds": ["call"] },
+    { "id": "p_guard", "label": "Guards", "nodeIds": ["fileguard", "shellguard", "deny"] },
+    { "id": "p_exec", "label": "Execution", "nodeIds": ["exec"] },
+    { "id": "p_post", "label": "Turn end", "nodeIds": ["fastchecks", "retry", "done"] }
+  ],
+  "mainPath": ["call", "shellguard", "exec", "fastchecks", "done"],
+  "nodes": [
+    {
+      "id": "call", "lane": "agent", "type": "backend", "icon": "ai",
+      "label": "Agent tool call",
+      "sublabel": "main + subagent sessions",
+      "detail": "bash / git_bash / process_start / write_file / edit — from the main session and every spawned subagent; pre_tool sees them all."
+    },
+    {
+      "id": "fileguard", "lane": "guards", "type": "security", "icon": "lock",
+      "label": "Guard-File-Write (planned)",
+      "sublabel": "pre_tool on write_file|edit",
+      "detail": "Option D — primary protected-dir enforcement (ADR-011 D1). Decides by path identity from tool_input.file_path — a single path, not a command string, so the spelling families that defeated text matching do not exist at this layer. Builtin-only normalization; un-normalizable input (variables, globs, ~, UNC/8.3 forms) allows — fail toward ALLOW, never toward DENY. Symlink targets are an accepted residual. Works under every approval policy because hooks carry no approval-mode check.",
+      "tag": "option D (planned)",
+      "sources": [{ "path": "docs/adr/ADR-011-hook-based-protected-dir-enforcement.md", "line": 46, "label": "ADR-011 D1" }]
+    },
+    {
+      "id": "shellguard", "lane": "guards", "type": "security", "icon": "lock",
+      "label": "Guard-Shell-Command",
+      "sublabel": "catastrophic rules only",
+      "detail": "Reshaped (ADR-011 D2): keeps only command-shaped catastrophic rules — eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES, plus the git guard's staged-file and push rules unchanged. All path-deciding rules (protected-dir text matching) leave the shell hook.",
+      "tag": "reshaped (planned)",
+      "sources": [{ "path": "docs/adr/ADR-011-hook-based-protected-dir-enforcement.md", "line": 58, "label": "ADR-011 D2" }]
+    },
+    {
+      "id": "deny", "lane": "guards", "type": "security", "icon": "stop",
+      "label": "Denied",
+      "sublabel": "exit 0 + JSON reason",
+      "detail": "Deny = exit 0 + stdout JSON; the reason is returned to the model as the tool error, which then picks another action. First deny short-circuits the remaining pre_tool hooks."
+    },
+    {
+      "id": "exec", "lane": "tools", "type": "messagebus", "icon": "terminal",
+      "label": "Tool runs",
+      "sublabel": "command / file write",
+      "detail": "Only calls that pass every guard reach execution."
+    },
+    {
+      "id": "fastchecks", "lane": "checks", "type": "backend", "icon": "sync",
+      "label": "run-fast-checks",
+      "sublabel": "post_agent, once per turn",
+      "detail": "Once per main-agent turn with clean-tree skip and deny-on-hard-failure (hard failure → deny → retry message, so the agent fixes its own output; infrastructure problems warn only). Dogfood hand-edit done (commit c208825); the stack-template phase — watchdog on FAST_CHECK_COMMAND, init guidance that the command must finish in seconds — is planned.",
+      "tag": "once per turn",
+      "sources": [
+        { "path": ".vibe/hooks/Run-Fast-Checks.sh", "line": 30, "label": "fast-check command" },
+        { "path": ".vibe/hooks.toml", "line": 43, "label": "post_agent wiring" }
+      ]
+    },
+    {
+      "id": "retry", "lane": "checks", "type": "messagebus", "icon": "sync",
+      "label": "Retry message",
+      "sublabel": "deny = retry message",
+      "detail": "Hard failure → deny → injected as a retry user message; the agent fixes its own output. The harness bounds post_agent retries (shared budget of 3 per turn)."
+    },
+    {
+      "id": "done", "lane": "agent", "type": "backend", "icon": "success",
+      "label": "Turn ends",
+      "sublabel": "clean = silent",
+      "detail": "All checks clean → silent. Fail-open contract unchanged: a broken hook warns but never blocks all work."
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "call", "to": "fileguard", "label": "write_file / edit", "variant": "emphasis" },
+    { "id": "e2", "from": "call", "to": "shellguard", "label": "shell command", "variant": "emphasis" },
+    { "id": "e3", "from": "fileguard", "to": "deny", "label": "protected path", "variant": "security", "role": "error" },
+    { "id": "e4", "from": "shellguard", "to": "deny", "label": "rule matches", "variant": "security", "role": "error" },
+    { "id": "e5", "from": "fileguard", "to": "exec", "label": "else = ALLOW" },
+    { "id": "e6", "from": "shellguard", "to": "exec", "label": "no match = allow", "variant": "emphasis" },
+    { "id": "e7", "from": "exec", "to": "fastchecks", "label": "turn ends", "variant": "emphasis" },
+    { "id": "e8", "from": "fastchecks", "to": "retry", "label": "hard failure", "variant": "security", "role": "error" },
+    { "id": "e9", "from": "fastchecks", "to": "done", "label": "all clean", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "No over-denial by construction",
+      "items": [
+        "The file-tool guard sees a path, not a command string — the spelling families that defeated text matching do not exist at this layer",
+        "Every ambiguous input allows; one shape only, no coarse fallback, fail-open contract unchanged",
+        "Option E (gated experiment, ADR-011 D3): a prove-it-or-allow rule inside the shell guard — literal, cwd-anchored targets only, any ambiguity allows; admitted only with zero measured false positives"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Honest coverage + optional layers",
+      "items": [
+        "Shell writes beyond literal shapes stay unguarded until a sandbox enforcement backend exists — ADR-009 D5: no claim before measurement",
+        "Option G (ADR-011 D4): Guard-Shell-Audit, post_tool, log-only, never denies — records shell commands mentioning protected dirs to measure real bypasses",
+        "Harness config (optional defense-in-depth): write-tool denylist + sandbox.filesystem read rules; no sandbox backend in the installed build yet"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Perf budget (written constraint)",
+      "items": [
+        "Builtin-only decision path, one jq spawn per hook run, word cap with skip-on-cap — recorded in CONSTRAINTS.md",
+        "Measured precedent: builtin-only proto 84 ms vs ERE hook 192 ms",
+        "Fast checks once per main-agent turn instead of after every edit — dogfood done (c208825), template phase planned"
+      ]
+    }
+  ]
+}
