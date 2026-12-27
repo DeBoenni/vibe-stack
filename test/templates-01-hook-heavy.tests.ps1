@@ -948,6 +948,141 @@ P13	P	allow	echo hi # c; cp a references/x	pre-PR fix B cross-segment hazard: th
         }
         if ($null -ne $oldEnvPwd) { $env:PWD = $oldEnvPwd }
     }
+
+    Test-Case 'Pre-PR fix C: degenerate ancestor dir entries skip with a canary (both guards)' {
+        # Pre-PR fix C (final-review finding, proven pre-fix): a READONLY_DIR_LIST
+        # entry that is a strict ANCESTOR of the hook cwd (e.g. '..') made BOTH
+        # guards deny broadly with NO canary — with the hook cwd under the temp
+        # dir, entry '..' silently DENIED writes landing outside the project.
+        # Fix under test: in both templates' dirs loops, an entry whose normalized
+        # form strictly contains the hook cwd (canonCwd starts with "$canonD/") is
+        # degenerate -> skipped with a loud canary. Rows per guard, both
+        # directions: ancestor entry -> skipped with canary, writes ALLOW; normal
+        # entry -> still DENY (mixed config); descendant entry (cwd not under it)
+        # -> unchanged. Project dirs are nested two levels so '..' is a strict
+        # ancestor in any cwd geometry (never the filesystem root, which the
+        # older root check already catches). Red-green: pre-fix the hooks DENIED
+        # the ancestor rows and fired no canary on the mixed-config allow rows.
+        $mapBoth = Join-Path $tmp2 'fixC-map.json'
+        @{ entries = @(
+            @{ source = 'templates/hooks/Guard-Shell-Command.sh.template'; target = '.vibe/hooks/Guard-Shell-Command.sh'; mode = 'render'; class = 'template' }
+            @{ source = 'templates/hooks/Guard-File-Write.sh.template'; target = '.vibe/hooks/Guard-File-Write.sh'; mode = 'render'; class = 'template' }
+            @{ source = 'stack/hooks/lib.sh'; target = '.vibe/hooks/lib.sh'; mode = 'copy'; class = 'generic' }
+        ) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $mapBoth
+        $probeSh = Join-Path $tmp2 'fixC-run.sh'
+        $probeText = @'
+#!/usr/bin/env bash
+set -u
+hook=$1; payloadFile=$2
+out=$("$BASH" "$hook" < "$payloadFile" 2>/dev/null)
+rc=$?
+printf 'rc=%s\n' "$rc"
+printf '%s\n' '---out---'
+printf '%s' "$out"
+'@
+        [System.IO.File]::WriteAllText($probeSh, $probeText, [System.Text.UTF8Encoding]::new($false))
+        $jsonEscape = {
+            param([string]$S)
+            return $S.Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t')
+        }
+        $runPayload = {
+            param([string]$HookPath, [string]$PayloadFile, [string]$Cwd)
+            Push-Location $Cwd
+            try {
+                $o = Invoke-Bash $probeSh @((ConvertTo-BashPath $HookPath), (ConvertTo-BashPath $PayloadFile)) 2>&1 | Out-String
+            } finally { Pop-Location }
+            $m = [regex]::Match($o, '(?s)rc=(\d+)\r?\n---out---\r?\n(.*)$')
+            if (-not $m.Success) { throw "unparseable probe output: $o" }
+            return @{ Rc = [int]$m.Groups[1].Value; Out = $m.Groups[2].Value.TrimEnd("`r", "`n") }
+        }
+        $classify = {
+            param([string]$Out)
+            if ($Out -match '"decision"\s*:\s*"deny"') { return 'deny' }
+            if ([string]::IsNullOrWhiteSpace($Out)) { return 'allow' }
+            # A lone system_message (the degenerate-config canary) is still an
+            # ALLOW decision — the deny/allow answer travels in "decision".
+            if ($Out.Trim() -match '^\{"system_message"') { return 'allow' }
+            return 'OTHER'
+        }
+        $oldEnvPwd = $env:PWD
+        Remove-Item Env:PWD -ErrorAction SilentlyContinue
+        $payloadDir = Join-Path $tmp2 'fixC-payloads'
+        New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
+        $configs = @(
+            @{ Name = 'ancestor'; List = '..'; ShellRows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $true; DenyDir = '' },
+                @{ Cmd = 'cp a ../sibling/x'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $true; DenyDir = '' } )
+               FwRows = @(
+                @{ Fp = 'references/x.md'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $true; DenyDir = '' },
+                @{ Fp = '../sibling/x.md'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $true; DenyDir = '' }) },
+            @{ Name = 'mixed'; List = 'references/ ..'; ShellRows = @(
+                @{ Cmd = 'cp /tmp/x references/y'; Exp = 'deny'; Canary = $false; Anc = $false; NoDir = $false; DenyDir = 'references/' },
+                @{ Cmd = 'cp /tmp/x /tmp/y'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $false; DenyDir = '' } )
+               FwRows = @(
+                @{ Fp = 'references/x.md'; Exp = 'deny'; Canary = $false; Anc = $false; NoDir = $false; DenyDir = 'references/' },
+                @{ Fp = 'other/x.md'; Exp = 'allow'; Canary = $true; Anc = $true; NoDir = $false; DenyDir = '' }) },
+            @{ Name = 'descendant'; List = 'sub/'; ShellRows = @(
+                @{ Cmd = 'cp /tmp/x sub/y'; Exp = 'deny'; Canary = $false; Anc = $false; NoDir = $false; DenyDir = 'sub/' } )
+               FwRows = @(
+                @{ Fp = 'sub/x.md'; Exp = 'deny'; Canary = $false; Anc = $false; NoDir = $false; DenyDir = 'sub/' }) }
+        )
+        $rowNo = 0
+        foreach ($cfg in $configs) {
+            $dproj = Join-Path $tmp2 ("p4-fixC/inner/" + $cfg.Name)
+            New-Item -ItemType Directory -Path $dproj -Force | Out-Null
+            $dvals = Join-Path $tmp2 ("fixC-" + $cfg.Name + "-values.json")
+            @{ READONLY_DIR_LIST = $cfg.List } | ConvertTo-Json | Set-Content -LiteralPath $dvals
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $dproj, '-Map', $mapBoth, '-Values', $dvals) 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE "fix C render exit ($($cfg.Name)). output: $out"
+            $shHook = Join-Path $dproj '.vibe/hooks/Guard-Shell-Command.sh'
+            $fwHook = Join-Path $dproj '.vibe/hooks/Guard-File-Write.sh'
+            Assert-FileExists $shHook
+            Assert-FileExists $fwHook
+            foreach ($row in $cfg.ShellRows) {
+                $rowNo++
+                $payloadFile = Join-Path $payloadDir ("fixC-sh-$rowNo.json")
+                $wire = '{"tool_input":{"command":"' + (& $jsonEscape $row.Cmd) + '"}}'
+                [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                $r = & $runPayload $shHook $payloadFile $dproj
+                Assert-Equal 0 $r.Rc "fix C shell row ($($cfg.Name)) '$($row.Cmd)' must exit 0. output: $($r.Out)"
+                Assert-Equal $row.Exp (& $classify $r.Out) "fix C shell row ($($cfg.Name), dirs='$($cfg.List)'): '$($row.Cmd)'"
+                Assert-Equal $row.Canary $r.Out.Contains('"system_message"') "fix C shell row ($($cfg.Name)): '$($row.Cmd)' canary presence, got: $($r.Out)"
+                if ($row.Anc) {
+                    Assert-True ($r.Out.Contains('ancestor of the hook cwd')) "fix C shell row ($($cfg.Name)): '$($row.Cmd)' canary must name the ancestor skip, got: $($r.Out)"
+                }
+                if ($row.NoDir) {
+                    Assert-True ($r.Out.Contains('NO directory is protected')) "fix C shell row ($($cfg.Name)): '$($row.Cmd)' must say NO directory is protected, got: $($r.Out)"
+                } else {
+                    Assert-False ($r.Out.Contains('NO directory is protected')) "fix C shell row ($($cfg.Name)): '$($row.Cmd)' must not say NO directory is protected, got: $($r.Out)"
+                }
+                if ($row.Exp -eq 'deny') {
+                    Assert-True ($r.Out -match "[']$([regex]::Escape($row.DenyDir))['] is protected: proven literal write target") "fix C shell row ($($cfg.Name)): deny must name '$($row.DenyDir)', got: $($r.Out)"
+                }
+            }
+            foreach ($row in $cfg.FwRows) {
+                $rowNo++
+                $payloadFile = Join-Path $payloadDir ("fixC-fw-$rowNo.json")
+                $wire = '{"tool_input":{"file_path":"' + (& $jsonEscape $row.Fp) + '"}}'
+                [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
+                $r = & $runPayload $fwHook $payloadFile $dproj
+                Assert-Equal 0 $r.Rc "fix C file-write row ($($cfg.Name)) '$($row.Fp)' must exit 0. output: $($r.Out)"
+                Assert-Equal $row.Exp (& $classify $r.Out) "fix C file-write row ($($cfg.Name), dirs='$($cfg.List)'): '$($row.Fp)'"
+                Assert-Equal $row.Canary $r.Out.Contains('"system_message"') "fix C file-write row ($($cfg.Name)): '$($row.Fp)' canary presence, got: $($r.Out)"
+                if ($row.Anc) {
+                    Assert-True ($r.Out.Contains('ancestor of the hook cwd')) "fix C file-write row ($($cfg.Name)): '$($row.Fp)' canary must name the ancestor skip, got: $($r.Out)"
+                }
+                if ($row.NoDir) {
+                    Assert-True ($r.Out.Contains('NO directory is protected')) "fix C file-write row ($($cfg.Name)): '$($row.Fp)' must say NO directory is protected, got: $($r.Out)"
+                } else {
+                    Assert-False ($r.Out.Contains('NO directory is protected')) "fix C file-write row ($($cfg.Name)): '$($row.Fp)' must not say NO directory is protected, got: $($r.Out)"
+                }
+                if ($row.Exp -eq 'deny') {
+                    Assert-True ($r.Out -match "[']$([regex]::Escape($row.DenyDir))['] is protected: never write into it") "fix C file-write row ($($cfg.Name)): deny must name '$($row.DenyDir)', got: $($r.Out)"
+                }
+            }
+        }
+        if ($null -ne $oldEnvPwd) { $env:PWD = $oldEnvPwd }
+    }
 } finally {
     Remove-Item -LiteralPath $tmp2 -Recurse -Force -ErrorAction SilentlyContinue
 }

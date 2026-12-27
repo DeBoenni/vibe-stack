@@ -15,8 +15,9 @@
 # and the configured dirs resolve against the hook cwd ($PWD); a session whose cwd
 # is not the project root resolves relative paths against that cwd (documented
 # residual). Fail-open + loud on every error path (ADR-008); deny = exit 0 +
-# stdout JSON. Degenerate list entries (un-normalizable, or resolving to the
-# root/cwd) are skipped with a loud canary — a list that protects nothing must
+# stdout JSON. Degenerate list entries (un-normalizable, resolving to the
+# root/cwd, or a strict ancestor of the hook cwd — pre-PR fix C) are skipped
+# with a loud canary — a list that protects nothing must
 # never silently deny everything or nothing.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
@@ -41,6 +42,13 @@ for dir in "${roDirs[@]}"; do
     fi
     if [[ $canonD == / || $canonD == "$canonCwd" ]]; then
         warn+="entry '$dir' resolves to the filesystem root or the hook cwd and would deny every write — skipped. "
+        continue
+    fi
+    if [[ $canonCwd == "$canonD/"* ]]; then
+        # Pre-PR fix C: a strict ANCESTOR of the hook cwd would prove every
+        # path under it (the whole cwd tree and everything beside it) and deny
+        # broadly with no canary — degenerate, skip with the loud warning.
+        warn+="entry '$dir' is an ancestor of the hook cwd and would deny every write — skipped. "
         continue
     fi
     usable=$((usable + 1))
