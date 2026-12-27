@@ -3,7 +3,7 @@
 This document explains vibe-stack itself: what each part of this repository does, what its goal
 is, and how the parts connect. It is written so it can be pasted into (or linked from) the
 `README.md`. A visual version of the same content lives in
-[`ai-system-visualization-i18n.html`](ai-system-visualization-i18n.html) (open it in a browser;
+[`ai-system-visualization-i18n.html`](visualization/ai-system-visualization-i18n.html) (open it in a browser;
 self-contained, works offline). The system it installs into projects is described in
 [`ai-assistant-system.md`](ai-assistant-system.md) and
 [`knowledge-layers-convention.md`](knowledge-layers-convention.md).
