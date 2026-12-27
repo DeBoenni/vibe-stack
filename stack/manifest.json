@@ -1,7 +1,11 @@
 {
   "name": "vibe-stack",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "migrations": [
+    {
+      "note": "First public release. No functional changes since 0.7.0 and no migration needed — this version only prepares the public repository (SECURITY.md, CI and release-package workflows, minimal release zip per docs/release-package.md, docs congruence fixes).",
+      "version": "1.0.0"
+    },
     {
       "note": "Bash surface simplification (docs/adr/ADR-008-jq-required-bash-floor.md, docs/plans/bash-project-surface/bash-surface-simplification/plan.md): jq is now a REQUIRED prerequisite — vibe-stack-init aborts without it or with a non-functional one (functional probe), naming the per-OS install command (winget install jqlang.jq / apt install jq / dnf install jq / brew install jq); at runtime a missing or broken jq emits one system_message warning per hook run and the hooks fail open per the contract. bash >= 5.2 is enforced at init. Hook-side JSON parsing is jq-only (the awk fallback in lib.sh is removed). Hooks drop from 7 to 5: Validate-Subagent-Spawn and Review-Verdict-Notice are no longer rendered; Session-Context stays (native project context has no working-tree status). No migration needed — no deployed projects exist (ADR-002 D4). ACTION FOR PRE-0.6.0 PROJECTS: the generic lib.sh refreshes via vibe-stack-update but no longer provides the JSON helpers the old rendered hooks call, so already-initialized projects MUST re-render their hooks (template files are project-owned and never overwritten) or hand-edit them — until then those hooks fail open. Generic files (lib.sh, Session-Context.sh) refresh via vibe-stack-update.",
       "version": "0.6.0"
