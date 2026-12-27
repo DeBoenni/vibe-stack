@@ -526,6 +526,13 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
         & $expectAllow 'REFER~1/x.md' '8.3 name skips'
         & $expectAllow ((('x' * 5000) + '/references/x.md')) 'over-cap path skips'
 
+        # skip canary (interrogator F2, 2026-12-27): a legal-but-un-normalizable
+        # spelling (brackets are legal in NTFS names) must ALLOW loudly, not silently
+        $r = & $invokeFW 'references/a[1].md'
+        Assert-Equal 0 $r.Exit "bracket path must exit 0. output: $($r.Out)"
+        Assert-False ($r.Out -match '"decision"\s*:\s*"deny"') "bracket path must ALLOW, got: $($r.Out)"
+        Assert-True ($r.Out -match '"system_message"') "bracket path skip must fire the loud canary, got: $($r.Out)"
+
         # degenerate list values fire the loud canary and still ALLOW the write
         foreach ($deg in @(@('///', 'slashonly'), @('.', 'cwdresolving'), @('~bad', 'unnormalizable'))) {
             $projDeg = Join-Path $tmp2 ("d-filewrite-deg-" + $deg[1])

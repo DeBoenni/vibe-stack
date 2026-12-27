@@ -716,7 +716,7 @@
     {
       "path": ".vibe/hooks/lib.sh",
       "source": "stack/hooks/lib.sh",
-      "sha256": "3b9e0647f57fabd20772f624bd14ff3a1b129836cbd1def4df8726c82e0ab57e",
+      "sha256": "2615fb9f2868d67cc687cf48d007c970121a2f1f6b2f6392730aff276a58f89f",
       "class": "generic"
     },
     {
@@ -824,7 +824,7 @@
     {
       "path": ".vibe/hooks/Guard-File-Write.sh",
       "source": "templates/hooks/Guard-File-Write.sh.template",
-      "sha256": "bad79e27b99e6c0530bc5c047a5a901a0f5d4d437fad82ef7f658d7ee6d0f686",
+      "sha256": "79523627dda1fb08942a0c4c5788b43e976862f02d07c2582cb539c94a289e80",
       "class": "template"
     }
   ]

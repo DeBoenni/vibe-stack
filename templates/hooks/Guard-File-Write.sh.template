@@ -58,6 +58,12 @@ for dir in "${roDirs[@]}"; do
     if path_under_dir "$fp" "$dir"; then
         deny="'$dir' is protected: never write into it; replace whole artifacts instead of patching in place"
         break
+    else
+        # rc 2 = skip (un-normalizable spelling): fail toward ALLOW but LOUDLY —
+        # an honest write with a legal-but-unhandled spelling (brackets, over-long
+        # paths) must not bypass the primary guard silently (interrogator F2,
+        # 2026-12-27: 'references/a[1].md' allowed with no answer at all).
+        [[ $? -eq 2 ]] && warn+="path could not be proven against the list (un-normalizable spelling). "
     fi
 done
 if [[ -n $deny ]]; then
@@ -68,6 +74,6 @@ if (( listed > 0 && usable == 0 )); then
     warn="NO directory is protected (all $listed list entries are degenerate). $warn"
 fi
 if [[ -n $warn ]]; then
-    emit_sysmsg "guard-file-write: protected-dir list problem — $warn writes are ALLOWED (fail toward ALLOW)"
+    emit_sysmsg "guard-file-write: $warn writes are ALLOWED (fail toward ALLOW)"
 fi
 exit 0
