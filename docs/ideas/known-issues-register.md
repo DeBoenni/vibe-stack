@@ -64,7 +64,7 @@ vibe-stack-init (project-owned; `vibe-stack-update` never overwrites it):
 | `templates/references/security-checklist.md.template` + `stack/skills/security-and-hardening/SKILL.md` | security findings found during development are registered as `SEC-###`, not just checked off |
 | `stack/skills/debugging-and-error-recovery/SKILL.md` | amend the rationalization table ("I'll fix it in the next commit" → "Fix it now") with the blocking/non-blocking carve-out — without this the stack contradicts itself |
 | `docs/knowledge-layers-convention.md` | canonical artifact-map row: which skill writes register entries, at which path |
-| `stack/manifest.json` migrations + `test/regenerate-manifest.ps1` + suite | template change requires manifest regen; the "no project-specific content in templates" guard applies; existing projects get the file at next init (migration note) |
+| `stack/manifest.json` migrations + `test/regenerate-manifest.ps1` + suite | template change requires manifest regen; existing projects get the file at next init (migration note) |
 
 Repo-local first step (cheaper; validates the format before it ships): add
 `docs/known-issues.md` in this repo + the AGENTS.md knowledge-map line + a `docs/README.md` index

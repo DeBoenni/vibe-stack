@@ -31,10 +31,6 @@
 node_modules/
 dist/
 
-# Banned-terms list for the no-project-specific-content guard test — gitignored because
-# the terms themselves name the prior private project (go-public plan, Gate 3)
-/test/.banned-terms.txt
-
 # OS / editor noise
 .DS_Store
 Thumbs.db
