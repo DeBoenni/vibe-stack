@@ -411,6 +411,63 @@ tool or a standing refresh step).
 new project-rule deny pins), manifest audit zero stale/missing/unlisted, unresolved-placeholder
 grep clean.
 
+### Checkpoint 4 review notes (self-review gate after Phase 4, 2026-12-26)
+
+Four persona seats spawned in parallel on the scoped diff `0abaaf7..c4f5ffa` (code-reviewer,
+security-auditor, interrogator, comment-hunter); every finding below was proven by a run
+against the real rendered hook. Verdict: REQUEST CHANGES (security-auditor). A fix-round
+worker applied the accepted findings; the main session re-verified with its own live probes
+(20/20) and the full suites.
+
+**Fixed in the Checkpoint 4 fix round:**
+- F1 (HIGH — proven by security-auditor; related LOW proven independently by interrogator):
+  backslash-conversion over-denial. The Phase 2 normalize_path backslash→slash conversion
+  (designed for file-tool payload DATA) was applied to shell command text (SYNTAX): the hook
+  DENIED `cp /tmp/x references\y`, but an unquoted backslash is a bash ESCAPE, so the executed
+  command writes ./referencesy with references/ untouched — a false positive. Matrix rows
+  A17/A+05 had been mislabeled expected=DENY, so the Task 4.1 zero-FP admission evidence was
+  invalid as recorded. The interrogator separately proved backslash-escaped separators
+  (`rm a\;b references/x`) defeat the mapfile split (FN direction) and that the split-safety
+  comment was false. Fixed: any backslash anywhere in the command now allows the whole command
+  (command-level ambiguity guard — semantically correct for bash, where an unquoted backslash
+  is always an escape); A17/A+05 and all backslash rows relabeled expected-ALLOW with a note;
+  the split-safety comment corrected. Admission re-measured on the corrected labels: 85
+  main-config rows FP=0 FN=0, byte-compare vs pre-fix shows exactly the 2 intended relabel
+  diffs — admission stands on the corrected matrix (recorded here transparently per the gate).
+- F2 (MEDIUM — proven by security-auditor): flag-value confusion on known verbs —
+  `cp /tmp/x /tmp/y -S references/z`, `cp /tmp/x /tmp/y --suffix references/z` and
+  `mv /tmp/x /tmp/y -S references/z` all DENIED while executed GNU coreutils write only ./y
+  (the flag VALUE's text drove the deny). Fixed: per-verb proven-no-value-flag gate
+  (oe_flag_ok) — a flag token outside an explicit small per-verb allowlist (and not the
+  handled -t/--target-directory forms) skips the segment → allow. New matrix rows H01–H03
+  (the proven FPs → ALLOW) and H04–H07 (contrasts still DENY: cp -r, cp -t, rm -rf, tee -a).
+- F3 (MEDIUM — proven by security-auditor): the degenerate-list canary fired only on
+  end-reaching allow paths; quoted/$HOME/cd/over-cap allows exited silently before the canary
+  emit, contradicting the "mirrors Guard-File-Write" claim and the TSV header. Fixed: dirs
+  block moved before the guards; all allow exits route through one oe_allow helper that emits
+  the pending canary (deny still suppresses — one JSON answer per run). New rows G10–G14
+  (dirs='.' with quoted/$HOME/cd/over-cap/git-commit allows → ALLOW with canary present).
+- Code-reviewer nits: header citation "ADR-009 D5/D8" → "ADR-009 D5 + ADR-011 D8"; one-line
+  comment on the normalize_cmd no-op (survives as the older-lib.sh fail-open gate).
+- Comment-hunter (APPROVE, non-blocking): the bulk comment-deletion pass (~45 template lines
+  + ~15 test lines) and 2 refactor targets (cp flag-dance extraction; duplicate tokenization
+  prologue) are DEFERRED to the pre-PR pass; measurement-narration comments were trimmed only
+  where the F1–F3 edits touched them.
+
+**Verified clean (by execution):** 19 malformed payload shapes fail open; cap boundary exact
+(262144 decides, 262145 skips); 1 jq exec/run (PATH-shim); winpwd pins reproduce; ERE
+command-shaped rules unaffected; ambiguity allows intact; quick perf re-check shows no
+regression (p1 189.5 ms, p2 162.7 ms, p6 at-cap 1922.9 ms vs post-linear-fix 226/186/2122).
+
+**Accepted FN residuals (documented, fail toward ALLOW):** backslash spellings incl.
+`references\/y` (genuine write, allows); non-allowlist flags and `--`; `cp /tmp/x
+references/y 2>&1`; `grep foo references/x > references/y`; quoted Windows-style paths.
+
+**Suites after the fix round (Git Bash):** repo 169/0, dogfood guard 50/0 (incl. the extended
+canary pin), templates-01 8/0, templates-09 6/0, rendered suite 62/0, manifest refreshed
+(2 entries, stack.version untouched), main-session live probes 20/20. Evidence TSV updated to
+139 lines with the CP4 header note and the corrected labels.
+
 ## 8. Checkpoint 2 anomaly — root cause and fix (implementation-phase evidence, 2026-12-26)
 
 Found during Task 2.2 validation, when live headless probes of the dogfood file-tool guard

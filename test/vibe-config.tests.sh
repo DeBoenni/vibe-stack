@@ -548,8 +548,8 @@ fi
 # Guard-Shell-Command denies only PROVEN literal cwd-anchored write targets into
 # the configured read-only dirs; ANY ambiguity allows. Pins per configured dir:
 # key true positives (cp/mv/rm/tee/echo-redirect) DENY; key ambiguity shapes
-# (cd segment, $ substitution, glob, quoted target, path-qualified verb,
-# set-content -Value flag confusion) ALLOW; the size-cap row ALLOWs (skip-on-cap —
+# (cd segment, $ substitution, glob, quoted target, backslash spelling,
+# path-qualified verb, set-content -Value flag confusion) ALLOW; the size-cap row ALLOWs (skip-on-cap —
 # under the cap the same shape DENIES, per the true positives above). The dir
 # list is extracted from the rendered hook (fail-loud skip contract per the
 # header); pins run a COPY of hook + lib.sh from a temp project-root cwd, so
@@ -618,25 +618,26 @@ if [[ -n $oeLine ]]; then
                 fi
                 rm -rf "$orun"
             fi
-            # Degenerate-entry canary (Phase 4 follow-up fix; mirrors
-            # Guard-File-Write's contract): hand-edit a COPY of the hook (never
-            # the rendered hook) to an all-degenerate list — every write must
-            # ALLOW and the loud 'NO directory is protected' canary must fire.
-            # Red-green: the pre-fix hook DENIED this probe ('.' proved every
-            # target under cwd — measured: dirs='.' + 'cp /tmp/x references/y'
-            # -> deny "'.' is protected").
+            # Degenerate-entry canary (mirrors Guard-File-Write's contract):
+            # hand-edit a COPY of the hook (never the rendered hook) to an
+            # all-degenerate list — every allow path, including the early exits
+            # (quoted target, cd segment), must ALLOW and fire the loud
+            # 'NO directory is protected' canary (CP4 F3).
             orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
             mkdir -p "$orun/.vibe/hooks" "$orun/proj"
             cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
             ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
             sed -i "s/^dirs_raw='.*'$/dirs_raw='.'/" "$ohook"
-            payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "cp /tmp/x probe.md")")
-            out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
-            if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'"system_message"'* ]] && [[ $out == *'NO directory is protected'* ]]; then
-                ok 'option E: an all-degenerate dir list allows everything and fires the canary'
-            else
-                bad 'option E: an all-degenerate dir list allows everything and fires the canary' "rc=$rc out=$out"
-            fi
+            oe_canary_ok=1
+            for sample in 'cp /tmp/x probe.md' "cp /tmp/x 'probe.md'" 'cd sub && cp /tmp/x ../probe.md'; do
+                payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
+                if [[ $rc -ne 0 ]] || is_deny "$out" || [[ $out != *'"system_message"'* ]] || [[ $out != *'NO directory is protected'* ]]; then
+                    oe_canary_ok=0
+                    bad "option E: an all-degenerate dir list allows everything and fires the canary ($sample)" "rc=$rc out=$out"
+                fi
+            done
+            [[ $oe_canary_ok -eq 1 ]] && ok 'option E: an all-degenerate dir list allows everything and fires the canary on every allow path'
             rm -rf "$orun"
         fi
     fi
