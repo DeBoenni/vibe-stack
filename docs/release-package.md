@@ -37,9 +37,9 @@ prefix; no extra history is needed when archiving a tag.
 
 ## CI workflow
 
-Activated as `.github/workflows/release.yml` once `.github/` lands (go-public plan, Gate 5);
-until then, build the zip manually as above and attach it to the release on GitHub. The
-workflow file, kept here so it is versioned with the docs:
+Active as `.github/workflows/release.yml` since Gate 5 (2026-12-24); the copy below is kept here
+for reference. On a machine without the workflow (e.g. before the first tagged release), build
+the zip manually as above and attach it to the release on GitHub:
 
 ```yaml
 name: release-package
