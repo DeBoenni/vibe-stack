@@ -237,7 +237,7 @@ lacks today (no debounce, no path filter — the payload is read but unused — 
 a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human review.
 
 ### Phase 6 — Release
-- [ ] **Task 6.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump, `migrations` note (projects must re-render hooks; rendered hooks are project-owned and never overwritten).
+- [x] **Task 6.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump (0.6.0 → 0.7.0, one release carrying both Unreleased items), `migrations` note — **amended 2026-12-27 by human decision: NO migrations note and no `migrations` array entry** — this repo is the sole user of vibe-stack and no project has it initialized, so there is no installed base to inform (the same "no deployed projects exist" precedent as the 0.6.0 note). Done 2026-12-27: CHANGELOG entry under Unreleased; plugin.json + stack/manifest.json + dogfood .vibe/manifest.json stack.version bumped to 0.7.0.
 - [ ] **Task 6.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
 
 ## 5. Risks and mitigations
@@ -250,7 +250,7 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
 | Perf regression | Medium | D6 budget in CONSTRAINTS.md; builtin-only path; interleaved A/B measurement at Task 4.3 |
 | Dual-shape drift | High (abandoned-branch lesson) | D5: one shape only, no fallback, skip-on-cap |
 | DoS via long commands | Low | Size cap in characters with skip-on-cap (the 251-word shape measured 1773 ms on the abandoned branch) |
-| Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 6.1); "merged" is not "deployed" |
+| Projects stranded on old rendered hooks | Medium | Migrations note + version bump (Task 6.1); "merged" is not "deployed" — **amended 2026-12-27: accepted with no mitigation (human decision, sole-user repo, no initialized projects exist)** |
 | Persistently failing fast check nag-loops the agent (Phase 5) | Low | The harness bounds post_agent retries (shared budget of 3 per turn); the deny text says "fix, do not weaken"; infrastructure problems warn only, never deny |
 
 ## 6. Open questions — all answered (human decision 2026-12-26)
