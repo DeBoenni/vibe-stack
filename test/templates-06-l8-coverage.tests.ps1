@@ -235,6 +235,150 @@ try {
         Assert-Equal 1 @(Get-Content -LiteralPath $counter).Count "debounce must coalesce the second invocation (counter lines), got: $((Get-Content -LiteralPath $counter) -join ',')"
     }
 
+    Test-Case 'fix F: poisoned debounce timestamps (future, non-numeric, overflowing digit count) fail open toward running the check' {
+        # Pre-fix a pre-created/poisoned TMPDIR state file silently suppressed the
+        # post_tool check PERMANENTLY with no warning: a future timestamp made
+        # (now - ts) negative (always < the window -> coalesced until the clock
+        # caught up) and an overflowing digit string wrapped bash arithmetic into
+        # the same trap. Fix: the stored timestamp is validated before it is
+        # trusted (numeric, <= 15 digits so 10#$ts cannot overflow bash arithmetic,
+        # not in the future); any invalid value is treated as ABSENT -> fail open
+        # toward RUNNING and refresh the state. Each scenario gets its own
+        # GUID-unique cwd subdir (independent debounce key) and its own TMPDIR.
+        $r = Render-S6cFull 'p5f-poison' @{ FAST_CHECK_COMMAND = 'echo ran >> count.txt' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $payload = '{"tool_input":{"file_path":"src/a.ts"}}'
+        foreach ($name in @('future', 'nonnumeric', 'overflow')) {
+            $cwd = Join-Path $r.Proj ("f-$name-" + [guid]::NewGuid().ToString('N'))
+            $tmp = Join-Path $s6c ("ft-$name-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $cwd, $tmp -Force | Out-Null
+            # baseline run: no state -> the check runs and creates the state file;
+            # this also discovers the exact state-file name the hook uses for this cwd
+            $h0 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+            Assert-False $h0.TimedOut "baseline run must not hang ($name)"
+            Assert-Equal 0 $h0.Exit "baseline run must exit 0 ($name), got: $($h0.Out)"
+            Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) "baseline run must run the check ($name)"
+            $tsFiles = @(Get-ChildItem -LiteralPath $tmp -Filter 'vibe-fast-check-*.ts' -File)
+            Assert-Equal 1 $tsFiles.Count "exactly one debounce state file must appear ($name), got: $($tsFiles.Name -join ',')"
+            $tsName = $tsFiles[0].Name
+            Assert-Equal "vibe-fast-check-$(Get-S6cDebounceKey $cwd).ts" $tsName "the discovered state file must match the key computed the way the hook computes it ($name)"
+            # poison the state, clear the counter, re-run: the check must RUN
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $poison = switch ($name) {
+                'future'     { "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 100000)" }
+                'nonnumeric' { 'not-a-timestamp' }
+                'overflow'   { ([System.Numerics.BigInteger]::Parse('18446744073709551616') + $now + 1000).ToString() } # 2^64+now+1000: wraps to now+1000 in bash arithmetic -> reads as a future timestamp pre-fix
+            }
+            Remove-Item -LiteralPath (Join-Path $cwd 'count.txt'), $tsFiles[0].FullName -Force
+            Write-S6cText (Join-Path $tmp $tsName) "$poison`n"
+            $h = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+            Assert-False $h.TimedOut "poisoned run must not hang ($name)"
+            Assert-Equal 0 $h.Exit "poisoned run must exit 0 ($name), got: $($h.Out)"
+            Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) "poisoned '$name' state must fail open toward RUNNING the check (counter written) — pre-fix the check was silently suppressed"
+            Assert-Equal 1 @(Get-Content -LiteralPath (Join-Path $cwd 'count.txt')).Count "the check must run exactly once ($name)"
+        }
+    }
+
+    Test-Case 'fix F: symlinked debounce state (tsfile and steal guard) is never read or written through — the check runs' {
+        # Mirror of Guard-Shell-Audit's log-file refusal: [[ -L ]] refusal on BOTH
+        # the timestamp file and the steal guard. Pre-fix the hook read straight
+        # through a symlinked tsfile (a fresh target timestamp coalesced forever)
+        # and treated a symlinked steal guard as a held window (noclobber fails on
+        # the link, -e follows it to the existing target -> "another invocation
+        # holds this window's guard" -> suppressed). Skip-note on hosts that cannot
+        # create real symlinks, mirroring the existing symlink pins.
+        $r = Render-S6cFull 'p5f-symlink' @{ FAST_CHECK_COMMAND = 'echo ran >> count.txt' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $payload = '{"tool_input":{"file_path":"src/a.ts"}}'
+        foreach ($name in @('symlinkts', 'symlinkguard')) {
+            $cwd = Join-Path $r.Proj ("f-$name-" + [guid]::NewGuid().ToString('N'))
+            $tmp = Join-Path $s6c ("ft-$name-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $cwd, $tmp -Force | Out-Null
+            $h0 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+            Assert-Equal 0 $h0.Exit "baseline run must exit 0 ($name), got: $($h0.Out)"
+            Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) "baseline run must run the check ($name)"
+            $tsFiles = @(Get-ChildItem -LiteralPath $tmp -Filter 'vibe-fast-check-*.ts' -File)
+            Assert-Equal 1 $tsFiles.Count "exactly one debounce state file must appear ($name)"
+            $tsName = $tsFiles[0].Name
+            $tsPath = Join-Path $tmp $tsName
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            Remove-Item -LiteralPath (Join-Path $cwd 'count.txt'), $tsPath -Force
+            if ($name -eq 'symlinkts') {
+                # symlinked tsfile whose target holds a FRESH timestamp: pre-fix the
+                # hook read through it and coalesced forever
+                $target = Join-Path $tmp 'target.ts'
+                Write-S6cText $target "$now`n"
+                if (-not (New-S6cSymlink $target $tsPath)) {
+                    Write-Host "note: cannot create a real symlink on this host — symlinked-tsfile pin skipped"
+                    continue
+                }
+            } else {
+                # stale valid timestamp + symlinked steal guards for the current and
+                # neighbouring windows: pre-fix the guard read as held -> suppressed
+                Write-S6cText $tsPath "$($now - 3600)`n"
+                $guardTarget = Join-Path $tmp 'guard-target'
+                Write-S6cText $guardTarget "x`n"
+                $window = [int][math]::Floor($now / 60)
+                $realLink = $false
+                foreach ($w in @(($window - 1), $window, ($window + 1))) {
+                    if (New-S6cSymlink $guardTarget "$tsPath.steal.$w") { $realLink = $true }
+                }
+                if (-not $realLink) {
+                    Write-Host "note: cannot create a real symlink on this host — symlinked-guard pin skipped"
+                    continue
+                }
+            }
+            $h = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+            Assert-False $h.TimedOut "symlinked-state run must not hang ($name)"
+            Assert-Equal 0 $h.Exit "symlinked-state run must exit 0 ($name), got: $($h.Out)"
+            Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) "symlinked '$name' state must fail open toward RUNNING the check (counter written) — pre-fix the check was silently suppressed"
+            Assert-Equal 1 @(Get-Content -LiteralPath (Join-Path $cwd 'count.txt')).Count "the check must run exactly once ($name)"
+        }
+    }
+
+    Test-Case 'fix F: a legitimate recent timestamp still coalesces and a stale timestamp still yields exactly one steal winner' {
+        # Regression pins for the standing contract: the state validation must not
+        # break legitimate state. Recent timestamp -> the second invocation
+        # coalesces (the check does NOT run again, counter stays at 1). Stale
+        # timestamp -> the steal path still yields exactly one winner: the first
+        # invocation claims the window guard, runs, and refreshes the timestamp; an
+        # immediate second invocation coalesces against the refreshed state.
+        $r = Render-S6cFull 'p5f-legit' @{ FAST_CHECK_COMMAND = 'echo ran >> count.txt' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $payload = '{"tool_input":{"file_path":"src/a.ts"}}'
+        # recent: two rapid invocations from the same cwd+TMPDIR coalesce to one run
+        $cwd = Join-Path $r.Proj ('f-recent-' + [guid]::NewGuid().ToString('N'))
+        $tmp = Join-Path $s6c ('ft-recent-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $cwd, $tmp -Force | Out-Null
+        $h1 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+        $h2 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+        Assert-Equal 0 $h1.Exit 'first invocation must exit 0'
+        Assert-Equal 0 $h2.Exit 'coalesced invocation must exit 0'
+        Assert-True ([string]::IsNullOrWhiteSpace($h2.Out)) "the coalesced invocation must stay silent, got: $($h2.Out)"
+        Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) 'the first invocation must run the check (recent)'
+        Assert-Equal 1 @(Get-Content -LiteralPath (Join-Path $cwd 'count.txt')).Count "a legitimate recent timestamp must still coalesce (counter lines), got: $((Get-Content -LiteralPath (Join-Path $cwd 'count.txt')) -join ',')"
+        # stale: an old but VALID timestamp -> steal path, exactly one winner
+        $cwd = Join-Path $r.Proj ('f-stale-' + [guid]::NewGuid().ToString('N'))
+        $tmp = Join-Path $s6c ('ft-stale-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $cwd, $tmp -Force | Out-Null
+        $h0 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+        Assert-Equal 0 $h0.Exit "baseline run must exit 0 (stale), got: $($h0.Out)"
+        $tsFiles = @(Get-ChildItem -LiteralPath $tmp -Filter 'vibe-fast-check-*.ts' -File)
+        Assert-Equal 1 $tsFiles.Count 'exactly one debounce state file must appear (stale)'
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        Remove-Item -LiteralPath (Join-Path $cwd 'count.txt'), $tsFiles[0].FullName -Force
+        Write-S6cText $tsFiles[0].FullName "$($now - 3600)`n"
+        $h1 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+        $h2 = Invoke-S6cHookBounded $hook $payload -cwd $cwd -TmpDir $tmp
+        Assert-Equal 0 $h1.Exit 'steal-winner invocation must exit 0'
+        Assert-Equal 0 $h2.Exit 'post-steal invocation must exit 0'
+        Assert-True (Test-Path -LiteralPath (Join-Path $cwd 'count.txt')) 'the steal winner must run the check (stale)'
+        Assert-Equal 1 @(Get-Content -LiteralPath (Join-Path $cwd 'count.txt')).Count "a stale timestamp must yield exactly one steal winner (counter lines), got: $((Get-Content -LiteralPath (Join-Path $cwd 'count.txt')) -join ',')"
+    }
+
     Test-Case 'Phase 5: rendered hooks.toml triggers run-fast-checks as post_agent match main with a commented post_tool alternative' {
         # Human decision 2026-12-26 (open question 6): both triggers offered, post_agent
         # the default. The active entry must be post_agent/main; the post_tool
