@@ -41,7 +41,8 @@
 # per-verb no-value allowlists (flag-value confusion — CP4 F2). Degenerate list
 # entries (mirroring Guard-File-Write's
 # contract): an entry that fails normalize_path, or resolves to the filesystem
-# root or the hook cwd, is skipped with a loud system-message canary — unfiltered
+# root, the hook cwd, or a strict ancestor of the hook cwd (pre-PR fix C), is
+# skipped with a loud system-message canary — unfiltered
 # it would prove every target under cwd/root and deny broadly; an all-degenerate
 # list allows everything and says NO directory is protected. A deny suppresses
 # the canary (one JSON answer per run; the canary text says writes are ALLOWED).
@@ -131,7 +132,8 @@ cmd=$JSON_command
 # list protects nothing -> allow), read BEFORE the command guards so every later
 # allow exit can emit the degenerate-config canary (CP4 F3). Degenerate-entry
 # guard, mirroring Guard-File-Write's contract exactly: an entry that fails
-# normalize_path, or that resolves to the filesystem root or the hook cwd, is
+# normalize_path, or that resolves to the filesystem root, the hook cwd, or a
+# strict ancestor of the hook cwd (pre-PR fix C), is
 # SKIPPED with a loud warning — unfiltered it would prove every target under
 # cwd/root and deny broadly (fail toward ALLOW, ADR-011 D5). An all-degenerate
 # list allows everything and says NO directory is protected.
@@ -152,6 +154,13 @@ for dir in "${DIRS_ALL[@]}"; do
     fi
     if [[ $canonD == / || $canonD == "$canonCwd" ]]; then
         oeWarn+="entry '$dir' resolves to the filesystem root or the hook cwd and would deny every write — skipped. "
+        continue
+    fi
+    if [[ $canonCwd == "$canonD/"* ]]; then
+        # Pre-PR fix C: a strict ANCESTOR of the hook cwd would prove every
+        # target under it (the whole cwd tree and everything beside it) and deny
+        # broadly with no canary — degenerate, skip with the loud warning.
+        oeWarn+="entry '$dir' is an ancestor of the hook cwd and would deny every write — skipped. "
         continue
     fi
     oeUsable=$((oeUsable + 1))

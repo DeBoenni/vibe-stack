@@ -410,6 +410,29 @@ if [[ -n $fwLine ]]; then
                 rm -rf "$frun"
             done
             assert_eq 'file-write samples ran for at least one configured dir' "1" "$([ "$fwd" -gt 0 ] && echo 1 || echo 0)"
+            # Pre-PR fix C: an entry that is a strict ANCESTOR of the hook cwd
+            # ('..') is degenerate — the hook must skip it with a loud canary and
+            # ALLOW the write (pre-fix it denied broadly with no canary). Doctor a
+            # COPY of the hook (never the rendered hook) to dirs='..'; the mktemp
+            # project dir is never the filesystem root, so '..' is a strict
+            # ancestor, not the root the older check catches.
+            frun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fw.XXXXXXXX")
+            mkdir -p "$frun/.vibe/hooks" "$frun/proj"
+            cp "$hooksDir/Guard-File-Write.sh" "$hooksDir/lib.sh" "$frun/.vibe/hooks/"
+            fhook=$frun/.vibe/hooks/Guard-File-Write.sh
+            sed -i "s|^IFS=', ' read -ra roDirs <<< .*$|IFS=', ' read -ra roDirs <<< '..'|" "$fhook"
+            if ! grep -q "roDirs <<< '\.\.'" "$fhook"; then
+                bad 'file-write ancestor pin: doctor applied' 'sed did not rewrite the roDirs line'
+            else
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'"system_message"'* ]] && [[ $out == *'ancestor of the hook cwd'* ]]; then
+                    ok 'file-write: an ancestor dir entry is skipped with a canary and the write ALLOWs'
+                else
+                    bad 'file-write: an ancestor dir entry is skipped with a canary and the write ALLOWs' "rc=$rc out=$out"
+                fi
+            fi
+            rm -rf "$frun"
         fi
     fi
 else
@@ -630,6 +653,31 @@ if [[ -n $oeLine ]]; then
                 fi
             done
             [[ $oe_canary_ok -eq 1 ]] && ok 'option E: an all-degenerate dir list allows everything and fires the canary on every allow path'
+            rm -rf "$orun"
+            # Pre-PR fix C: an entry that is a strict ANCESTOR of the hook cwd
+            # ('..') is degenerate — skipped with a loud canary; writes ALLOW
+            # (pre-fix the hook denied broadly with no canary). Doctor a COPY to
+            # dirs='..' (the mktemp project dir is never the filesystem root, so
+            # '..' is a strict ancestor, not the root the older check catches).
+            orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
+            mkdir -p "$orun/.vibe/hooks" "$orun/proj"
+            cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
+            ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
+            sed -i "s/^dirs_raw='.*'$/dirs_raw='..'/" "$ohook"
+            if ! grep -q "dirs_raw='\.\.'" "$ohook"; then
+                bad 'option E ancestor pin: doctor applied' 'sed did not rewrite the dirs_raw line'
+            else
+                oe_anc_ok=1
+                for sample in 'cp /tmp/x probe.md' 'cp a ../sibling/x'; do
+                    payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                    out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
+                    if [[ $rc -ne 0 ]] || is_deny "$out" || [[ $out != *'"system_message"'* ]] || [[ $out != *'ancestor of the hook cwd'* ]] || [[ $out != *'NO directory is protected'* ]]; then
+                        oe_anc_ok=0
+                        bad "option E: an ancestor dir entry is skipped with a canary and writes ALLOW ($sample)" "rc=$rc out=$out"
+                    fi
+                done
+                [[ $oe_anc_ok -eq 1 ]] && ok 'option E: an ancestor dir entry is skipped with a canary and writes ALLOW'
+            fi
             rm -rf "$orun"
         fi
     fi

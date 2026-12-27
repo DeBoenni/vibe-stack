@@ -41,6 +41,15 @@
 # segment is never resurrected (P13 now allows); a mid-word '#' is not a
 # comment (P11 still denies). Re-measured: 98 rows, 0 mismatches (RED
 # .audit/prepr-red-B.log, GREEN .audit/prepr-green-B.log).
+# fix C (degenerate ancestor entries, BOTH guards) — a READONLY_DIR_LIST entry
+# that is a strict ancestor of the hook cwd (canonCwd starts with "$canonD/",
+# e.g. '..') is now skipped with a loud canary in both templates' dirs loops
+# (pre-fix both guards denied broadly with no canary). Class G rows G15-G19
+# (shell hook; the file-write pins live in templates-01 + rendered suite
+# Part 2c): ancestor config allows with canary, mixed config keeps the normal
+# entry's deny, descendant config unchanged. Re-measured with
+# .audit/prepr-fixC.sh: 10 rows, 0 mismatches (RED .audit/prepr-red-C.log,
+# GREEN .audit/prepr-green-C.log); command-row regression 98/98.
 # Columns: id <TAB> class <TAB> command <TAB> expected <TAB> actual <TAB> FP
 # FP: 1 = false positive (actual deny where allow was expected), 0 = none.
 # Command column: the .audit/optionE-rows.tsv text; placeholder values at measure
@@ -166,3 +175,8 @@ G06	G	[dirs='references/ .'] cp /tmp/x /tmp/y	allow	allow	0
 G07	G	[dirs='references/ .'] cp /tmp/x ./probe.md	allow	allow	0
 G08	G	[dirs='references/ .'] cat references/x	allow	allow	0
 G09	G	[dirs='~bad'] cp /tmp/x references/y	allow	allow	0
+G15	G	[dirs='..'] cp /tmp/x references/y	allow	allow	0
+G16	G	[dirs='..'] cp a ../sibling/x	allow	allow	0
+G17	G	[dirs='references/ ..'] cp /tmp/x references/y	deny	deny	0
+G18	G	[dirs='references/ ..'] cp /tmp/x /tmp/y	allow	allow	0
+G19	G	[dirs='sub/'] cp /tmp/x sub/y	deny	deny	0
