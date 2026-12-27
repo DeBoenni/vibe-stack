@@ -10,7 +10,7 @@ before it lands in `stack/` (or `templates/`). The repo-side guard test
 mechanical parts; the judgment parts are reviewed by hand.
 
 Source material: `references/pstack/` (gitignored, provenance only, MIT — attribute in
-`docs/` adoption map). **Never copy verbatim** (a prior private project lesson, audit F2/F3): every file gets
+`docs/` adoption map). **Never copy verbatim** (prior-project lesson, audit F2/F3): every file gets
 the de-Cursoring pass below.
 
 ## 1. Harness mapping (apply to every ported file)
@@ -39,7 +39,7 @@ the de-Cursoring pass below.
 - [ ] **Frontmatter**: only `name` + `description` (Vibe schema). Drop `disable-model-invocation`, `icon`, `color`. `name` == directory name, kebab-case.
 - [ ] **No Cursor/agent-skills residue**: no `Task` tool, `subagent_type`, `run_in_background`, `~/.cursor`, `.cursor/`, `generalPurpose`, `cloud_base_branch`, model slugs, slash commands (`/loop`, `/deslop`, …), `run_in_background`, `/orchestrate`. (Guard test scans `stack/skills/` for these.)
 - [ ] **Harness mapped** per §1: Task→child agents, `~/.cursor`→`.vibe`/`~/.vibe`, `/loop`→`cron`, slash→skill invocation, model slugs→Vibe aliases, browser control→browser tool.
-- [ ] **Generic stays generic**: no project names, no a prior private project/pstack residue (guard test scans for a prior private project terms; add pstack-residue terms to the same rule).
+- [ ] **Generic stays generic**: no project names, no prior-project/pstack residue (guard test scans for prior-project terms; add pstack-residue terms to the same rule).
 - [ ] **Cross-references resolve**: every backticked `skill-name` must exist as a skill dir or be in the test's known-non-skills list; every `references/x.md` must exist skill-locally or in `stack/references/` / `templates/references/` (guard test enforces).
 - [ ] **Templates keep placeholders**: project-specific content → `templates/` with `{{PLACEHOLDER}}` + `default:` comment, never hard-coded.
 - [ ] **Persona rules** (for `templates/personas/`): `.md` is the single source of truth, `.toml` only makes it spawnable; report-only personas disable `write_file`/`edit`; every persona gets the "load first" knowledge-map preamble and the "never spawn other personas" rule; `validate-subagent-spawn` hook + guard tests updated for new names.

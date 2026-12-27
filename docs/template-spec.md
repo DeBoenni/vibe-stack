@@ -37,7 +37,7 @@ the templates listed in `skills/vibe-stack-init/references/install-map.json`:
 
 ## 1. `templates/agents-md.template` — the AGENTS.md blueprint
 
-Sections (structure from a prior private project `AGENTS.md`, content project-agnostic):
+Sections (structure from a prior private project's `AGENTS.md`, content project-agnostic):
 
 - What this project is — `{{PROJECT_NAME}}`, `{{PROJECT_PURPOSE}}`, `{{RUN_COMMAND}}`
 - Layout — file tree of the new project (scanned by the init skill)
@@ -144,5 +144,6 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 2. No unresolved `{{PLACEHOLDER}}` in the output (the init skill checks, aborts otherwise).
 3. The initialized project's guard tests pass (self-check at the end of init).
 4. Nothing shipped into a project — templates **or** the generic `stack/skills/` copies —
-   contains project-specific (a prior private project) content. Enforced by the no-prior-project-content test in
-   `test/templates-11-default-render.tests.ps1`, which scans both rendered output and `stack/skills/`.
+   contains project-specific content. **Manual review criterion** (the automated
+   no-project-specific-content test was removed by owner decision 2026-12-27, go-public plan
+   decision 9); check during template/skill review.
