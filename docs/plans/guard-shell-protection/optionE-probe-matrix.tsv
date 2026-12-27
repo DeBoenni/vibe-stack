@@ -1,3 +1,10 @@
+# optionE-probe-matrix.tsv — HISTORICAL EVIDENCE (rule removed 2026-12-27, ADR-014,
+# commit 4184a17). This matrix is the admission + fix-round record for the option E
+# prove-it-or-allow shell rule, kept verbatim as the decision trail; no row describes
+# current hook behavior. See ADR-014 for why the rule was removed despite FP=0 here:
+# the admission evidence was invalidated at CP4 F1 (relabelled rows), 10+ patch rounds
+# followed, and the FN residual list grew regardless.
+# Original header follows.
 # optionE-probe-matrix.tsv — admission + fix-round evidence for the option E
 # prove-it-or-allow shell rule (ADR-011 D3/D5; plan: docs/plans/guard-shell-protection/plan.md).
 # Admission threshold (human decision 2026-12-26): ZERO measured false positives.
