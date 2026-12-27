@@ -6,6 +6,14 @@ recorded `stack.version`.
 
 ## Unreleased
 
+## 1.0.0 — first public release
+
+- First public release of vibe-stack. No functional changes since 0.7.0 — this release prepares
+  the public repository: `SECURITY.md`, the CI workflow (`.github/workflows/ci.yml`), the
+  release-package workflow (`.github/workflows/release.yml`) attaching the minimal plugin zip to
+  each tag (`docs/release-package.md`), and docs congruence fixes (the curated graph
+  `docs/graphs/` is marked optional — it is not present in this repo).
+
 ## 0.7.0 — jq-only render engine + hook-based protected-dir enforcement
 
 - Hook-based protected-dir enforcement, guard-shell reshape, and once-per-turn fast checks
