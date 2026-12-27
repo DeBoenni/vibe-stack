@@ -51,6 +51,7 @@ IFS= read -r -d '' rules <<'EOF' || true
 \<rm\>[^|;&]*--no-preserve-root	refusing rm --no-preserve-root
 pwsh[^|;&]*-EncodedCommand	PowerShell -EncodedCommand hides the payload in base64; run scripts from files instead
 (curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh\>	never pipe a download straight into a shell
+git([[:space:]]+(-[Cc]([^[:space:];&|]+|[[:space:]]+[^[:space:];&|]+)|-[pP]|--(git-dir|work-tree|exec-path|namespace|config-env)(=[^[:space:];&|]+|[[:space:]]+[^[:space:];&|]+)|--(bare|no-pager|paginate|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs)))*[[:space:]]+push\>[^|;&]*\<dev\>	never push to dev directly; the PR is the only path to dev (pull request + human approval)
 EOF
 rules=${rules%$'\n'}
 # The force-push rule is prepended outside the quoted heredoc so it can interpolate
