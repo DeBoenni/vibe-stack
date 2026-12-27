@@ -69,7 +69,7 @@ tree, and why Gate 4 rewrites author emails before the first public push.
 
 1. **Gate 0 (now):** dummy-project tests green on dev.
 2. **Gate 1:** init/update/guard-test vibe-stack on the prior private project and other real projects; fix what
-   breaks on dev.
+   breaks on dev. **Passed 2026-12-27** — v1.0.0 verified in a working project, including init adopt mode.
 3. **Gate 2:** release prep on dev — version bump + CHANGELOG entry (plugin.json version is
    pinned to `stack/manifest.json` by a test), `test/run-tests.ps1` green. The repo already ships
    as an Agent Plugins 1.0 package (`plugin.json` at the root; install = clone into
