@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "eb02dc6acd3bc4211c087ceb193c04d46e1fd8c0fafb351d8f6e8a301db69a81",
+      "sha256": "50ad0844a849f59c1e3c12086081ff01ebe09169f77bf31bf57f9783d0ee8325",
       "class": "template"
     },
     {
@@ -776,7 +776,7 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Command.sh",
       "source": "templates/hooks/Guard-Shell-Command.sh.template",
-      "sha256": "223aa617813d3bd79e870dabc5aa327f471bd06b6500e43f48d9abb2119af12c",
+      "sha256": "7d160cce094495cee871218fb1134f1d8cfd8b9a937dc16251175d0d2e12b778",
       "class": "template"
     },
     {
