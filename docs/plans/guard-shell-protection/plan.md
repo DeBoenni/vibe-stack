@@ -178,16 +178,16 @@ project-owned hook to once-per-turn; this phase brings the same fix to the stack
 templates so every rendered project benefits, plus the durable guards the template
 lacks today (no debounce, no path filter — the payload is read but unused — no timeout).
 
-- [ ] **Task 5.1:** `templates/hooks/hooks.toml.template`: run-fast-checks entry →
+- [x] **Task 5.1:** `templates/hooks/hooks.toml.template`: run-fast-checks entry →
   `type = "post_agent"`, `match = "main"` as the **default** (human decision 2026-12-26,
   open question 6: both triggers offered, `post_agent` default), updated
   comment/description (once per main-agent turn; a hard failure returns as a deny =
   retry message). Red-green pins first.
-- [ ] **Task 5.2:** `templates/hooks/Run-Fast-Checks.sh.template`: clean-tree skip guard;
+- [x] **Task 5.2:** `templates/hooks/Run-Fast-Checks.sh.template`: clean-tree skip guard;
   hard failures (fast-check rc≠0, floor-guard exit 1) → `emit_deny`, infrastructure
   problems → `emit_sysmsg` warn-only; header contract "`FAST_CHECK_COMMAND` must complete
   in seconds"; watchdog capping the command's runtime (loud warning + skip on exceed).
-- [ ] **Task 5.3:** Offer `post_tool` as the alternative trigger (human decision
+- [x] **Task 5.3:** Offer `post_tool` as the alternative trigger (human decision
   2026-12-26, open question 6: both offered, `post_agent` default) with debounce +
   payload path filter: lock + timestamp coalesce; parse the payload via
   `json_load tool_input file_path` (read but unused today) and skip non-code paths via a
@@ -195,7 +195,7 @@ lacks today (no debounce, no path filter — the payload is read but unused — 
 - [ ] **Task 5.4:** Init guidance: `skills/vibe-stack-init/SKILL.md` + detection scripts —
   `FAST_CHECK_COMMAND` detection must prefer lint/typecheck/floor-guard and never the full
   test suite; state the seconds budget at init.
-- [ ] **Task 5.5:** Tests: update the L-8 pins (`test/templates-06-l8-coverage.tests.ps1`)
+- [x] **Task 5.5:** Tests: update the L-8 pins (`test/templates-06-l8-coverage.tests.ps1`)
   and rendered-suite pins for the new trigger/emission behavior (red-green); dogfood
   re-render + `bash test/vibe-config.tests.sh`; full pwsh suite.
 - [ ] **Task 5.6:** Docs + decision record: `docs/runtime-environments.md`, the AGENTS.md
@@ -203,6 +203,8 @@ lacks today (no debounce, no path filter — the payload is read but unused — 
   trigger change (the hook contract changes for every rendered project); CHANGELOG +
   migrations note (rendered hooks are project-owned — existing projects hand-edit or
   re-render).
+
+  - **Done 2026-12-26 — slice commit (Tasks 5.1-5.3 + 5.5; 5.4/5.6 in the following docs slice).** Implementation: delegate-worker child with main-session verification. 5.1: hooks.toml.template run-fast-checks → `post_agent`/`match = "main"` active default + commented-out `post_tool` alternative with swap instructions (both offered, post_agent default). 5.2/5.3: Run-Fast-Checks.sh.template rewritten (~250 lines) mirroring dogfood c208825 plus the durable guards — payload-shape keying (tool_input.file_path present = post_tool invocation; absent/failed json_load → post_agent → run, fail open toward running), clean-tree skip (exact c208825 git logic, fail-open toward RUNNING when git is missing or not a work tree; scoped to post_agent-shaped invocations so the per-edit path stays free of git spawns), emission split hard-fail→`emit_deny` / infrastructure→`emit_sysmsg` (never both, one JSON answer, exit 0 always), floor-guard wiring on `floor-guard.mjs` with `--base {{DEFAULT_BRANCH}}` (absent → SILENT skip, deliberately differing from c208825: default renders have not opted in and a per-turn warning would be noise), watchdog cap via a bash-builtin `read -t` deadline loop (NO coreutils — sleep/timeout are outside the hook contract; `FAST_CHECK_TIMEOUT_SECONDS` placeholder, default 120, non-positive-integer → 120 fallback + warn; exceed → kill + warn-only, never deny), post_tool path filter (`FAST_CHECK_SKIP_PATHS` placeholder, default empty = opt-in) + debounce (noclobber lock + `printf '%(%s)T'` timestamps + parameter-expansion sanitization, state in `${TMPDIR:-/tmp}` ONLY — never .vibe/ (manifest audit flags unlisted files) or the project tree (untracked state would defeat the clean-tree skip); 60s coalesce window; any state/lock failure → fail open toward running). New placeholders registered in classof (render-templates.sh): `FAST_CHECK_TIMEOUT_SECONDS`→number, `FAST_CHECK_SKIP_PATHS`→sqsafe (ADR-005 render-time values validation). Red-green pins, all verified RED on the unmodified tree first: templates-06 L-8 case updated (failing check now emits `"decision":"deny"`) + new pins (clean-tree skip with marker proof the check never ran, dirty-tree run, watchdog elapsed-well-under-natural-runtime, path filter, debounce counter, hooks.toml trigger shape); templates-05 validation pins for the two new classes (RED: unregistered name rendered ok:true); rendered-suite Part 1 + Part 2f pins on doctored copies (so the project's own FAST_CHECK_COMMAND never runs — no recursion). `Invoke-S6cHook` gained an optional `-cwd` parameter (test/helpers.ps1) — hazard found: hook invocations from the pwsh cwd (repo root = a work tree) would make clean-tree-skip pins depend on the repo's dirty state. Main-session verification: repo suite **175/0**, dogfood guard suite **60/0** (the dogfood hooks.toml gained the commented alternative block surgically — the rendered suite pins its presence), manifest refreshed (3 entries, stack.version untouched), live probes of the installed hook: a post_agent payload on the dirty tree ran the structural check in 2s emitting exactly one JSON answer, and an immediate post_tool invocation coalesced silently (debounce working). Judgment calls recorded in the template header residuals: grandchildren survive kill; deadline-boundary misclassification warns not denies; window-boundary bursts can run twice; guard files accumulate in temp. **Pre-existing issue found during verification (not Phase 5 scope — flagged for the human at Checkpoint 5):** the project-owned `.vibe/hooks/floor-guard.mjs` hits Node `execFileSync` ENOBUFS (default maxBuffer) on this branch — the committed diff vs dev is ~3.0 MB — so the floor guard exits 2 every turn and the hook warns (fail-open working as designed, floor NOT enforced on this branch right now); the fix is a one-line `maxBuffer` addition to the project-owned file (human decision).
 
 **Checkpoint 5:** a rendered default project runs the fast check once per main-agent turn;
 a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human review.

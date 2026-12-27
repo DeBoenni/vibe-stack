@@ -47,6 +47,18 @@ description = "Run the project's fast-check command once per main-agent turn and
 command = "bash .vibe/hooks/Run-Fast-Checks.sh"
 timeout = 600.0
 
+# Alternative run-fast-checks trigger (human decision 2026-12-26: both offered,
+# post_agent default): per-edit post_tool. Swap by commenting out the post_agent entry
+# above and uncommenting this block — the same script supports both (under post_tool it
+# applies the payload path filter and the debounce coalesce; see Run-Fast-Checks.sh).
+# [[hooks]]
+# name = "run-fast-checks"
+# type = "post_tool"
+# match = "re:write_file|edit"
+# description = "Run the project's fast-check command after edits and surface failures."
+# command = "bash .vibe/hooks/Run-Fast-Checks.sh"
+# timeout = 600.0
+
 # Guard for the whole session tree (pre_tool also sees subagent calls): deny the
 # commands the project forbids (see .vibe/hooks/Guard-Shell-Command.sh).
 [[hooks]]
