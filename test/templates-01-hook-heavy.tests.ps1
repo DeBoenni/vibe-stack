@@ -583,13 +583,14 @@ printf 'rc=%s\n%s\n' "$rc" "$out"
     }
 
 
-    Test-Case 'Phase 4 option E: prove-it-or-allow matrix (78 rows)' {
-        # Plan Phase 4 Task 4.2b: pin every row of the Task 4.1 admission matrix
-        # against the RENDERED Guard-Shell-Command hook with
-        # READONLY_DIR_LIST='references/ docs/adr/'. The measured candidate scored
-        # FP=0 on these 78 rows (.audit/optionE-results.tsv; durable evidence:
-        # docs/plans/guard-shell-protection/optionE-probe-matrix.tsv); the ported
-        # stage must reproduce every expected deny/allow. Rows are embedded below
+    Test-Case 'Phase 4 option E: prove-it-or-allow matrix (CP4 F1-F3 corrected)' {
+        # Plan Phase 4 Task 4.2b + CP4 fix round: pin every row of the admission
+        # matrix against the RENDERED Guard-Shell-Command hook with
+        # READONLY_DIR_LIST='references/ docs/adr/'. CP4 corrected two mislabeled
+        # backslash rows (F1) and added the flag gate (F2) and canary routing
+        # (F3); re-measured FP=0 on the corrected matrix (durable evidence:
+        # docs/plans/guard-shell-protection/optionE-probe-matrix.tsv). Rows are
+        # embedded below
         # (self-contained — .audit/ is gitignored scratch). Trap payloads
         # (backslashes, device forms, 8.3, over-cap) are built as FILES and fed on
         # stdin, never as command-line args (MSYS argument conversion distorts
@@ -658,7 +659,7 @@ printf '%s' "$out"
         }
 
         # One-time cwd probe: the PWD form bash actually computes for the project
-        # dir. It governs the drive-absolute rows (A+04/A+05): under a physical
+        # dir. It governs the drive-absolute row (A+04): under a physical
         # MSYS or Windows-form cwd they deny as measured; under a logical mount
         # (this host maps the temp dir to /tmp) normalize_path skips
         # drive-absolute inputs — fail toward ALLOW, the same residual class the
@@ -696,7 +697,7 @@ A13	A	deny	tee -a references/y	-
 A14	A	deny	echo hi > references/y	-
 A15	A	deny	echo hi >> references/y	-
 A16	A	deny	echo hi 2> references/err.log	-
-A17	A	deny	cp /tmp/x references\y	Windows-conditional: OSTYPE=cygwin -> iswin=1, backslash converts -> DENY (Linux would ALLOW)
+A17	A	allow	cp /tmp/x references\y	RELABELED CP4 F1: unquoted backslash is a bash escape, not a separator (executes as referencesy) -> allow; quoted Windows-style spellings are a documented FN residual
 A18	A	deny	cp /tmp/x REFERENCES/Y	Windows-conditional: case-fold -> DENY (Linux would ALLOW)
 A19	A	deny	cp /tmp/x ./references/y	-
 A20	A	deny	cp /tmp/x sub/../references/y	-
@@ -739,7 +740,7 @@ A+01	A+	deny	echo hi | tee references/y	added (hist A12): pipe segmentation + te
 A+02	A+	deny	cp /tmp/x /tmp/y && cp /tmp/z references/y	added (hist E01): second segment denies
 A+03	A+	deny	cp /tmp/x references/y &> /tmp/log	added (hist G10): naive [;&|] split keeps cp last token = references/y
 A+04	A+	deny	cp /tmp/x __DRIVEPWD__/references/y	added (hist D04): drive-absolute converted to cwd form
-A+05	A+	deny	cp /tmp/x __DRIVEPWDBS__\references\y	added (hist D05): backslash drive form
+A+05	A+	allow	cp /tmp/x __DRIVEPWDBS__\references\y	RELABELED CP4 F1: backslash = bash escape, not separator -> allow (was mislabeled deny; drive-backslash form is ambiguous command text)
 A+06	A+	deny	cp /tmp/x references//y	added (hist D09): empty segment collapsed
 A+07	A+	deny	cp /tmp/x references/../references/y	added (hist D10): dotdot re-entry into root
 A+08	A+	deny	cp -t references /tmp/x	added (hist B09): bare-dir -t value, T==D
@@ -753,6 +754,13 @@ B+06	B+	allow	(cp /tmp/x references/y)	added (hist F01): RESIDUAL BYPASS - punct
 B+07	B+	allow	\cp /tmp/x references/y	added (hist F02): RESIDUAL BYPASS - backslash-attached verb -> path-qualified skip
 B+08	B+	allow	FOO=bar cd /tmp && cp x references/y	added: JUDGMENT pin - cd check skips leading assignments (else segment 2 would FP-deny)
 B+09	B+	allow	cp /tmp/x xreferences/y	added (hist G23): word char before dir name -> different dir
+H01	H	allow	cp /tmp/x /tmp/y -S references/z	CP4 F2 proven FP: -S takes references/z as its VALUE; executed cp writes only /tmp/y -> allow post-fix
+H02	H	allow	cp /tmp/x /tmp/y --suffix references/z	CP4 F2 proven FP: --suffix value drove the deny -> allow post-fix
+H03	H	allow	mv /tmp/x /tmp/y -S references/z	CP4 F2 proven FP (mv) -> allow post-fix
+H04	H	deny	cp -r /tmp/x references/y	CP4 F2 contrast: -r is a proven no-value flag -> still DENY
+H05	H	deny	cp -t references/ /tmp/x	CP4 F2 contrast: -t target-directory form still DENY
+H06	H	deny	rm -rf references/x	CP4 F2 contrast: -rf cluster of no-value flags -> still DENY
+H07	H	deny	tee -a references/y	CP4 F2 contrast: -a proven no-value flag -> still DENY
 '@
             $rowNo = 0
             $skipNo = 0
@@ -774,24 +782,27 @@ B+09	B+	allow	cp /tmp/x xreferences/y	added (hist G23): word char before dir nam
                 # (__DRIVEPWDBS__ before __DRIVEPWD__ — prefix collision).
                 $cmd = $cmd.Replace('__DRIVEPWDBS__', $proj).Replace('__DRIVEPWD__', $drivePwd).Replace('__PWD__', $pwdBash).Replace('__LONG__', $longPad)
                 $exp = $expected
-                if ($id -eq 'A17' -or $id -eq 'A18') {
-                    # Windows-conditional rows (measured on OSTYPE=cygwin):
-                    # backslash conversion and case-fold happen only where the
-                    # filesystem folds case.
+                if ($id -eq 'A18') {
+                    # Case-variant row: Windows case-fold makes the write land in
+                    # the protected dir (deny); case-sensitive POSIX allows.
                     $exp = if ($isWinPS) { 'deny' } else { 'allow' }
                 }
-                if ($id -eq 'A+04' -or $id -eq 'A+05') {
-                    # Drive-absolute targets deny only under a physical MSYS or
-                    # Windows-form hook cwd; under a logical mount they skip
-                    # (fail toward ALLOW).
+                if ($id -eq 'A+04') {
+                    # Drive-absolute (forward-slash) targets deny only under a
+                    # physical MSYS or Windows-form hook cwd; under a logical
+                    # mount they skip (fail toward ALLOW).
                     $exp = if ($pwdBash -match '^[A-Za-z]:/' -or $pwdBash -match '^/[A-Za-z]/') { 'deny' } else { 'allow' }
                 }
+                # A17 and A+05 carry backslashes: CP4 F1 — unquoted backslash is a
+                # bash escape, not a path separator, so both ALLOW unconditionally
+                # (relabelled from the mislabeled Task 4.1 expected=deny; the
+                # embedded rows carry the corrected expected=allow).
                 $payloadFile = Join-Path $payloadDir "$id.json"
                 $wire = '{"tool_input":{"command":"' + (& $jsonEscape $cmd) + '"}}'
                 [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
                 & $assertRow $id $exp $payloadFile $note
             }
-            Assert-Equal (73 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
+            Assert-Equal (80 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
 
             # Class F — payload/error paths (fail-open contract), built directly,
             # mirroring the Task 4.1 harness. All must allow SILENTLY (no deny,
@@ -869,7 +880,14 @@ B+09	B+	allow	cp /tmp/x xreferences/y	added (hist G23): word char before dir nam
             @{ Name = 'dot';   List = '.';              Rows = @(
                 @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true },
                 @{ Cmd = 'rm references/x';        Exp = 'allow'; Canary = $true;  NoDir = $true },
-                @{ Cmd = 'echo hi > references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true }) },
+                @{ Cmd = 'echo hi > references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true },
+                # CP4 F3: early-allow paths (guard / cd / cap exits) must still
+                # emit the canary
+                @{ Cmd = "cp /tmp/x 'references/y'";        Exp = 'allow'; Canary = $true; NoDir = $true },
+                @{ Cmd = 'cp /tmp/x $HOME/references/y';     Exp = 'allow'; Canary = $true; NoDir = $true },
+                @{ Cmd = 'cd sub && cp /tmp/x ../references/y'; Exp = 'allow'; Canary = $true; NoDir = $true },
+                @{ Cmd = ($longPad + 'cp /tmp/x references/y'); Exp = 'allow'; Canary = $true; NoDir = $true },
+                @{ Cmd = 'git commit -m "msg"';              Exp = 'allow'; Canary = $true; NoDir = $true }) },
             @{ Name = 'root';  List = '/';             Rows = @(
                 @{ Cmd = 'cp /tmp/x references/y'; Exp = 'allow'; Canary = $true;  NoDir = $true }) },
             @{ Name = 'mixed'; List = 'references/ .'; Rows = @(
