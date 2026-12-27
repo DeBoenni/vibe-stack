@@ -17,17 +17,21 @@
 # word-splitting (\-\-force), variable indirection (f=--force; git push $f),
 # aliases, functions and encoded payloads.
 #
-# Option E (ADR-011 D3/D5, plan Phase 4 Task 4.2; admitted at Task 4.1 with ZERO
-# measured false positives on the 78-row probe matrix — evidence:
-# docs/plans/guard-shell-protection/optionE-probe-matrix.tsv): on the ALLOW path of
-# the command-shaped rules below, a prove-it-or-allow stage denies only PROVEN
-# literal cwd-anchored write targets into the configured read-only dirs
-# (READONLY_DIR_LIST). ANY ambiguity allows the whole command. Accepted residuals —
-# all ALLOW, documented per ADR-011 D3/D8 (no shell-write enforcement claim beyond
-# these literal shapes, ADR-009 D5/D8): quoted targets, $ substitution, backticks,
-# cd segments, path-qualified verbs, unknown/wrapper verbs (including the
-# set-content/copy-item family and sudo-style wrappers), attached redirect forms,
-# and the &> operator. Degenerate list entries (mirroring Guard-File-Write's
+# Option E (ADR-011 D3/D5, plan Phase 4 Task 4.2; admitted at Task 4.1 with zero
+# measured false positives; CP4 review corrected two mislabeled backslash rows and
+# added the flag gate (F2) and canary routing (F3) — re-measured FP=0 on the
+# corrected matrix, evidence: docs/plans/guard-shell-protection/optionE-probe-matrix.tsv):
+# on the ALLOW path of the command-shaped rules below, a prove-it-or-allow stage
+# denies only PROVEN literal cwd-anchored write targets into the configured
+# read-only dirs (READONLY_DIR_LIST). ANY ambiguity allows the whole command.
+# Accepted residuals — all ALLOW, documented per ADR-011 D3/D8; no shell-write
+# enforcement claim beyond these literal shapes (ADR-009 D5 + ADR-011 D8): quoted
+# targets, $ substitution, backticks, backslash spellings (unquoted backslash is
+# a bash escape, not a separator — CP4 F1), cd segments, path-qualified verbs,
+# unknown/wrapper verbs (including the set-content/copy-item family and sudo-style
+# wrappers), attached redirect forms, the &> operator, and flag tokens outside the
+# per-verb no-value allowlists (flag-value confusion — CP4 F2). Degenerate list
+# entries (mirroring Guard-File-Write's
 # contract): an entry that fails normalize_path, or resolves to the filesystem
 # root or the hook cwd, is skipped with a loud system-message canary — unfiltered
 # it would prove every target under cwd/root and deny broadly; an all-degenerate
@@ -103,39 +107,33 @@ if [[ -n $deny ]]; then
 fi
 
 # ---- Option E stage (prove-it-or-allow; allow path only) ---------------------
-# Ported byte-behavior-identical from the Task 4.1 measured candidate
-# (.audit/optionE-candidate.sh, 156 lines; FP=0 on the 78-row matrix — evidence:
-# docs/plans/guard-shell-protection/optionE-probe-matrix.tsv). Reuses the ONE
-# json_load decode above: JSON_command is the raw decoded string ($cmd held its
-# normalized copy for the ERE rules), so the ambiguity guards see the
-# pre-normalization text exactly as measured — no second decode, no second jq
-# spawn (D6). Decision path is builtin-only (case / [[ ]] / parameter expansion /
-# read / mapfile + lib.sh helpers). Size cap 262144 chars with skip-on-cap (never a
-# fallback shape, D4/D5). Fail open (exit 0, silent) on every error and ambiguity
-# path.
+# Reuses the ONE json_load decode above: JSON_command is the raw decoded string
+# ($cmd held its normalized copy for the ERE rules) — no second decode, no second
+# jq spawn (D6). Decision path is builtin-only (case / [[ ]] / parameter
+# expansion / read / mapfile + lib.sh helpers). Size cap 262144 chars with
+# skip-on-cap (never a fallback shape, D4/D5). Deny only PROVEN literal
+# cwd-anchored write targets; ANY ambiguity allows (D5). Evidence:
+# docs/plans/guard-shell-protection/optionE-probe-matrix.tsv.
 cmd=$JSON_command
-[[ -n $cmd ]] || exit 0
-(( ${#cmd} > 262144 )) && exit 0
-# Command-level ambiguity guards: any substitution/quoting character allows the
-# WHOLE command (prove-it v1 does not parse quotes).
-case $cmd in
-    *'$'*|*'`'*|*"'"*|*'"'*) exit 0 ;;
-esac
-cmd=$(normalize_cmd "$cmd") || exit 0
+[[ -n $cmd ]] || exit 0   # empty command: silent allow before the config read
+                          # (mirrors Guard-File-Write's empty-path exit)
+
 # Configured dirs (rendered READONLY_DIR_LIST, comma/space-separated; an empty
-# list protects nothing -> allow). Degenerate-entry guard, mirroring
-# Guard-File-Write's contract exactly: an entry that fails normalize_path, or
-# that resolves to the filesystem root or the hook cwd, is SKIPPED with a loud
-# warning — unfiltered it would prove every target under cwd/root and deny
-# broadly (fail toward ALLOW, ADR-011 D5). An all-degenerate list allows
-# everything and says NO directory is protected.
+# list protects nothing -> allow), read BEFORE the command guards so every later
+# allow exit can emit the degenerate-config canary (CP4 F3). Degenerate-entry
+# guard, mirroring Guard-File-Write's contract exactly: an entry that fails
+# normalize_path, or that resolves to the filesystem root or the hook cwd, is
+# SKIPPED with a loud warning — unfiltered it would prove every target under
+# cwd/root and deny broadly (fail toward ALLOW, ADR-011 D5). An all-degenerate
+# list allows everything and says NO directory is protected.
 dirs_raw='references/'
 dirs_raw=${dirs_raw//,/ }
 DIRS_ALL=()
 IFS=$' \t\n' read -ra DIRS_ALL <<< "$dirs_raw"
-canonCwd=$(normalize_path ".") || exit 0
+oeWarn=''
+canonCwd=$(normalize_path ".") || exit 0   # un-normalizable cwd -> silent allow
 DIRS=()
-oeWarn='' oeListed=0 oeUsable=0
+oeListed=0 oeUsable=0
 for dir in "${DIRS_ALL[@]}"; do
     [[ -n $dir ]] || continue
     oeListed=$((oeListed + 1))
@@ -154,21 +152,67 @@ if (( oeListed > 0 && oeUsable == 0 )); then
     oeWarn="NO directory is protected (all $oeListed list entries are degenerate). $oeWarn"
 fi
 
+# oe_allow — the single allow exit of this stage (CP4 F3): emits the pending
+# degenerate-config canary when set, then exits 0. A deny never routes here (one
+# JSON answer per run; the canary text says writes are ALLOWED).
+oe_allow() {
+    [[ -z $oeWarn ]] || emit_sysmsg "guard-shell-command: protected-dir list problem — $oeWarn writes are ALLOWED (fail toward ALLOW)"
+    exit 0
+}
+
+(( ${#cmd} > 262144 )) && oe_allow    # size cap, skip-on-cap (D4/D6)
+
+# Command-level ambiguity guards: any substitution, quoting or escape character
+# allows the WHOLE command. Backslash is included (CP4 F1): unquoted backslash is
+# a bash ESCAPE, not a path separator, so backslash spellings are ambiguous
+# command text (quoted Windows-style paths remain a documented FN residual).
+case $cmd in
+    *'$'*|*'`'*|*"'"*|*'"'*|*\\*) oe_allow ;;
+esac
+# No-op on current lib.sh (the guard above already excluded every quote
+# character); kept as the fail-open gate if normalize_cmd is ever absent.
+cmd=$(normalize_cmd "$cmd") || oe_allow
+
 is_assign() { [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; }
 
-# Segment on unquoted [;&|]; quotes were excluded above, so splitting is safe.
-# LINEAR mechanism (Task 4.3 perf finding): the old per-separator loop's
-# ${rest#*$seps} shortest-prefix removal backtracks over the remaining string —
-# measured quadratic (x4 per doubling, 293 s at the 262143-char cap). One global
-# replace-all of the separator class with newline (single left-to-right scan;
-# [;&|] is a plain character class, no backtracking — measured linear, x2 per
-# doubling) + mapfile over a herestring (builtin, no fork, no temp file —
-# measured 0.04 ms/op vs 19 ms/op for process substitution on this host). The
-# herestring's appended newline preserves the trailing empty segment the old
-# loop produced; segmentation verified byte-identical on a 19-case edge battery
-# (.audit/split-mechanism-check.log). ANY segment whose command word is 'cd'
-# (case-insensitive; leading VAR=value assignments skipped — same tokenization
-# as the prove loop below) -> allow the whole command (cwd ambiguity).
+# oe_flag_ok <flag-token> <verb> — CP4 F2 flag-value confusion gate: 0 when the
+# token is a proven no-value flag for <verb> (short clusters checked letter by
+# letter, long forms matched exactly), 1 otherwise. A flag outside the allowlist
+# may carry a value (cp -S references/z writes only the other operand), so the
+# caller skips the segment -> allow.
+oe_flag_ok() {
+    local tok=$1 verb=$2 shorts='' longs=' ' letters k
+    case $verb in
+        cp|copy)               shorts='rRfvnapHLPdx'; longs=' --recursive --force --verbose --no-dereference --one-file-system ' ;;
+        mv|move)               shorts='fnuvT';        longs=' --force --verbose --no-clobber --update --no-target-directory ' ;;
+        rm|del|rd|rmdir|erase) shorts='rRfviId';     longs=' --recursive --force --verbose --dir ' ;;
+        tee)                   shorts='aip';          longs=' --append --ignore-interrupts ' ;;
+        echo)                  shorts='neE';          longs=' ' ;;
+        *)                     return 1 ;;
+    esac
+    case $tok in
+        --*) [[ $longs == *" $tok "* ]] ;;
+        -?*)
+            letters=${tok#-}
+            [[ $letters == *[!A-Za-z]* ]] && return 1   # attached value -> not proven
+            for (( k=0; k<${#letters}; k++ )); do
+                [[ $shorts == *"${letters:k:1}"* ]] || return 1
+            done
+            return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Segment on [;&|]. The guards above exclude quotes, backslashes, $ and backticks
+# — the shapes that can disguise a separator or a verb — so a proven segment
+# corresponds to a command bash would actually run. Linear mechanism (Task 4.3
+# perf finding: the old per-separator loop was quadratic in
+# distance-to-first-separator): one global replace-all of the separator class
+# with newline + mapfile over a herestring (builtin, no fork). The herestring's
+# appended newline preserves the trailing empty segment the old loop produced.
+# ANY segment whose command word is 'cd' (case-insensitive; leading VAR=value
+# assignments skipped — same tokenization as the prove loop below) -> allow the
+# whole command (cwd ambiguity).
 mapfile -t segs <<< "${cmd//[;&|]/$'\n'}"
 
 for seg in "${segs[@]}"; do
@@ -177,7 +221,7 @@ for seg in "${segs[@]}"; do
     i=0
     while (( i < ${#toks[@]} )) && is_assign "${toks[i]}"; do i=$((i+1)); done
     (( i < ${#toks[@]} )) || continue
-    [[ ${toks[i],,} == cd ]] && exit 0
+    [[ ${toks[i],,} == cd ]] && oe_allow
 done
 
 # Per segment: verb + candidate target tokens, then prove each candidate.
@@ -196,6 +240,8 @@ for seg in "${segs[@]}"; do
             # target = last token, unless a target-directory flag token is present.
             # attached -tVALUE -> ambiguity -> skip segment; a separate-arg value
             # starting with '-' or more than one target-dir flag -> ambiguity -> skip.
+            # F2: any other flag token must be a proven no-value flag (oe_flag_ok),
+            # else it may carry a value -> skip the segment.
             td_n=0; td_val=''; td_skip=0
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
@@ -212,6 +258,8 @@ for seg in "${segs[@]}"; do
                         j=$((j+1)) ;;
                     -t?*)
                         td_skip=1 ;;   # attached -tVALUE -> ambiguity
+                    -*)
+                        oe_flag_ok "$t" "$verb" || td_skip=1 ;;   # F2 flag gate
                 esac
                 j=$((j+1))
             done
@@ -226,17 +274,26 @@ for seg in "${segs[@]}"; do
             fi
             ;;
         mv|move|rm|del|rd|rmdir|erase|tee)
-            # target = ANY non-flag operand token (mv: the source mention is a write too)
+            # target = ANY non-flag operand token (mv: the source mention is a write too).
+            # F2: a flag token outside the verb's proven no-value allowlist may carry
+            # a value -> skip the segment (allow).
+            oe_skip=0
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
                 t=${toks[j]}
-                [[ $t == -* ]] || cands+=("$t")
+                if [[ $t == -* ]]; then
+                    oe_flag_ok "$t" "$verb" || { oe_skip=1; break; }
+                else
+                    cands+=("$t")
+                fi
                 j=$((j+1))
             done
+            (( oe_skip )) && continue
             ;;
         echo)
             # target = token following a SPACED redirection operator token; attached
-            # forms (x>file) -> ambiguity -> skip segment.
+            # forms (x>file) -> ambiguity -> skip segment. F2: flag tokens must be
+            # proven no-value echo flags (-n -e -E), else skip the segment.
             e_skip=0
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
@@ -244,6 +301,8 @@ for seg in "${segs[@]}"; do
                 case $t in
                     '>'|'>>'|'2>'|'2>>'|'&>'|'&>>')
                         (( j+1 < ${#toks[@]} )) && cands+=("${toks[j+1]}") ;;
+                    -*)
+                        oe_flag_ok "$t" "$verb" || { e_skip=1; break; } ;;
                     *'>'*)
                         e_skip=1; break ;;
                 esac
@@ -273,7 +332,4 @@ if [[ -n $deny_dir ]]; then
     emit_deny "'$deny_dir' is protected: proven literal write target (option E)"
     exit 0
 fi
-if [[ -n $oeWarn ]]; then
-    emit_sysmsg "guard-shell-command: protected-dir list problem — $oeWarn writes are ALLOWED (fail toward ALLOW)"
-fi
-exit 0
+oe_allow
