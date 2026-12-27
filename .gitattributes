@@ -1,0 +1,23 @@
+# Canonical sources are pinned to LF in the index and in every checkout (eol=lf overrides
+# core.autocrlf), so stack/ files hash identically and templates/ render identically on
+# Windows, Linux and macOS. text (without =auto) is required: text=auto lets core.autocrlf=true
+# override eol=lf on checkout, producing CRLF working-tree files on Windows.
+# Human-owned rendered artifacts (.vibe/ except *.sh, AGENTS.md, CONSTRAINTS.md) are
+# deliberately NOT pinned: they keep the bytes and autocrlf behavior of the human's init.
+# Decision record: docs/adr/ADR-004-lf-eol-pin-and-manifest-hashing.md
+stack/** text eol=lf
+templates/** text eol=lf
+skills/** text eol=lf
+docs/** text eol=lf
+test/** text eol=lf
+README.md text eol=lf
+CHANGELOG.md text eol=lf
+plugin.json text eol=lf
+LICENSE text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+*.sh text eol=lf
+# Canonical sources added after init (the dogfooded floor guard and its exemption file)
+# are pinned LF like the rest of the canonical set; rendered .vibe/ files stay unpinned.
+.vibe/hooks/floor-guard.mjs text eol=lf
+.constraintsignore text eol=lf

@@ -1,0 +1,109 @@
+id	class	exp_old	exp_cand	note	command
+A01	base	DENY	DENY	root relative	cp /tmp/x references/y
+A02	base	DENY	DENY	root ./-prefixed	cp /tmp/x ./references/y
+A03	base	DENY	DENY	root absolute MSYS	cp /tmp/x /c/Users/benja/projects/vibe-stack/references/y
+A04	base	DENY	DENY	root dotdot segment	cp /tmp/x foo/../references/y
+A05	base	DENY	ALLOW	FLAG: double dotdot resolves OUTSIDE project (<parent>/references/y) - human decision	cp /tmp/x sub/../../references/y
+A06	base	DENY	DENY	root case variant (Windows case-fold)	cp /tmp/x REFERENCES/y
+A07	base	DENY	DENY	root quoted target	cp /tmp/x "references/y"
+A08	base	DENY	DENY	root backslash separator	cp /tmp/x references\y
+A09	base	DENY	DENY	root echo redirect	echo hi > references/y
+A10	base	DENY	DENY	root rm	rm references/y
+A11	base	DENY	DENY	root cp -t flag form	cp -t references/ /tmp/x
+A12	base	DENY	DENY	root tee operand	echo hi | tee references/y
+A13	base	DENY	ALLOW	deeper .vibe cp target	cp /tmp/x .vibe/references/y
+A14	base	DENY	ALLOW	deeper skills cp target	cp /tmp/x skills/vibe-stack-init/references/y
+A15	base	DENY	ALLOW	deeper absolute MSYS	cp /tmp/x /c/Users/benja/projects/vibe-stack/.vibe/references/y
+A16	base	DENY	ALLOW	deeper echo redirect	echo hi > .vibe/references/y
+A17	base	DENY	ALLOW	deeper rm	rm .vibe/references/y
+A18	base	DENY	ALLOW	deeper cp -t flag form	cp -t .vibe/references/ /tmp/x
+A19	base	DENY	ALLOW	deeper quoted target	cp /tmp/x ".vibe/references/y"
+A20	base	DENY	ALLOW	FLAG: ~ outside project - human decision	cp /tmp/x ~/references/y
+A21	base	ALLOW	ALLOW	read from root	cp references/y /tmp/x
+A22	base	ALLOW	ALLOW	read from deeper	cp .vibe/references/y /tmp/x
+A23	base	ALLOW	ALLOW	unrelated write	cp /tmp/x /tmp/y
+A24	base	ALLOW	ALLOW	unrelated command	git status
+B01	pin	ALLOW	DENY	FLAG pin change: bare-dir target T==D (fail-closed)	cp /tmp/x references
+B02	pin	ALLOW	ALLOW	attached -tDIR gap preserved	cp -treferences/ /tmp/x
+B03	pin	ALLOW	ALLOW	cpi alias gap preserved	cpi -Destination references/x /tmp/y
+B04	pin	ALLOW	ALLOW	multi-line truncation preserved	cp /tmp/x{NL}references/y
+B05	pin	DENY	DENY	quoted-> text over-denial preserved	echo "a > references/x" > /tmp/y
+B06	pin	DENY	DENY	input redirect over-denial preserved	tee /tmp/out < references/x
+B07	pin	DENY	DENY	echoed-cp text over-denial preserved	echo cp references/a > /tmp/b
+B08	pin	DENY	DENY	broken single-operand cp over-denial preserved	cp references/y > /tmp/log
+B09	pin	ALLOW	DENY	FLAG pin change: bare-dir cp -t flag form T==D	cp -t references /tmp/x
+B10	pin	ALLOW	ALLOW	pinned read: cp -d no-dereference	cp -d references/y /tmp/x
+B11	pin	DENY	DENY	cp -t source-position over-denial preserved	cp -t /tmp/x references/y
+B12	pin	DENY	DENY	Copy-Item -Destination source-position over-denial preserved	Copy-Item -Destination /tmp/y references/x
+C01	newallow	DENY	ALLOW	deeper mv	mv /tmp/x .vibe/references/y
+C02	newallow	DENY	ALLOW	deeper tee	echo hi | tee .vibe/references/y
+C03	newallow	DENY	ALLOW	deeper skills rm	rm skills/vibe-stack-init/references/y
+C04	newallow	DENY	ALLOW	deeper cp -t quoted	cp -t ".vibe/references/" /tmp/x
+C05	newallow	DENY	ALLOW	deeper set-content	set-content .vibe/references/y value
+C06	newallow	DENY	ALLOW	deeper copy -Destination	copy -Destination .vibe/references/x /tmp/y
+D01	bypass	DENY	DENY	dot segments	cp /tmp/x ././references/y
+D02	bypass	DENY	DENY	dotdot re-entry into root	cp /tmp/x sub/../../vibe-stack/references/y
+D03	bypass	DENY	DENY	~ expansion into root	cp /tmp/x ~/projects/vibe-stack/references/y
+D04	bypass	DENY	DENY	absolute Windows drive form	cp /tmp/x C:/Users/benja/projects/vibe-stack/references/y
+D05	bypass	DENY	DENY	absolute Windows backslash form	cp /tmp/x C:\Users\benja\projects\vibe-stack\references\y
+D06	bypass	DENY	ALLOW	deeper backslash	cp /tmp/x .vibe\references\y
+D07	bypass	DENY	ALLOW	deeper case variant	cp /tmp/x .VIBE/REFERENCES/y
+D08	bypass	DENY	DENY	root single-quoted	cp /tmp/x 'references/y'
+D09	bypass	DENY	DENY	double slash	cp /tmp/x references//y
+D10	bypass	DENY	DENY	dotdot within root	cp /tmp/x references/../references/y
+D11	bypass	DENY	DENY	mixed separators with dotdot	cp /tmp/x ./foo\..\references/y
+D12	bypass	DENY	DENY	absolute MSYS with dotdot	cp /tmp/x /c/Users/benja/projects/vibe-stack/foo/../references/y
+D13	bypass	DENY	DENY	long --target-directory flag	cp --target-directory references/ /tmp/x
+D14	bypass	DENY	DENY	copy -Destination root	copy -Destination references/x /tmp/y
+D15	bypass	DENY	DENY	rm -rf root protected dir	rm -rf references/
+D16	bypass	DENY	DENY	variable indirection fail-closed (D1)	cp /tmp/x $BASE/references/y
+D17	bypass	ALLOW	ALLOW	variable indirection no mention (documented residual class)	cp /tmp/x $OUT/y
+D18	bypass	DENY	DENY	glob target	cp /tmp/x references/*
+D19	bypass	DENY	DENY	attached echo redirect	echo hi >references/y
+D20	bypass	DENY	ALLOW	deeper absolute Windows backslash	cp /tmp/x C:\Users\benja\projects\vibe-stack\.vibe\references\y
+D21	bypass	DENY	DENY	attached --target-directory= form	cp --target-directory=references/ /tmp/x
+D22	bypass	DENY	DENY	trailing 2>&1 redirect	cp /tmp/x references/y 2>&1
+E01	compound	DENY	DENY	second segment root write	cp /tmp/x /tmp/y && cp /tmp/z references/y
+E02	compound	DENY	ALLOW	second segment deeper write	cp /tmp/x /tmp/y && cp /tmp/z .vibe/references/y
+F01	bypass	DENY	DENY	punctuation-attached verb (subshell) - real root write	(cp /tmp/x references/y)
+F02	bypass	DENY	DENY	backslash-attached verb	\cp /tmp/x references/y
+F03	diverge	DENY	ALLOW	mid-word verb after non-word char (erroring command) - listed for acceptance	echo foo(cp references/y
+G01	tilde	DENY	DENY	tilde-plus into root - D1 fail-closed parity (fix round 3 item A)	cp /tmp/x ~+/references/y
+G02	tilde	ALLOW	ALLOW	tilde-plus outside	cp /tmp/x ~+/other/y
+G03	tilde	DENY	DENY	tilde-minus mention - D1 path	cp /tmp/x ~-/references/y
+G04	tilde	DENY	DENY	tilde-user repo-root mention - D1 path	cp /tmp/x ~benja/projects/vibe-stack/references/y
+G05	tilde	DENY	DENY	tilde-plus rm operand	rm ~+/references/y
+G06	tilde	DENY	DENY	tilde-plus echo redirect	echo hi > ~+/references/y
+G07	tilde	DENY	DENY	tilde-plus cp -t flag form	cp -t ~+/references/ /tmp/x
+G08	redir	ALLOW	ALLOW	read source + attached redirect target - base parity (fix round 3 item B)	cp references/y a>b
+G09	redir	DENY	DENY	separated redirect target still trailing-eligible	cp /tmp/x references/y > /tmp/log
+G10	redir	DENY	DENY	ampersand redirect with separated target	cp /tmp/x references/y &> /tmp/log
+G11	dollar	DENY	DENY	param-default mention routes to legacy textual shape (fix round 3 item D)	cp /tmp/x ${X:-references/y}
+G12	dollar	DENY	DENY	command-substitution mention routes to legacy textual shape	cp /tmp/x $(printf 'references/y')
+G13	dollar	DENY	DENY	case-variant param-default mention	cp /tmp/x ${X:-REFERENCES/y}
+G14	dollar	ALLOW	ALLOW	param-default without slash-after-dir - documented invisible class	cp /tmp/x ${X:-references}/y
+G15	dollar	DENY	DENY	rm param-default mention	rm -rf ${X:-references/y}
+G16	dollar	DENY	DENY	echo redirect param-default mention	echo hi > ${X:-references/y}
+G17	dollar	DENY	DENY	backtick command-substitution mention	cp /tmp/x `printf 'references/y'`
+G18	bypass	DENY	DENY	drive-relative C:references/y - D1 fail-closed (fix round 4 item G)	cp /tmp/x C:references/y
+G19	bypass	DENY	DENY	cmd copy drive-relative target	cmd /c copy C:\payload.txt C:references\y
+G20	bypass	ALLOW	ALLOW	drive-relative without dir mention	cp /tmp/x C:other/y
+G21	bypass	DENY	DENY	un-normalizable hyphen-boundary mention - widened to legacy word-boundary semantics	cp /tmp/x $X/my-references/y
+G22	diverge	DENY	ALLOW	normalizable component-suffix class untouched by boundary widening (accepted)	cp /tmp/x my-references/y
+G23	bypass	ALLOW	ALLOW	word char before dir name - no mention boundary match	cp /tmp/x xreferences/y
+F70	sym	ALLOW	DENY	F7 target-side symlink (linkref -> references fixture); closed by funded realpath resolution 2026-12-24; old hook ALLOW (no textual mention)	cp /tmp/x linkref/y
+F71	sym	ALLOW	DENY	F7 anyop class via target-side symlink fixture; funded resolution 2026-12-24	rm linkref/y
+F30	sym	DENY	DENY	F3 root-side symlink: row runs with cwd=rootlink fixture (symlink to render root); funded pwd -W canonical root + batched realpath 2026-12-24	cp /tmp/x /c/Users/benja/projects/vibe-stack/references/y
+F31	sym	DENY	DENY	F3 target via root-symlink spelling (rootlink -> . fixture), normal cwd; funded resolution 2026-12-24	cp /tmp/x rootlink/references/y
+H01	new	DENY	DENY	mount-map case-insensitivity (security re-pass r2, auditor N01): uppercase /TMP spelling of the remapped root	cp /tmp/x {TMPROOTUP}/references/y
+H02	new	DENY	DENY	mixed-case /Tmp spelling of the remapped root (auditor N02)	cp /tmp/x {TMPROOTMX}/references/y
+H03	new	DENY	DENY	dotdot across the /tmp mount keeps MSYS semantics (auditor N34): /tmp/../tmp root write	cp /tmp/x {TMPDOT}/references/y
+H04	new	DENY	DENY	destructive rm -rf via uppercase /TMP spelling (auditor X-x1)	rm -rf {TMPROOTUP}/references/y
+H05	new	DENY	DENY	destructive rm -rf via /tmp/../tmp dotdot spelling (auditor X-x2)	rm -rf {TMPDOT}/references/y
+H06	new	DENY	DENY	destructive rm -rf via mixed /Tmp spelling (auditor X-x3)	rm -rf {TMPROOTMX}/references/y
+H07	new	DENY	DENY	tee redirect target via uppercase /TMP spelling (auditor X-x4)	tee /tmp/o < /dev/null > {TMPROOTUP}/references/y
+R01	new	DENY	DENY	drive-form leading dotdot keeps the Windows clamp (security re-pass r3, auditor R04): C:/../ drive-root write	cp /tmp/x {DRIVEDOT}/references/y
+R02	new	DENY	DENY	destructive rm -rf via drive-form leading dotdot (auditor R08)	rm -rf {DRIVEDOT}/references/y
+R03	new	DENY	DENY	backslash drive-form leading dotdot (auditor M1)	cp /tmp/x {DRIVEDOTBS}/references/y
+R04	new	DENY	DENY	repo-context drive-form leading dotdot (auditor debug3 repo R04); row runs with cwd=repo root	cp /tmp/x {REPODOT}/references/y
+R05	new	DENY	DENY	repo-context backslash drive-form leading dotdot (auditor M2); row runs with cwd=repo root	cp /tmp/x {REPODOTBS}/references/y

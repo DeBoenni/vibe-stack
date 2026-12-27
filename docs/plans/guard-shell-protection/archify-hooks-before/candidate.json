@@ -1,0 +1,137 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "vibe-stack hooks before the plan — what a tool call passed through (pre-Phase-1 snapshot at c208825)",
+    "locale": "en",
+    "output": "hooks-before.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/DeBoenni/vibe-stack",
+      "provider": "github",
+      "revision": "c208825565c8f8b4b445777b670d8675aea0b02c"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "lanes": [
+    { "id": "agent", "label": "Agent — main session + subagents" },
+    { "id": "guards", "label": "Pre-tool guards — deny matrices", "variant": "exception" },
+    { "id": "tools", "label": "Tool execution" },
+    { "id": "checks", "label": "Post-turn checks" }
+  ],
+  "phases": [
+    { "id": "p_call", "label": "Tool call", "nodeIds": ["call"] },
+    { "id": "p_guard", "label": "Pre-tool guards", "nodeIds": ["guardshell", "guardgit", "deny"] },
+    { "id": "p_exec", "label": "Execution", "nodeIds": ["exec"] },
+    { "id": "p_post", "label": "Turn end", "nodeIds": ["fastchecks", "retry", "done"] }
+  ],
+  "mainPath": ["call", "guardshell", "exec", "fastchecks", "done"],
+  "nodes": [
+    {
+      "id": "call", "lane": "agent", "type": "backend", "icon": "ai",
+      "label": "Agent tool call",
+      "sublabel": "main + subagent sessions",
+      "detail": "bash / git_bash / process_start / write_file / edit — from the main session and every spawned subagent; pre_tool sees them all.",
+      "sources": [{ "path": ".vibe/hooks.toml", "line": 53, "label": "hook wiring" }]
+    },
+    {
+      "id": "guardshell", "lane": "guards", "type": "security", "icon": "lock",
+      "label": "guard-shell",
+      "sublabel": "pre_tool deny matrix",
+      "detail": "Denies: eval/iex/Invoke-Expression, rm of the working-tree root or --no-preserve-root, force-push, pwsh -EncodedCommand, downloads piped to a shell, project FORBIDDEN_COMMAND_RULES, and writes into protected dirs (references/; reads allowed). Text matching — defense-in-depth, not a security boundary. Pre-Phase-3 snapshot (captured before the guard-shell reshape, plan Tasks 3.1-3.2): the shell guard no longer denies writes into protected dirs — that enforcement moved to guard-file-write — and the protected-dir source line below is stale.",
+            "tag": "whole session tree",
+      "sources": [
+        { "path": "templates/hooks/Guard-Shell-Command.sh.template", "line": 59, "label": "deny matrix" },
+        { "path": "templates/hooks/Guard-Shell-Command.sh.template", "line": 81, "label": "protected-dir rules" }
+      ]
+    },
+    {
+      "id": "guardgit", "lane": "guards", "type": "security", "icon": "lock",
+      "label": "guard-git-commit-push",
+      "sublabel": "pre_tool git guard",
+      "detail": "Denies: commits staging forbidden files (logs, build output, real data files; fixture dirs exempt), pushes to the default branch, refspec-less pushes, and commits when COMMIT_POLICY is human-commits-only.",
+      "sources": [
+        { "path": "templates/hooks/Guard-Git-Commit.sh.template", "line": 103, "label": "push rules" },
+        { "path": ".vibe/hooks.toml", "line": 62, "label": "hook wiring" }
+      ]
+    },
+    {
+      "id": "deny", "lane": "guards", "type": "security", "icon": "stop",
+      "label": "Denied",
+      "sublabel": "exit 0 + JSON reason",
+      "detail": "Deny = exit 0 + stdout JSON; the reason is returned to the model as the tool error, which then picks another action. First deny short-circuits the remaining pre_tool hooks.",
+      "sources": [{ "path": "stack/hooks/lib.sh", "line": 48, "label": "emit_deny" }]
+    },
+    {
+      "id": "exec", "lane": "tools", "type": "messagebus", "icon": "terminal",
+      "label": "Tool runs",
+      "sublabel": "command / file write",
+      "detail": "The command executes or the file is written — only calls that pass every pre_tool guard reach this point.",
+      "sources": [{ "path": ".vibe/hooks.toml", "line": 55, "label": "match" }]
+    },
+    {
+      "id": "fastchecks", "lane": "checks", "type": "backend", "icon": "sync",
+      "label": "run-fast-checks",
+      "sublabel": "post_agent, once per turn",
+      "detail": "Once per main-agent turn (changed this session — previously post_tool after every edit, which stalled sessions): runs the fast-check command plus the floor guard enforcing the CONSTRAINTS.md floor (no suppressions, stubs, skipped tests, secrets), diff-scoped. Skips turns with a completely clean tree.",
+      "tag": "was: after every edit",
+      "sources": [
+        { "path": ".vibe/hooks/Run-Fast-Checks.sh", "line": 30, "label": "fast-check command" },
+        { "path": ".vibe/hooks/Run-Fast-Checks.sh", "line": 25, "label": "clean-tree skip" },
+        { "path": ".vibe/hooks.toml", "line": 42, "label": "hook wiring" }
+      ]
+    },
+    {
+      "id": "retry", "lane": "checks", "type": "messagebus", "icon": "sync",
+      "label": "Retry message",
+      "sublabel": "deny = retry message",
+      "detail": "A hard failure (fast-check failure or floor-guard violation) returns as a deny; post_agent injects it as a retry user message so the agent fixes its own output. Infrastructure problems only warn — they never cause retry loops.",
+      "sources": [{ "path": ".vibe/hooks/Run-Fast-Checks.sh", "line": 64, "label": "emit_deny on failure" }]
+    },
+    {
+      "id": "done", "lane": "agent", "type": "backend", "icon": "success",
+      "label": "Turn ends",
+      "sublabel": "clean = silent",
+      "detail": "All checks clean → the hook stays silent. Fail-open contract: a broken hook warns but never blocks all work; every hook exits 0 on error."
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "call", "to": "guardshell", "label": "every shell call", "variant": "emphasis" },
+    { "id": "e2", "from": "call", "to": "guardgit", "label": "git commit/push" },
+    { "id": "e3", "from": "guardshell", "to": "deny", "label": "rule matches", "variant": "security", "role": "error" },
+    { "id": "e4", "from": "guardgit", "to": "deny", "label": "violation", "variant": "security", "role": "error" },
+    { "id": "e5", "from": "guardshell", "to": "exec", "label": "no match = allow", "variant": "emphasis" },
+    { "id": "e6", "from": "guardgit", "to": "exec", "label": "no violation = allow" },
+    { "id": "e7", "from": "exec", "to": "fastchecks", "label": "turn ends", "variant": "emphasis" },
+    { "id": "e8", "from": "fastchecks", "to": "retry", "label": "hard failure", "variant": "security", "role": "error" },
+    { "id": "e9", "from": "fastchecks", "to": "done", "label": "all clean", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Fail-open contract",
+      "items": [
+        "Every hook exits 0 on error — a broken guard warns but never blocks all work",
+        "Deny = exit 0 + stdout JSON; the reason reaches the model",
+        "Fresh process per event, cwd = project root, JSON payload on stdin"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Defense-in-depth, not a boundary",
+      "items": [
+        "Text matching has documented bypasses (quote fragmentation, variables, aliases)",
+        "Over-denial is the primary risk: a guard that blocks legitimate work gets worked around"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Also in the stack",
+      "items": [
+        "session-context (session_start) adds branch + git status to new sessions — orientation, not a guard",
+        "run-tests-after-test-engineer (post_agent) runs the fast checks after test-engineer subagent turns",
+        "Protected dirs today: writes into references/ denied by text matching inside guard-shell; reads allowed"
+      ]
+    }
+  ]
+}

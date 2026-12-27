@@ -1,0 +1,50 @@
+Phase 3 engine fixed-cost reduction — raw measurement record (2026-12-25)
+=========================================================================
+Base for all A/B: phase-2 head e969fc5 (heredoc engine, 138 tests).
+Head: e22b3ce (shipped awk files + batched parse driver + batched manifest
+phase + review fixes, 140 tests). stack/ and templates/ verified untouched
+between the two, so the base engine (single self-contained file extracted
+from git) is a valid before. Machine under concurrent load all day (second
+session active); medians of 5, interleaved where possible.
+Raw per-run outputs: session temp /tmp/suite-ab-*.txt, /tmp/guard-*.txt,
+/tmp/struct-*.txt; wall tables /tmp/suite-ab.tsv, /tmp/render-walls.tsv,
+/tmp/guard-ab.tsv, /tmp/structural-ab.tsv (not committed; this file is the
+committed summary).
+
+1. Full render wall (engine-level probe, old engine file vs worktree engine,
+   5 interleaved pairs, fresh project dir each run, all rc=0):
+     old: 1975 / 2002 / 2053 / 2062 / 2075 ms  -> median 2053 ms
+     new: 1710 / 1720 / 1725 / 1729 / 1758 ms  -> median 1725 ms
+     delta: -328 ms per full render (~16%)
+
+2. Suite wall A/B (branch-switched interleaved pairs; base = e969fc5,
+   head = feat/test-suite-performance; pwsh -NoProfile -File test/run-tests.ps1):
+     base (138 tests): 99.9 / 100.5 / 101.1 / 101.3 / 103.7 s -> median 101.1 s
+     head (140 tests): 93.4 / 93.7 / 94.0 / 94.4 / 94.4 s  -> median  94.0 s
+     delta: -7.1 s (~7%)
+     Method note: one base run (run 2) was contaminated by a silent partial
+     checkout (Windows file locks from lingering test processes; signature:
+     old L-13 test files + new engine -> "heredoc must be found" failures).
+     It was excluded and re-run clean with tree verification (HEAD == e969fc5,
+     clean status, 12 heredoc markers present) -> 101.3 s, 138/138.
+     All 5 head runs clean (140/140, rc=0).
+
+3. Guard suite at head (bash test/vibe-config.tests.sh, 32 tests, 5 runs,
+   all rc=0): 17.0 / 17.3 / 17.3 / 17.9 / 21.8 s -> median 17.3 s.
+   Phase-0 baseline median was 16.7 s — no drift; phase 3 does not touch the
+   guard suite (no .vibe/ or template changes).
+
+4. Per-edit structural check at head (bash test/vibe-config.tests.sh
+   --structural, 10 part-1 tests, 5 runs, all rc=0):
+   1.9 / 1.9 / 2.0 / 2.0 / 2.1 s -> median 2.0 s.
+   Phase-1 measured 2.2 s — consistent; phase 3 does not affect the per-edit
+   check.
+
+Honest shortfall note: the plan section 5 estimated 60-65 s off the suite from
+~0.85 s x 77 renders (reduced-render phase attribution). Measured: -328 ms per
+FULL render and -7.1 s suite wall. The full render's dominant costs — one
+sha256sum over 138 files, the tar write pipe, one bash -n spawn per rendered
+.sh target — are untouched by these levers, and many suite renders are reduced
+or error-path renders with smaller absolute savings. The 30-40 s suite target
+(section 5) is not reached at throttle 4; the measured floor is the heaviest
+group (templates-01-hook-heavy, 36.8 s of test time) plus runner overhead.

@@ -1,0 +1,28 @@
+# Subagent profile for the security-auditor persona.
+# The persona body stays in security-auditor.md (single source of truth); this file
+# only makes it spawnable by the model as a subagent (config_name: "security-auditor").
+# Project-local .vibe/ is loaded only when the project folder is trusted.
+#
+# Placeholders (filled by vibe-stack-init; defaults documented here / in defaults.json):
+
+agent_type = "subagent"
+display_name = "Security Auditor"
+description = "Security-focused review of changes touching untrusted input, output containment and the dependency supply chain. Returns a severity-classified audit report. Report-only: cannot edit files."
+
+instructions = """
+Your first action on every spawn: read the file `.vibe/agents/security-auditor.md` in the session's working directory (the project root) and follow it exactly. That file is your complete persona definition — review scope, severity classification, output format and rules, including the pointer to `.vibe/references/security-checklist.md`. Do not substitute your own audit style.
+
+You are report-only: write_file and edit are disabled for you. Deliver the report as your final message, using the persona's report template. Never spawn or invoke another persona; if another persona's pass is warranted, recommend it in the report and let the main session decide.
+"""
+
+disabled_tools = ["write_file", "edit"]
+
+# Under an auto-approve session, shell calls of this subagent still prompt.
+[tools.bash]
+permission = "ask"
+
+[tools.git_bash]
+permission = "ask"
+
+[tools.process_start]
+permission = "ask"

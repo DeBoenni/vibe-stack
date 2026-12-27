@@ -1,0 +1,45 @@
+{
+  "$comment": "install map for vibe-stack-init: every entry is { source (relative to the vibe-stack root), target (relative to the project root), mode: render|copy|copy-tree|manifest, class: generic|template }. render = {{PLACEHOLDER}} substitution; copy/copy-tree = byte-identical (class generic, safe for vibe-stack-update); manifest = the project manifest, generated last from all other entries.",
+  "entries": [
+    { "source": "templates/agents-md.template", "target": "AGENTS.md", "mode": "render", "class": "template" },
+    { "source": "templates/constraints-md.template", "target": "CONSTRAINTS.md", "mode": "render", "class": "template" },
+    { "source": "templates/manifest.json.template", "target": ".vibe/manifest.json", "mode": "manifest", "class": "template" },
+
+    { "source": "templates/personas/code-reviewer.md.template", "target": ".vibe/agents/code-reviewer.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/code-reviewer.toml.template", "target": ".vibe/agents/code-reviewer.toml", "mode": "render", "class": "template" },
+    { "source": "templates/personas/security-auditor.md.template", "target": ".vibe/agents/security-auditor.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/security-auditor.toml.template", "target": ".vibe/agents/security-auditor.toml", "mode": "render", "class": "template" },
+    { "source": "templates/personas/test-engineer.md.template", "target": ".vibe/agents/test-engineer.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/test-engineer.toml.template", "target": ".vibe/agents/test-engineer.toml", "mode": "render", "class": "template" },
+    { "source": "templates/personas/delegate-worker.md.template", "target": ".vibe/agents/delegate-worker.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/delegate-worker.toml.template", "target": ".vibe/agents/delegate-worker.toml", "mode": "render", "class": "template" },
+    { "source": "templates/personas/comment-hunter.md.template", "target": ".vibe/agents/comment-hunter.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/comment-hunter.toml.template", "target": ".vibe/agents/comment-hunter.toml", "mode": "render", "class": "template" },
+    { "source": "templates/personas/interrogator.md.template", "target": ".vibe/agents/interrogator.md", "mode": "render", "class": "template" },
+    { "source": "templates/personas/interrogator.toml.template", "target": ".vibe/agents/interrogator.toml", "mode": "render", "class": "template" },
+
+    { "source": "templates/references/ai-workflow.md.template", "target": ".vibe/references/ai-workflow.md", "mode": "render", "class": "template" },
+    { "source": "templates/references/delegation-workflow.md.template", "target": ".vibe/references/delegation-workflow.md", "mode": "render", "class": "template" },
+    { "source": "templates/references/definition-of-done.md.template", "target": ".vibe/references/definition-of-done.md", "mode": "render", "class": "template" },
+    { "source": "templates/references/security-checklist.md.template", "target": ".vibe/references/security-checklist.md", "mode": "render", "class": "template" },
+    { "source": "templates/references/testing-patterns.md.template", "target": ".vibe/references/testing-patterns.md", "mode": "render", "class": "template" },
+
+    { "source": "templates/hooks/hooks.toml.template", "target": ".vibe/hooks.toml", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Guard-Shell-Command.sh.template", "target": ".vibe/hooks/Guard-Shell-Command.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Guard-Shell-Audit.sh.template", "target": ".vibe/hooks/Guard-Shell-Audit.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Guard-File-Write.sh.template", "target": ".vibe/hooks/Guard-File-Write.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Guard-Git-Commit.sh.template", "target": ".vibe/hooks/Guard-Git-Commit.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Run-Tests-After-Test-Engineer.sh.template", "target": ".vibe/hooks/Run-Tests-After-Test-Engineer.sh", "mode": "render", "class": "template" },
+    { "source": "templates/hooks/Run-Fast-Checks.sh.template", "target": ".vibe/hooks/Run-Fast-Checks.sh", "mode": "render", "class": "template" },
+
+    { "source": "templates/tests/vibe-config.tests.sh.template", "target": "test/vibe-config.tests.sh", "mode": "render", "class": "template" },
+
+    { "source": "stack/skills", "target": ".vibe/skills", "mode": "copy-tree", "class": "generic" },
+    { "source": "stack/hooks/Session-Context.sh", "target": ".vibe/hooks/Session-Context.sh", "mode": "copy", "class": "generic" },
+    { "source": "stack/hooks/lib.sh", "target": ".vibe/hooks/lib.sh", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/session-handoff-template.md", "target": ".vibe/references/session-handoff-template.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/performance-checklist.md", "target": ".vibe/references/performance-checklist.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/accessibility-checklist.md", "target": ".vibe/references/accessibility-checklist.md", "mode": "copy", "class": "generic" },
+    { "source": "stack/references/observability-checklist.md", "target": ".vibe/references/observability-checklist.md", "mode": "copy", "class": "generic" }
+  ]
+}

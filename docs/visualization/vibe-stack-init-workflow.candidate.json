@@ -1,0 +1,491 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "vibe-stack-init — How the Initialization Skill Works",
+  "locale": "en",
+  "output": "vibe-stack-init-workflow.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/DeBoenni/vibe-stack",
+   "provider": "github",
+   "revision": "f2836976a67dd0ea26177ecc5fe629edcaecf078"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "lanes": [
+  {
+   "id": "human",
+   "label": "Human"
+  },
+  {
+   "id": "skill",
+   "label": "vibe-stack-init skill"
+  },
+  {
+   "id": "tools",
+   "label": "Scripts & engine"
+  },
+  {
+   "id": "guards",
+   "label": "Guards / aborts",
+   "variant": "exception"
+  },
+  {
+   "id": "project",
+   "label": "Project output & values"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p0",
+   "label": "01 / Setup",
+   "nodeIds": [
+    "invoke",
+    "prereq",
+    "prereqstop"
+   ]
+  },
+  {
+   "id": "p1",
+   "label": "02 / Safety check",
+   "nodeIds": [
+    "safety",
+    "stopinit"
+   ]
+  },
+  {
+   "id": "p2",
+   "label": "03 / Adopt decision",
+   "nodeIds": [
+    "analyze",
+    "adopt"
+   ]
+  },
+  {
+   "id": "p3",
+   "label": "04 / Gather values",
+   "nodeIds": [
+    "interview",
+    "repoanalysis",
+    "values"
+   ]
+  },
+  {
+   "id": "p4",
+   "label": "05 / Render",
+   "nodeIds": [
+    "render",
+    "abort",
+    "written"
+   ]
+  },
+  {
+   "id": "p5",
+   "label": "06 / Verify & report",
+   "nodeIds": [
+    "selfcheck",
+    "report"
+   ]
+  }
+ ],
+ "mainPath": [
+  "invoke",
+  "prereq",
+  "safety",
+  "interview",
+  "repoanalysis",
+  "values",
+  "render",
+  "written",
+  "selfcheck",
+  "report"
+ ],
+ "nodes": [
+  {
+   "id": "invoke",
+   "lane": "human",
+   "type": "external",
+   "icon": "person",
+   "label": "User invokes skill",
+   "sublabel": "at project root",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 6,
+     "label": "skill entry"
+    }
+   ]
+  },
+  {
+   "id": "prereq",
+   "lane": "skill",
+   "type": "security",
+   "icon": "terminal",
+   "label": "Prerequisite gate",
+   "sublabel": "bash >= 5.2, git, jq",
+   "detail": "Aborts below bash 5.2 and without a working jq >= 1.6, naming the per-OS install command (winget install jqlang.jq / apt install jq / dnf install jq / brew install jq) — ADR-008.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/scripts/check-prerequisites.sh",
+     "line": 24,
+     "label": "probe main"
+    },
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 11,
+     "label": "step 0"
+    }
+   ]
+  },
+  {
+   "id": "prereqstop",
+   "lane": "guards",
+   "type": "security",
+   "icon": "stop",
+   "label": "Stop: prereqs missing",
+   "sublabel": "exit 1 with install instructions"
+  },
+  {
+   "id": "safety",
+   "lane": "skill",
+   "type": "backend",
+   "icon": "lock",
+   "label": "Safety check",
+   "sublabel": "git repo? re-init guard",
+   "detail": "Refuses without -Force when AGENTS.md or .vibe/ exist; an existing .vibe/manifest.json means the project is already initialized — point at vibe-stack-update.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 36,
+     "label": "step 1 safety check"
+    },
+    {
+     "path": "skills/vibe-stack-init/scripts/render-templates.sh",
+     "line": 138,
+     "label": "re-init protection"
+    }
+   ]
+  },
+  {
+   "id": "stopinit",
+   "lane": "guards",
+   "type": "security",
+   "icon": "stop",
+   "label": "Stop: cannot proceed",
+   "sublabel": "already init or not a git repo"
+  },
+  {
+   "id": "analyze",
+   "lane": "tools",
+   "type": "backend",
+   "icon": "search",
+   "label": "Analyze existing AGENTS.md",
+   "sublabel": "analyze-agents-md.sh",
+   "detail": "Per stack-required item: already documented (with line evidence), missing (the interview will ask), or auto-derived (git, directory name).",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 45,
+     "label": "adopt-case analysis"
+    },
+    {
+     "path": "skills/vibe-stack-init/scripts/analyze-agents-md.sh",
+     "line": 18,
+     "label": "analyzer args"
+    }
+   ]
+  },
+  {
+   "id": "adopt",
+   "lane": "human",
+   "type": "external",
+   "icon": "decision",
+   "label": "User decides adopt strategy",
+   "sublabel": "extend / rewrite / abort",
+   "detail": "Extend keeps the existing AGENTS.md byte-identical, recorded as class template in .vibe/manifest.json (never overwritten by update); the stack-rendered template is written to .vibe/references/agents-md.stack-rendered.md as a merge reference. Rewrite replaces AGENTS.md, recoverable via git show HEAD:AGENTS.md.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 55,
+     "label": "extend option"
+    },
+    {
+     "path": "skills/vibe-stack-init/scripts/render-templates.sh",
+     "line": 965,
+     "label": "adopt keep op"
+    }
+   ]
+  },
+  {
+   "id": "interview",
+   "lane": "skill",
+   "type": "backend",
+   "icon": "person",
+   "label": "Interview user",
+   "sublabel": "purpose, commands, policies",
+   "detail": "Via the interview-me skill: project purpose, run/test commands, default branch, commit/merge policy, knowledge map, untrusted inputs, protected dirs, forbidden commands/patterns, personas, conventions.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 70,
+     "label": "step 2 interview"
+    }
+   ]
+  },
+  {
+   "id": "repoanalysis",
+   "lane": "tools",
+   "type": "backend",
+   "icon": "search",
+   "label": "Repo analysis",
+   "sublabel": "test runner, layout, branch",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 106,
+     "label": "step 3 repo analysis"
+    }
+   ]
+  },
+  {
+   "id": "values",
+   "lane": "project",
+   "type": "database",
+   "icon": "doc",
+   "label": "Build values.json",
+   "sublabel": "flat {{NAME}} map",
+   "detail": "Every {{PLACEHOLDER}} must be covered by the -Values file, a template comment default, or defaults.json. Values may not contain {{ or }} (ADR-005 render-time validation).",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 121,
+     "label": "step 4 values.json"
+    },
+    {
+     "path": "skills/vibe-stack-init/references/defaults.json",
+     "line": 1,
+     "label": "defaults.json"
+    }
+   ]
+  },
+  {
+   "id": "render",
+   "lane": "tools",
+   "type": "backend",
+   "icon": "terminal",
+   "label": "render-templates.sh",
+   "sublabel": "jq-only, install-map driven",
+   "detail": "copy/copy-tree (stack/ → byte-identical, class generic); render (templates/ → {{NAME}} substitution to a fixpoint; resolution order: -Values > comment default > defaults.json); the project manifest is rendered last ({{STACK_NAME}}, {{STACK_VERSION}}, {{GENERATED_FILES}}).",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/scripts/render-templates.sh",
+     "line": 61,
+     "label": "CLI flags"
+    },
+    {
+     "path": "skills/vibe-stack-init/references/install-map.json",
+     "line": 1,
+     "label": "install map"
+    }
+   ]
+  },
+  {
+   "id": "abort",
+   "lane": "guards",
+   "type": "security",
+   "icon": "stop",
+   "label": "Render aborts",
+   "sublabel": "exit 1, writes NOTHING",
+   "detail": "Unresolved {{PLACEHOLDER}} → exit 1 with the unresolved list and nothing written (-DryRun validates without writing). Every rendered *.sh must pass bash -n. Re-init without -Force aborts. JSON inputs are parsed strictly (control chars, NUL bytes rejected)."
+  },
+  {
+   "id": "written",
+   "lane": "project",
+   "type": "cloud",
+   "icon": "doc",
+   "label": "What gets written",
+   "sublabel": "138 files (defaults)",
+   "detail": "AGENTS.md + CONSTRAINTS.md (rendered from templates); .vibe/skills/ (71 process skills, byte-identical from stack/); .vibe/agents/ (6 personas: .md + .toml profiles); .vibe/references/ (workflow docs + checklists); .vibe/hooks/ + hooks.toml (session-context, guard-shell, guard-shell-audit, guard-file-write, guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer); .vibe/manifest.json (sha256 of every file, generated last); test/vibe-config.tests.sh (guard tests).",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/references/install-map.json",
+     "line": 1,
+     "label": "install map targets"
+    },
+    {
+     "path": "templates/hooks/hooks.toml.template",
+     "line": 19,
+     "label": "rendered hook entries"
+    }
+   ]
+  },
+  {
+   "id": "selfcheck",
+   "lane": "skill",
+   "type": "backend",
+   "icon": "eye",
+   "label": "Self-check",
+   "sublabel": "grep + tests + smoke hook",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 155,
+     "label": "step 6 self-check"
+    }
+   ]
+  },
+  {
+   "id": "report",
+   "lane": "human",
+   "type": "backend",
+   "icon": "success",
+   "label": "Report to user",
+   "sublabel": "summary + counts",
+   "detail": "Template-rendered files are project-owned — vibe-stack-update never overwrites them.",
+   "sources": [
+    {
+     "path": "skills/vibe-stack-init/SKILL.md",
+     "line": 168,
+     "label": "step 7 report"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "e0",
+   "from": "invoke",
+   "to": "prereq"
+  },
+  {
+   "id": "e1",
+   "from": "prereq",
+   "to": "prereqstop",
+   "label": "missing",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e2",
+   "from": "prereq",
+   "to": "safety",
+   "label": "ok",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e3",
+   "from": "safety",
+   "to": "stopinit",
+   "label": "already init",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e4",
+   "from": "safety",
+   "to": "analyze",
+   "label": "adopt case",
+   "variant": "dashed"
+  },
+  {
+   "id": "e5",
+   "from": "safety",
+   "to": "interview",
+   "label": "fresh init"
+  },
+  {
+   "id": "e6",
+   "from": "analyze",
+   "to": "adopt",
+   "label": "report"
+  },
+  {
+   "id": "e7",
+   "from": "adopt",
+   "to": "interview",
+   "label": "strategy",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e8",
+   "from": "interview",
+   "to": "repoanalysis",
+   "label": "answers"
+  },
+  {
+   "id": "e9",
+   "from": "repoanalysis",
+   "to": "values",
+   "label": "detected"
+  },
+  {
+   "id": "e10",
+   "from": "values",
+   "to": "render",
+   "label": "ready",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e11",
+   "from": "render",
+   "to": "written",
+   "label": "exit 0",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e12",
+   "from": "render",
+   "to": "abort",
+   "label": "abort rules",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e13",
+   "from": "written",
+   "to": "selfcheck"
+  },
+  {
+   "id": "e14",
+   "from": "selfcheck",
+   "to": "report",
+   "label": "clean",
+   "variant": "emphasis"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Render engine safety guards",
+   "items": [
+    "Unresolved {{PLACEHOLDER}} aborts with exit 1 and writes NOTHING — -DryRun validates without writing",
+    "Every rendered *.sh must pass bash -n (a broken shell aborts the render)",
+    "Re-init protection: refuses without -Force when AGENTS.md or .vibe/ exists",
+    "jq-only engine (awk eliminated, 0.7.0); JSON inputs parsed strictly — control chars and NUL bytes rejected"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "What gets written (defaults-only render: 138 files)",
+   "items": [
+    "AGENTS.md + CONSTRAINTS.md — rendered from templates/",
+    ".vibe/skills/ — 71 process skills, byte-identical from stack/ (class generic)",
+    ".vibe/agents/ — 6 personas (.md + .toml); .vibe/references/; .vibe/hooks/ + hooks.toml — all 7 hooks",
+    ".vibe/manifest.json — sha256 + class per file, generated last; test/vibe-config.tests.sh — guard tests"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Adopt mode (existing hand-written AGENTS.md)",
+   "items": [
+    "extend (-Adopt): existing AGENTS.md stays byte-identical, recorded as class template — update never overwrites it",
+    "the stack-rendered template lands at .vibe/references/agents-md.stack-rendered.md as a merge reference",
+    "rewrite (-Force): AGENTS.md replaced by the rendered template, recoverable via git show HEAD:AGENTS.md"
+   ]
+  }
+ ]
+}
