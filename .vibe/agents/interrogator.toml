@@ -10,9 +10,9 @@
 
 agent_type = "subagent"
 display_name = "Interrogator"
-description = "Adversary seat for adversarial review: tries to break a change or design and reports only findings proven by a run against the real code. Report-only: cannot edit files. Pinned to zai-glm-5-3-flash at high thinking."
+description = "Adversary seat for adversarial review: tries to break a change or design and reports only findings proven by a run against the real code. Report-only: cannot edit files. Pinned to deepseek-v4-1-flash-1017 at high thinking."
 
-active_model = "zai-glm-5-3-flash"
+active_model = "deepseek-v4-1-flash-1017"
 thinking = "high"
 
 instructions = """
