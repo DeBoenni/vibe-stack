@@ -24,6 +24,10 @@
 # on the ALLOW path of the command-shaped rules below, a prove-it-or-allow stage
 # denies only PROVEN literal cwd-anchored write targets into the configured
 # read-only dirs (READONLY_DIR_LIST). ANY ambiguity allows the whole command.
+# A word-starting '#' truncates the command at bash comment semantics before
+# segmentation (pre-PR fix B): a trailing comment cannot hide a write target,
+# and a comment-swallowed segment is never resurrected; a mid-word '#' is not
+# a comment.
 # Accepted residuals — all ALLOW, documented per ADR-011 D3/D8; no shell-write
 # enforcement claim beyond these literal shapes (ADR-009 D5 + ADR-011 D8): quoted
 # targets, $ substitution, backticks, backslash spellings (unquoted backslash is
@@ -207,6 +211,23 @@ oe_flag_ok() {
         *) return 1 ;;
     esac
 }
+
+# Pre-PR fix B (cp trailing-comment FN): bash comment semantics — a '#' that
+# STARTS a word runs to end of line and swallows everything after it, including
+# segment separators ('echo hi # c; cp a references/x' executes only 'echo hi').
+# Truncate the command string at the first word-boundary '#' (start of string or
+# preceded by [[:space:];&|()]) BEFORE the segment split, so no per-segment view
+# can resurrect a swallowed segment. A mid-word '#' (references/x#done) is NOT a
+# comment and is left alone. Option E stage only — the ERE rules above keep
+# their documented L-21 residuals. The match pattern travels in a variable:
+# written literally inside [[ ]], the ; & | class members parse as operators.
+oe_comment_pat='*[[:space:];&|()]#*'
+if [[ $cmd == \#* ]]; then
+    cmd=''
+elif [[ $cmd == $oe_comment_pat ]]; then
+    cmd=${cmd%%[[:space:];&|()]#*}
+fi
+[[ -n $cmd ]] || oe_allow
 
 # Segment on [;&|]. The guards above exclude quotes, backslashes, $ and backticks
 # — the shapes that can disguise a separator or a verb — so a proven segment
