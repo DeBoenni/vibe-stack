@@ -1,27 +1,40 @@
 # Plan: making vibe-stack public
 
-> **Status: draft (2026-12-20).** This plan lives in `docs/plans/`, which is tracked and public
+> **Status: draft (2026-12-20; state re-verified 2026-12-24 on `dev` @ e5a9bf6).** This plan lives
+> in `docs/plans/`, which is tracked and public
 > like the rest of the repo (decision 2) — mark it executed once the repo is public.
 
-## 1. Current state (verified)
+## 1. Current state (verified 2026-12-24, on `dev` @ e5a9bf6)
 
-- Remote `github.com/DeBoenni/vibe-stack` exists and is **private** (unauthenticated API
+- Remote `github.com/DeBoenni/vibe-stack` exists and is still **private** (unauthenticated API
   returns 404). Going public = flip visibility, no new repo needed.
-- Branches: `main` is a 3-file stub (`.gitignore`, `LICENSE`, `README.md`); `dev` carries the
-  full stack — 171 tracked files, 46 commits, version 0.4.0 (unreleased in CHANGELOG).
-- `references/` is fully gitignored (`/references/` in `.gitignore`): the prior-project-vibe export,
-  vendored `agent-skills`, vendored `pstack`. Never tracked, never pushed. Working tree is
-  clean; nothing else untracked.
-- Secret scan over **all** history (api keys, tokens, private keys, AWS keys): clean — the only
-  matches are docs *about* secret handling.
-- Git author email `<author.mail>` is in commit history (one commit has an empty
-  email). GitHub shows author emails on public repos unless commits use the noreply address.
-- 14 tracked files mention "a prior private project" by name; `test/templates.tests.ps1` additionally bans
-  a prior private project-internal terms (`iText`, `Notenzeugnis`, `ImportExcel`, `AcroForm`, `vendored-NuGet`)
-  in rendered output — that list itself reveals what a prior private project does.
-- `docs/ai-system-visualization-i18n.html` references `docs/graphs/` (does not exist) and
-  `graphify-out/` (not gitignored — session artifacts could show up as untracked).
-- Repo-side tests (`test/run-tests.ps1`, PowerShell) are the guard for the stack itself.
+- Branches: `main` is still a 3-file stub (`.gitignore`, `LICENSE`, `README.md`); `dev` carries
+  the full stack — 392 tracked files, 240 commits, in sync with `origin/dev`. **No tags exist
+  yet** — no release was ever tagged.
+- Version 0.7.0 is the current release (`plugin.json` and `stack/manifest.json` agree; the
+  CHANGELOG "Unreleased" section is empty). The first public version is still planned as 1.0.0
+  (decision 5).
+- `references/` and `floorplan/` are fully ignored via their own nested `.gitignore` (`*` inside
+  the dir); the root `.gitignore` now also covers `/graphify-out/`, `*.log`, `/.audit/`, `/out/`
+  and data/secret file classes. Working tree is clean; nothing untracked outside ignored dirs.
+- Secret scan over **all** history re-run 2026-12-24 (AWS keys, private keys, `ghp_` tokens,
+  Slack tokens, `sk-` keys): clean — no matches.
+- Git author emails: **all 240 commits already use GitHub noreply addresses** (238
+  `DeBoenni@users.noreply.github.com`, 2 of the ID-based form); no empty emails. The Gate 4
+  history rewrite is therefore moot — only the GitHub "Block command line pushes that expose my
+  email" setting and `user.email` for future commits remain.
+- 17 tracked files mention "a prior private project" by name (14 at draft time); the banned-terms list
+  (`iText`, `Notenzeugnis`, `ImportExcel`, `AcroForm`, `vendored-NuGet`) now lives in
+  `test/templates-11-default-render.tests.ps1` (the old `test/templates.tests.ps1` was split into
+  numbered group files). "a prior private project" appears in 17 historical commits, so Gate 3's
+  `git filter-repo` pass over history is still required.
+- `docs/visualization/ai-system-visualization-i18n.html` still references `docs/graphs/` (does not
+  exist; 5 mentions) and `graphify-out/` (now gitignored; 4 mentions).
+- `docs/` additionally contains `release-package.md` (release-zip distribution, decision 8),
+  `ideas/` and `visualization/`.
+- Repo-side tests: `test/run-tests.ps1` (pwsh 7+, dependency-free runner over the
+  `test/*.tests.ps1` group files) plus `bash test/vibe-config.tests.sh` (15 guard tests, currently
+  passing).
 
 ## 2. Branch model: what lives on main vs dev
 
@@ -63,16 +76,16 @@ tree, and why Gate 4 rewrites author emails before the first public push.
    `~/.vibe/plugins/vibe-stack`), so users never copy single skills around — the engine
    self-locates the stack root.
 4. **Gate 3:** scrub a prior private project mentions (decided) — in the working tree **and in history**, since
-   dev's full history is pushed: replace names in the 14 tracked files with "a prior private
-   project", move the banned-terms list out of `test/templates.tests.ps1` (e.g. read it from a
-   gitignored file), and run `git filter-repo --replace-text` over all branches so no historical
-   revision keeps the old names.
-5. **Gate 4:** hygiene — add `graphify-out/`, `*.log` to `.gitignore`; fix/remove the dangling
-   `docs/graphs/` reference in the HTML; email strategy: set `user.email` to the GitHub noreply
-   address for future commits, enable "Block command line pushes that expose my email" in
-   GitHub settings; optionally rewrite history with `git filter-repo` to replace
-   `<author.mail>` (cheap now at 46 commits — do it **before** the first public
-   push if wanted, it is impossible-ish afterwards).
+   dev's full history is pushed: replace names in the 17 tracked files with "a prior private
+   project", move the banned-terms list out of `test/templates-11-default-render.tests.ps1` (e.g.
+   read it from a gitignored file), and run `git filter-repo --replace-text` over all branches so
+   no historical revision keeps the old names.
+5. **Gate 4:** hygiene — fix/remove the dangling `docs/graphs/` reference in
+   `docs/visualization/ai-system-visualization-i18n.html`; set `user.email` to the GitHub noreply
+   address for future commits and enable "Block command line pushes that expose my email" in
+   GitHub settings. Already done (verified 2026-12-24, §1): the `.gitignore` additions
+   (`graphify-out/`, `*.log`) and the email history — all 240 commits already use noreply
+   addresses, so no `git filter-repo` mail rewrite is needed.
 6. **Gate 5:** community files, split (decision 7): land `SECURITY.md` (private vulnerability
    reporting) and `.github/workflows/ci.yml` (ubuntu-latest + pwsh, runs `test/run-tests.ps1`)
    **before the visibility flip**; defer issue/PR templates and `CONTRIBUTING.md` until external
@@ -104,10 +117,11 @@ and force-push, then contact GitHub support to purge cached views.
 3. **`dev` branch:** pushed to the public repo together with `main` (changed 2026-12-20; was:
    keep local / private mirror). Everything tracked on dev, and its whole commit history, is
    therefore public.
-4. **Git email:** history rewritten to the GitHub noreply address with `git filter-repo` before
-   the first public push; noreply also set for all future commits (Gate 4).
+4. **Git email:** all 240 commits already use the GitHub noreply address (verified 2026-12-24,
+   §1) — no history rewrite needed; noreply is also set for all future commits plus GitHub's
+   "block pushes that expose my email" setting (Gate 4).
 5. **First public version:** 1.0.0, released only after Gate 1 (a prior private project + other real projects
-   pass init/update/guard tests on dev). 0.4.0 stays internal on dev.
+   pass init/update/guard tests on dev). 0.7.0 is the current release on dev.
 6. **Gate 10 dropped (2026-12-24):** announcement is ad hoc (README badge, community posts),
    not a gate in the sequence.
 7. **Gate 5 split (2026-12-24):** `SECURITY.md` + CI workflow land before the public flip;
