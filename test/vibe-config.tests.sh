@@ -110,7 +110,11 @@ fi
 # AGENTS.md knowledge map: every repo-relative backticked path exists (or is an ephemeral dir)
 agentsMd=$repoRoot/AGENTS.md
 if [[ -f $agentsMd ]]; then
-    IFS=', ' read -ra ephemeralDirs <<< 'graphify-out/'
+    # Ephemeral dirs named in AGENTS.md that are absent in fresh clones by design:
+    # graphify-out/ (root .gitignore) and references/ (gitignored vendored material,
+    # self-ignored via references/.gitignore — never tracked, never in a clone; the
+    # root .gitignore entry keeps check-ignore working in fresh clones too).
+    IFS=', ' read -ra ephemeralDirs <<< 'graphify-out/ references/'
     checked=0
     missingPaths=0
     tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
@@ -432,11 +436,37 @@ if [[ -n $fwLine ]]; then
                         if command -v cygpath >/dev/null 2>&1; then
                             winpwd=$(cygpath -w "$frun/proj" | tr '\\' '/')
                             payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "$winpwd\\${pd}\\probe.md")")
-                            out=$(cd "$frun/proj" && printf '%s' "$payload" | PWD="$winpwd" bash "$fhook" 2>/dev/null); rc=$?
-                            if [[ $rc -eq 0 ]] && is_deny "$out"; then
-                                ok "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES"
+                            # Precondition probe: bash re-validates an inherited PWD at
+                            # startup and resets it when it does not stat-match the cwd.
+                            # On host layouts where the temp dir is a logical mount
+                            # (/tmp), the reset PWD matches neither provable form and
+                            # normalize_path fails toward ALLOW there BY DESIGN (lib.sh
+                            # comment) — skip loudly instead of failing on layouts we
+                            # cannot control (same pattern as the jq precondition pins).
+                            cwdform=$(cd "$frun/proj" && PWD="$winpwd" bash -c 'case $PWD in /[A-Za-z]/*|[A-Za-z]:/*) echo provable;; *) echo unprovable;; esac')
+                            if [[ $cwdform == provable ]]; then
+                                out=$(cd "$frun/proj" && printf '%s' "$payload" | PWD="$winpwd" bash "$fhook" 2>/dev/null); rc=$?
+                                if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                                    ok "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES"
+                                else
+                                    bad "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES" "rc=$rc out=$out"
+                                fi
                             else
-                                bad "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES" "rc=$rc out=$out"
+                                echo "note: precondition-fail=cwd-form-unprovable — Windows-form cwd scenario skipped on this host layout (hook fails toward ALLOW there by design)"
+                            fi
+                            # Physical MSYS cwd (/x/...) with the same Windows-absolute
+                            # input: normalize_path converts the drive form to /x/ form,
+                            # so this DENIES on every cygpath host regardless of mount
+                            # layout — keeps drive-absolute coverage when the scenario
+                            # above is skipped. Drive letter lowercased with builtins
+                            # (cygpath -u could return the logical mount form).
+                            drive=${winpwd:0:1}
+                            physpwd="/${drive,,}${winpwd:2}"
+                            out=$(cd "$physpwd" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                            if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                                ok "file-write dir '$pd': Windows-absolute write under a physical MSYS cwd DENIES"
+                            else
+                                bad "file-write dir '$pd': Windows-absolute write under a physical MSYS cwd DENIES" "rc=$rc out=$out"
                             fi
                         fi
                         ;;
