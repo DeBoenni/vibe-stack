@@ -20,23 +20,35 @@ the setup breaks.
 ## Installation
 
 vibe-stack installs as a user-level Vibe plugin. The whole folder structure travels together,
-so the skills resolve `stack/` and `templates/` relative to themselves.
+so the skills resolve `stack/` and `templates/` relative to themselves. Two ways to get the
+plugin folder in place:
 
-1. Clone the repository into the plugin directory:
+**Recommended: the release zip.** Every GitHub release carries a minimal package,
+`vibe-stack-<version>.zip`, built by the release workflow. It contains only the runtime files
+(`skills/`, `stack/`, `templates/`, `plugin.json`, README, CHANGELOG, LICENSE). Download it
+from the [releases page](https://github.com/DeBoenni/vibe-stack/releases) and unzip it into
+`~/.vibe/plugins/`, so the plugin folder is `~/.vibe/plugins/vibe-stack/`.
 
-   ```sh
-   git clone https://github.com/DeBoenni/vibe-stack ~/.vibe/plugins/vibe-stack
-   ```
+**Alternative: clone the repository.** This gets the full source tree, including docs and
+tests, and tracks the latest state between releases:
 
-2. Reload plugins in Vibe with `/reload-plugins`. The skills appear as
+```sh
+git clone https://github.com/DeBoenni/vibe-stack ~/.vibe/plugins/vibe-stack
+```
+
+Then, either way:
+
+1. Reload plugins in Vibe with `/reload-plugins`. The skills appear as
    `/vibe-stack:vibe-stack-init` and `/vibe-stack:vibe-stack-update`, available in every
    project.
-
-3. Run `/vibe-stack:vibe-stack-init` in a project to set it up, and
+2. Run `/vibe-stack:vibe-stack-init` in a project to set it up, and
    `/vibe-stack:vibe-stack-update` to refresh it later.
 
-Update the stack itself with `git pull` inside `~/.vibe/plugins/vibe-stack`. Do not copy the
-meta skills alone into `~/.vibe/skills/`; they need their sibling directories.
+To update the stack itself, `git pull` inside `~/.vibe/plugins/vibe-stack` (clone install) or
+unzip a newer release zip over the plugin folder (zip install), then run
+`/vibe-stack:vibe-stack-update` in your projects. Do not copy the meta skills alone into
+`~/.vibe/skills/`; they need their sibling directories. Background:
+[docs/release-package.md](docs/release-package.md).
 
 Requirements: bash >= 5.2 and jq where Vibe runs sessions (Git Bash on Windows, bash on
 Linux/macOS). The repo's own tooling needs PowerShell 7. Details:
