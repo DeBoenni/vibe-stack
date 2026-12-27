@@ -8,26 +8,130 @@ $s6c = Join-Path ([System.IO.Path]::GetTempPath()) "vibe-stack-s6c-$([guid]::New
 New-Item -ItemType Directory -Path $s6c | Out-Null
 
 try {
-    Test-Case 'L-8 coverage: rendered Run-Fast-Checks is silent on the stub default, surfaces a failing check, silent on success (exit 0)' {
+    Test-Case 'L-8 coverage: rendered Run-Fast-Checks is silent on the stub default, denies a failing check, silent on success (exit 0)' {
         # Coverage for L-8. Default render keeps the stub FAST_CHECK_COMMAND (prints a
         # 'not configured' notice and exits 0 — the hook stays silent); a failing command
-        # must surface a system_message; a passing command stays silent. Exit 0 always
-        # (fail-open contract).
+        # must surface a DENY (post_agent injects a deny as a retry message, Phase 5 /
+        # D10); a passing command stays silent. Exit 0 always (fail-open contract).
+        # All invocations run with -cwd inside the rendered project dir: a temp dir is
+        # NOT a git work tree, so the clean-tree skip fails open toward running the
+        # check regardless of the repo's own dirty state (the pwsh cwd is the repo root).
         $r = Render-S6cFull 'l8-fastcheck-default'
         Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
-        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}'
+        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}' -cwd $r.Proj
         Assert-Equal 0 $h.Exit 'hook must exit 0'
         Assert-True ([string]::IsNullOrWhiteSpace($h.Out)) "the stub default must stay silent, got: $($h.Out)"
         $r = Render-S6cFull 'l8-fastcheck-fail' @{ FAST_CHECK_COMMAND = 'exit 3' }
         Assert-Equal 0 $r.Exit "re-render with FAST_CHECK_COMMAND=exit 3 must succeed. output: $(Limit-S6cOut $r.Out)"
-        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}'
+        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}' -cwd $r.Proj
         Assert-Equal 0 $h.Exit 'hook must exit 0 even when the check fails (fail-open)'
-        Assert-True ($h.Out -match '"system_message"') "a failing fast check must surface a system_message, got: $($h.Out)"
+        Assert-True ($h.Out -match '"decision"\s*:\s*"deny"') "a failing fast check must emit a deny (retry message), got: $($h.Out)"
+        Assert-False ($h.Out -match '"system_message"') "a hard failure denies; it must not also emit a system_message (one JSON answer per run), got: $($h.Out)"
         $r = Render-S6cFull 'l8-fastcheck-ok' @{ FAST_CHECK_COMMAND = 'echo ok' }
         Assert-Equal 0 $r.Exit "re-render with FAST_CHECK_COMMAND=echo ok must succeed. output: $(Limit-S6cOut $r.Out)"
-        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}'
+        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}' -cwd $r.Proj
         Assert-Equal 0 $h.Exit 'hook must exit 0'
         Assert-True ([string]::IsNullOrWhiteSpace($h.Out)) "a passing fast check must stay silent, got: $($h.Out)"
+    }
+
+    # ---- Phase 5 (D10): run-fast-checks trigger + guards -------------------------------
+
+    Test-Case 'Phase 5: clean work tree skips silently (check provably never runs); a dirty tree runs it and denies on failure' {
+        # The clean-tree skip keys off the hook cwd, so the pin builds a REAL git work
+        # tree in temp: clean -> silent exit 0 with the check never running (marker
+        # absent); one untracked file -> the check runs (marker written) and its failure
+        # denies. Payload '{}' is the post_agent shape (no tool_input.file_path).
+        $gitrepo = Join-Path $s6c 'p5-cleantree'
+        New-Item -ItemType Directory -Path $gitrepo -Force | Out-Null
+        Push-Location $gitrepo
+        try {
+            $null = Invoke-BashArgs @('-c', 'git init -q -b main . && git config user.email t@example.com && git config user.name t && printf "x\n" > f.txt && git add f.txt && git commit -qm init') 2>&1 | Out-String
+            Assert-Equal 0 $LASTEXITCODE 'git work-tree setup must succeed'
+        } finally { Pop-Location }
+        $r = Render-S6cFull 'p5-cleantree-render' @{ FAST_CHECK_COMMAND = 'echo ran > marker-ran; exit 3' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $marker = Join-Path $gitrepo 'marker-ran'
+        $h = Invoke-S6cHook $hook '{}' -cwd $gitrepo
+        Assert-Equal 0 $h.Exit 'hook must exit 0 on the clean-tree skip'
+        Assert-True ([string]::IsNullOrWhiteSpace($h.Out)) "a clean tree must skip silently, got: $($h.Out)"
+        Assert-False (Test-Path -LiteralPath $marker) 'the check must provably never run on a clean tree (marker absent)'
+        Write-S6cText (Join-Path $gitrepo 'dirty.txt') 'dirty'
+        $h = Invoke-S6cHook $hook '{}' -cwd $gitrepo
+        Assert-Equal 0 $h.Exit 'hook must exit 0 on a dirty tree'
+        Assert-True (Test-Path -LiteralPath $marker) 'a dirty tree (untracked file) must run the check (marker written)'
+        Assert-True ($h.Out -match '"decision"\s*:\s*"deny"') "the failing check on a dirty tree must deny, got: $($h.Out)"
+    }
+
+    Test-Case 'Phase 5: the watchdog caps a slow FAST_CHECK_COMMAND (warn-only sysmsg, exit 0, well under the natural runtime)' {
+        # FAST_CHECK_COMMAND='sleep 5' with a rendered 1s cap: the hook must kill the
+        # check, emit a warning system_message (a slow check is not a failing check —
+        # never a deny), exit 0, and finish well under the natural 5s.
+        $r = Render-S6cFull 'p5-watchdog' @{ FAST_CHECK_COMMAND = 'sleep 5'; FAST_CHECK_TIMEOUT_SECONDS = '1' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $h = Invoke-S6cHook (Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh') '{}' -cwd $r.Proj
+        $sw.Stop()
+        Assert-Equal 0 $h.Exit 'hook must exit 0 when the watchdog fires (fail-open)'
+        Assert-True ($h.Out -match '"system_message"') "a watchdog exceed must warn via system_message, got: $($h.Out)"
+        Assert-False ($h.Out -match '"decision"\s*:\s*"deny"') "a slow check is not a failing check — the watchdog must not deny, got: $($h.Out)"
+        Assert-True ($sw.Elapsed.TotalSeconds -lt 4) "the watchdog must kill well under the natural 5s runtime, took $([math]::Round($sw.Elapsed.TotalSeconds, 2))s"
+    }
+
+    Test-Case 'Phase 5: post_tool path filter skips listed patterns silently and runs non-matching paths' {
+        # Payload shape keys the behavior: tool_input.file_path present = post_tool
+        # invocation. A path matching the rendered FAST_CHECK_SKIP_PATHS glob list skips
+        # silently (check provably never runs); a non-matching path runs it. Each
+        # invocation uses its own cwd subdir so the debounce keys are independent.
+        $counter = Join-Path $s6c 'p5-filter-count.txt'
+        $counterBash = ConvertTo-BashPath $counter
+        $r = Render-S6cFull 'p5-filter' @{ FAST_CHECK_COMMAND = "echo ran >> '$counterBash'"; FAST_CHECK_SKIP_PATHS = '*.md' }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $da = Join-Path $r.Proj 'da'; $db = Join-Path $r.Proj 'db'
+        New-Item -ItemType Directory -Path $da, $db -Force | Out-Null
+        $h1 = Invoke-S6cHook $hook '{"tool_input":{"file_path":"notes.md"}}' -cwd $da
+        Assert-Equal 0 $h1.Exit 'hook must exit 0 on a filtered path'
+        Assert-True ([string]::IsNullOrWhiteSpace($h1.Out)) "a filtered path must skip silently, got: $($h1.Out)"
+        Assert-False (Test-Path -LiteralPath $counter) 'a filtered path must provably not run the check (counter absent)'
+        $h2 = Invoke-S6cHook $hook '{"tool_input":{"file_path":"src/code.ts"}}' -cwd $db
+        Assert-Equal 0 $h2.Exit 'hook must exit 0 on a non-matching path'
+        Assert-True ([string]::IsNullOrWhiteSpace($h2.Out)) "a passing check stays silent, got: $($h2.Out)"
+        Assert-True (Test-Path -LiteralPath $counter) 'a non-matching path must run the check (counter written)'
+        Assert-Equal 1 @(Get-Content -LiteralPath $counter).Count 'the check must run exactly once for the non-matching path'
+    }
+
+    Test-Case 'Phase 5: post_tool debounce coalesces rapid invocations (the check runs exactly once)' {
+        # Two rapid post_tool invocations from the same cwd (same debounce key) inside
+        # the coalesce window: the second is coalesced — the counter proves the check
+        # ran exactly once. The cwd is a GUID-unique temp subdir, so no state from
+        # earlier test runs can interfere.
+        $counter = Join-Path $s6c 'p5-debounce-count.txt'
+        $counterBash = ConvertTo-BashPath $counter
+        $r = Render-S6cFull 'p5-debounce' @{ FAST_CHECK_COMMAND = "echo ran >> '$counterBash'" }
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $hook = Join-Path $r.Proj '.vibe/hooks/Run-Fast-Checks.sh'
+        $dc = Join-Path $r.Proj 'dc'
+        New-Item -ItemType Directory -Path $dc -Force | Out-Null
+        $h1 = Invoke-S6cHook $hook '{"tool_input":{"file_path":"src/a.ts"}}' -cwd $dc
+        $h2 = Invoke-S6cHook $hook '{"tool_input":{"file_path":"src/b.ts"}}' -cwd $dc
+        Assert-Equal 0 $h1.Exit 'first invocation must exit 0'
+        Assert-Equal 0 $h2.Exit 'coalesced invocation must exit 0'
+        Assert-True ([string]::IsNullOrWhiteSpace($h2.Out)) "the coalesced invocation must stay silent, got: $($h2.Out)"
+        Assert-True (Test-Path -LiteralPath $counter) 'the first invocation must run the check'
+        Assert-Equal 1 @(Get-Content -LiteralPath $counter).Count "debounce must coalesce the second invocation (counter lines), got: $((Get-Content -LiteralPath $counter) -join ',')"
+    }
+
+    Test-Case 'Phase 5: rendered hooks.toml triggers run-fast-checks as post_agent match main with a commented post_tool alternative' {
+        # Human decision 2026-12-26 (open question 6): both triggers offered, post_agent
+        # the default. The active entry must be post_agent/main; the post_tool
+        # alternative must be present but commented out, with swap instructions.
+        $r = Render-S6cFull 'p5-hookstoml'
+        Assert-Equal 0 $r.Exit "render exit. output: $(Limit-S6cOut $r.Out)"
+        $toml = Get-Content -LiteralPath (Join-Path $r.Proj '.vibe/hooks.toml') -Raw
+        Assert-True ($toml -match 'name = "run-fast-checks"\r?\ntype = "post_agent"\r?\nmatch = "main"') "the active run-fast-checks entry must be post_agent match main, got: $toml"
+        Assert-True ($toml -match '# type = "post_tool"') 'the post_tool alternative must be offered commented out'
+        Assert-True ($toml -match '# match = "re:write_file\|edit"') 'the commented alternative must keep the per-edit match'
     }
 
     Test-Case 'L-8 coverage: rendered Run-Tests-After-Test-Engineer always emits a system_message with the suite outcome (exit 0)' {

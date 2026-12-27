@@ -234,11 +234,19 @@ function Render-S6cFull([string]$Name, [hashtable]$Values) {
     return @{ Proj = $proj; Out = $out; Exit = $code }
 }
 
-function Invoke-S6cHook([string]$Hook, [string]$Payload) {
+function Invoke-S6cHook([string]$Hook, [string]$Payload, [string]$cwd) {
     # Pipe the payload straight into the native bash (stdin does not flow through a pwsh
-    # function). Returns @{ Out; Exit }.
-    $out = $Payload | & $script:Bash (ConvertTo-BashPath $Hook) 2>$null | Out-String
-    $code = $LASTEXITCODE
+    # function). Returns @{ Out; Exit }. The optional -cwd runs the hook from that
+    # directory (Push-Location for the duration): hooks whose behavior derives from the
+    # cwd (Run-Fast-Checks' clean-tree skip and debounce key) need a deterministic cwd
+    # in pins — the pwsh cwd during tests is the repo root, a dirty git work tree.
+    if ($cwd) { Push-Location $cwd }
+    try {
+        $out = $Payload | & $script:Bash (ConvertTo-BashPath $Hook) 2>$null | Out-String
+        $code = $LASTEXITCODE
+    } finally {
+        if ($cwd) { Pop-Location }
+    }
     return @{ Out = $out; Exit = $code }
 }
 
