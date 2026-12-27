@@ -140,8 +140,8 @@ Examples (triggers abridged from the skills' own frontmatter in `stack/skills/`)
   - `guard-shell` / `guard-git-commit-push` (`pre_tool` on the shell tools): deny forbidden
     commands, forbidden staged files and pushes to the default branch — the agent sees
     `Tool '…' was denied by hook '…': <reason>` (deny smoke-tested in scenario 3).
-    `guard-shell` also denies proven literal shell write targets into protected dirs
-    (the option E prove-it-or-allow stage).
+    Shell writes into protected dirs are a documented residual (ADR-014) — logged by
+    `guard-shell-audit`, not denied by `guard-shell`.
   - `guard-file-write` (`pre_tool` on `write_file`/`edit`): denies writes into protected
     read-only dirs by path identity — the primary protected-dir enforcement.
   - `guard-shell-audit` (`post_tool` on the shell tools): logs shell commands mentioning a

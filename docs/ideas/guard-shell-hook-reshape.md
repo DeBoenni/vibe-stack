@@ -7,7 +7,10 @@
 > re-baselined on mainline. Protected-dir enforcement itself moves to a file-tool pre_tool
 > hook (option D) as the primary mechanism, with a conservative prove-it-or-allow shell rule
 > as a gated experiment (option E) and a log-only audit hook (option G) — not to harness
-> config alone as this idea assumed. **Correction:** the artefact table below was measured on
+> config alone as this idea assumed. **Update 2026-12-27: option E was removed again
+> ([ADR-014](../adr/ADR-014-option-e-shell-rule-removed.md), commit `4184a17`)** — this
+> idea's target shape (the table below) is the final state; the shell guard carries
+> command-shaped catastrophic rules only. **Correction:** the artefact table below was measured on
 > the abandoned branch and does not match mainline (template 127 lines, lib.sh 177 lines,
 > already jq-only, single textual shape); the plan carries the corrected numbers and the
 > shrunk multi-file cut (`PROTECTED_DIR_LIST` is re-pointed, not retired). The record below

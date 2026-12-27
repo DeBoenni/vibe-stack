@@ -171,39 +171,37 @@ obfuscation classes:
   --name-only -z`), so non-ASCII names reach the forbidden patterns unquoted instead of
   the quotePath-mangled `"d\303\241ta.log"` form whose trailing quote defeated `$` anchors.
 
-Protected-dir enforcement has two layers (ADR-011 D1/D3, plan Phase 4). The
+Protected-dir enforcement has two layers (ADR-011 D1/D4, amended by ADR-014). The
 `Guard-File-Write` file-tool hook (`pre_tool` on `write_file`/`edit`, deciding by path
-identity from `tool_input.file_path` — ADR-011 D1) remains the PRIMARY enforcement.
-Since Phase 4 the shell guard `guard-shell` additionally carries the option E
-prove-it-or-allow stage on the ALLOW path of its command-shaped rules (the
-catastrophic ERE rules — force-push, root deletes, `eval`/`iex`, the project's
-forbidden-command rules, plus the git guard's push-to-default-branch,
-refspec-less-push and forbidden-staged-file rules — still take precedence and exit
-first). Option E denies only PROVEN literal cwd-anchored write targets into the
-configured read-only dirs (`READONLY_DIR_LIST`): `cp`/`copy` (last operand or
-`-t`/`--target-directory` value), `mv`/`rm`/`tee` (any non-flag operand) and `echo`
-with a spaced redirect (`>`, `>>`, `2>`, `2>>`, `&>`, `&>>`). ANY ambiguity allows
-the whole command — quotes, `$`, backticks, backslashes, `cd` segments,
-path-qualified or unknown/wrapper verbs, attached redirect forms, and flag tokens
-outside the per-verb no-value allowlists (exhaustive class list in the
-`Guard-Shell-Command.sh` template header) — with a 262144-character cap
-(skip-on-cap) and a degenerate-list canary (entries that fail normalization or
-resolve to the filesystem root or the hook cwd are skipped with a loud warning; an
-all-degenerate list allows everything and says NO directory is protected; a deny
-suppresses the canary — one JSON answer per run). Reads from a protected dir ALLOW
-at every layer (read-only, not no-read). Shell-write enforcement claims are now
-permitted BECAUSE measured (ADR-009 D5 + ADR-011 D8): option E was admitted
-2026-12-26 at zero measured false positives — 85 main-config rows plus 14
-class-G rows re-measured FP=0 after the Checkpoint 4 fixes (evidence:
-`docs/plans/guard-shell-protection/optionE-probe-matrix.tsv`; plan Checkpoint 4
-notes) — with documented missed-deny residuals that fail toward ALLOW: backslash
-spellings incl. `references\/y`, non-allowlist flags and `--`, trailing `2>&1`
-redirects (`cp /tmp/x references/y 2>&1`), grep-style redirect targets
-(`grep foo references/x > references/y`), and quoted Windows-style paths. No
-enforcement claim beyond these proven literal shapes. The `Guard-Shell-Audit`
-post_tool hook still logs shell commands mentioning a protected dir (log-only,
-never denies). The pre-reshape shell-side write-target rules (ADR-007, fix slice 8)
-survive below only as marked pre-Phase-3 historical records.
+identity from `tool_input.file_path` — ADR-011 D1) remains the PRIMARY enforcement,
+denying under every approval policy. The `Guard-Shell-Audit` post_tool hook logs shell
+commands mentioning a protected dir (log-only, never denies) — real bypass data for
+human review and any future admission decision. The shell guard `guard-shell` carries
+command-shaped catastrophic rules only (force-push, root deletes, `eval`/`iex`, the
+project's forbidden-command rules — ADR-011 D2, restored to full effect by ADR-014);
+the git guard adds push-to-default-branch, refspec-less-push and forbidden-staged-file
+rules. Shell writes into protected dirs beyond those catastrophic rules are an
+ACCEPTED, DOCUMENTED RESIDUAL (ADR-011 D8): no shell-write enforcement is claimed
+until a harness sandbox backend exists and is measured — the only path to such a
+claim (ADR-009 D5). Reads from a protected dir ALLOW at every layer (read-only, not
+no-read).
+
+**Historical record — option E (plan Phase 4), removed 2026-12-27 (ADR-014, commit
+`4184a17`).** Phase 4 briefly added a prove-it-or-allow stage to the shell guard
+denying proven literal cwd-anchored write targets (`cp`/`mv`/`rm`/`tee`/`echo`
+redirects), admitted at zero measured false positives. It was removed after the
+evidence showed an arms race no text-matching rule can win: the admission evidence
+was invalidated by its own first review round (CP4 F1, mislabeled backslash rows),
+10+ patch rounds each added parser fragments (flag allowlists, shell-keyword walks,
+comment/redirect semantics) and two quadratic perf bugs, and the documented
+missed-deny residual list (quoted targets, `$`, backticks, backslash spellings,
+cd-like verbs, wrapper verbs, unknown flags) grew regardless. Bash write-target
+analysis is undecidable in general; the industry evidence (GuardFall 2026: structural
+shell-injection bypasses defeated 10 of 11 agents' command guardrails) points to
+OS-level sandboxing as the only real boundary. The probe matrix
+(`docs/plans/guard-shell-protection/optionE-probe-matrix.tsv`) is kept as annotated
+historical evidence. The pre-reshape shell-side write-target rules (ADR-007, fix
+slice 8) survive below only as marked pre-Phase-3 historical records.
 
 **Pre-Phase-3 historical record — kept for the decision trail, not current wiring.**
 The limitation below was measured on the shell guard's protected-dir ERE rules
@@ -245,19 +243,17 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   (multi-line command truncation differences) are moot for the same reason.
 - Git global options added by future git versions (the fragment tracks the measured
   version's usage line).
-- Path-deciding enforcement left the ERE matrix in the Phase 3 reshape (ADR-011 D2)
-  and partially returned to the shell guard as the option E stage (Phase 4, above):
-  the ERE rules still match no paths, and option E sees only PROVEN literal write
-  targets — every ambiguity class and missed-deny residual listed there allows, so
-  shell writes outside those literal shapes remain unseen by the shell guard (fail
-  toward ALLOW; ADR-009 D5 + ADR-011 D8 permit the enforcement claim only because
-  measured — `optionE-probe-matrix.tsv`). The ADR-007 D3 write-target rules and
-  their documented residuals describe pre-reshape wiring only (decision trail kept
+- Path-deciding enforcement left the ERE matrix in the Phase 3 reshape (ADR-011 D2);
+  the option E stage that Phase 4 briefly returned to the shell guard was removed
+  again (ADR-014, 2026-12-27) — see the historical record above. The ERE rules match
+  no paths; shell writes into protected dirs are unseen by the shell guard beyond the
+  catastrophic rules (fail toward ALLOW; ADR-009 D5 + ADR-011 D8 — no enforcement
+  claim until a measured sandbox backend exists). The ADR-007 D3 write-target rules
+  and their documented residuals describe pre-reshape wiring only (decision trail kept
   in ADR-007 D3 and in the marked historical records below). Current enforcement:
   the `Guard-File-Write` file-tool hook (primary, path identity on
-  `write_file`/`edit`) plus the shell guard's option E stage (proven literal shell
-  writes); reads from protected dirs ALLOW at every layer; `Guard-Shell-Audit` logs
-  mentions log-only. The general evasion classes above still bound the
+  `write_file`/`edit`); `Guard-Shell-Audit` logs mentions log-only; reads from
+  protected dirs ALLOW at every layer. The general evasion classes above still bound the
   command-shaped rules that remain.
 - **Pre-Phase-3 historical record (measured on the shell guard's since-removed
   protected-dir rules at HEAD `174f0bb`; quotes verbatim — not current wiring):**
