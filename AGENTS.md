@@ -27,11 +27,11 @@ vibe-stack/
   LICENSE
   plugin.json
   README.md
-  docs/  (80 files)
-  skills/  (8 files)
-  stack/  (111 files)
-  templates/  (28 files)
-  test/  (20 files)
+  docs/
+  skills/
+  stack/
+  templates/
+  test/
   references/  (gitignored vendored source material - read-only)
 ```
 
