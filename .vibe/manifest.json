@@ -32,7 +32,7 @@
     {
       "path": ".vibe/hooks/Run-Fast-Checks.sh",
       "source": "templates/hooks/Run-Fast-Checks.sh.template",
-      "sha256": "e8fc8b822f2db2da7461155f8c182975886c1cfefa43d4b192602c85a20a89de",
+      "sha256": "a0aa4c68cc639124952b32c78281b788cc9a19bd76ea6a923543c8a719893af9",
       "class": "template"
     },
     {
@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "fce9530347886a51865307b17ade6c02ebef5697373fa6f2fdc55cbf0d6b9cf6",
+      "sha256": "eb02dc6acd3bc4211c087ceb193c04d46e1fd8c0fafb351d8f6e8a301db69a81",
       "class": "template"
     },
     {
@@ -776,7 +776,7 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Command.sh",
       "source": "templates/hooks/Guard-Shell-Command.sh.template",
-      "sha256": "875110fec238b71c994e0bd97a9d8d9aa00c6959151c42f507f32c45c094b6f7",
+      "sha256": "223aa617813d3bd79e870dabc5aa327f471bd06b6500e43f48d9abb2119af12c",
       "class": "template"
     },
     {
@@ -824,7 +824,7 @@
     {
       "path": ".vibe/hooks/Guard-File-Write.sh",
       "source": "templates/hooks/Guard-File-Write.sh.template",
-      "sha256": "f9f4f8bbe26ce34db72ce2959e1e7363451395add1c9869d686ee2377fd8c1e6",
+      "sha256": "833b3148f5c690376f830677ba37228e1aacaba0d20c12e5ac6f3dafa21dbf47",
       "class": "template"
     }
   ]
