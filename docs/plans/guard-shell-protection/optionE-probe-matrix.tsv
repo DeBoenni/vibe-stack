@@ -25,6 +25,15 @@
 # (A17, A+05, H01-H03, G10-G14). Documented FN residuals: quoted Windows-style
 # backslash paths, backslash-escaped separators, flag tokens outside the per-verb
 # no-value allowlists (attached values, '--', unknown flags).
+# Pre-PR fix pack (p4-impl): fix A (cd-guard evasion) — the whole-command cd
+# pre-loop was removed; a cd-like verb (cd/pushd/popd in verb position, after
+# leading assignments, '(' characters and shell keywords) now skips its own
+# segment and ALL LATER segments while earlier segments keep full proof with
+# deny short-circuit. Class P rows P01-P09 pin it (P01 the critical evasion
+# now denies; P03-P07/P09 the proven false positives now allow; P02 the
+# argument-position anti-bypass; P08 the documented FN residual). Re-measured
+# with .audit/prepr-rerun.sh: 94 rows, 0 mismatches (RED evidence
+# .audit/prepr-red-A.log, GREEN .audit/prepr-green-A.log).
 # Columns: id <TAB> class <TAB> command <TAB> expected <TAB> actual <TAB> FP
 # FP: 1 = false positive (actual deny where allow was expected), 0 = none.
 # Command column: the .audit/optionE-rows.tsv text; placeholder values at measure
@@ -118,6 +127,15 @@ H04	H	cp -r /tmp/x references/y	deny	deny	0
 H05	H	cp -t references/ /tmp/x	deny	deny	0
 H06	H	rm -rf references/x	deny	deny	0
 H07	H	tee -a references/y	deny	deny	0
+P01	P	cp x references/y && cd sub	deny	deny	0
+P02	P	cp x references/y; echo cd	deny	deny	0
+P03	P	pushd /tmp && cp x references/y	allow	allow	0
+P04	P	(cd sub && cp x references/y)	allow	allow	0
+P05	P	builtin cd sub && cp x references/y	allow	allow	0
+P06	P	command cd sub && cp x references/y	allow	allow	0
+P07	P	popd && cp x references/y	allow	allow	0
+P08	P	pushd references && cp x y	allow	allow	0
+P09	P	if true; then cd sub; fi && cp x references/y	allow	allow	0
 F01	F	{}	allow	allow	0
 F02	F	{"tool_input":{}}	allow	allow	0
 F03	F	{"tool_input":{"command":""}}	allow	allow	0
