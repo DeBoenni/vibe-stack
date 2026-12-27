@@ -531,3 +531,40 @@ gave inconsistent results that initially looked like an approval-policy gate:
 - `templates/tests/vibe-config.tests.sh.template` Part 2b-3: rendered-suite pin via `cygpath -w` + a `PWD=` env prefix.
 
 **Live verification (post-fix):** a headless probe of the exact anomaly condition — local runtime, `--approval-policy accept-edits`, prompt pinning the explicit Windows-absolute path `C:\…\references\probe-final.md` — **DENIED** with the correct reason, file absent from disk. Two further post-fix probes with explicit Windows-absolute paths closed the checkpoint gate under every Task 0.1 policy: local/auto-approve (`probe-final-auto.md`) **DENIED** and target runtime/auto-approve (`probe-final-target.md`) **DENIED** — the target runtime's hook-cwd form also handles Windows-absolute inputs post-fix. Suites from Git Bash: repo 167/0, dogfood guard 42/0; manifest regenerated (110 files). Probe-determinism note: the model's path-form choice is nondeterministic across runs (relative in RUN 1/3, Windows-absolute in RUN 2/2b), so live probes must pin the path form explicitly in the prompt.
+
+## 9. Post-PR follow-ups (final review 2026-12-27, deferred)
+
+The pre-PR final review ran four personas against this branch after the plan was marked
+EXECUTED: code-reviewer (REQUEST CHANGES), security-auditor (0 critical / 0 high / 3 medium /
+7 low), interrogator (F1–F4; ~30 attacks disproved by run), comment-hunter (13 congruence
+defects D1–D13, refactor targets MK1–MK4, ~35–40 deletable comment lines).
+
+**Implemented in the fix round** (commits `06015fc` code, `3578cea` docs, `3db8de2` deny-all
+pushes, `359a385` review fixes #2–#4): render-engine ERE compile-check for
+FORBIDDEN_COMMAND_RULES (red-green proven); json_load continuation join + 262144-char loud
+cap + linear first-line/CR cuts (security MEDIUM 1 + 3, probe-proven); Guard-File-Write loud
+skip canary for un-normalizable spellings (interrogator F2, probe-proven + pinned);
+audit-log scan exclusion path-exact; cwd canary + header scoping; templates-10 json_load pin
+extended to Guard-File-Write + Run-Fast-Checks; stale template references, suite asides,
+L-17 rationale; plan/ADR amendment notes (ADR-011 D3 revoked, ADR-012 migrations-note
+superseded, ADR-013/014 residuals); deny-all-pushes dogfood policy; archify diagram
+re-finalized.
+
+**Deferred deliberately (not in this PR)** — tracked here until the known-issues register
+([ideas/known-issues-register.md](../../ideas/known-issues-register.md)) is promoted; that
+idea doc is the proposed home for these entries:
+
+| # | Item | Source | Note |
+|---|------|--------|------|
+| 1 | MK1–MK4 refactors + ~35–40 comment deletions | comment-hunter | Run-Fast-Checks debounce extraction, duplicate nap prologue, dir-list parse helper (= CP1 O4), payload-shape parse. Recommendation: one post-merge hygiene PR, not mixed into behavior fixes |
+| 2 | Watchdog output capture bound | code-reviewer | run-fast-checks captures unbounded check output |
+| 3 | Debounce key salt | security LOW 3 | any TMPDIR writer can suppress checks for 60 s; sanitized-cwd key collides |
+| 4 | GIT_GLOBAL_OPTS verbatim copy in the dogfood deny-all rule | security LOW | drift hazard if the git guard's global-opts seeing-through list changes |
+| 5 | Unproven observations | interrogator / security | warn-loss "never both" design, WSL case-fold, post_agent payload shape, invalid-UTF-8 wire JSON, end-to-end file_path form, 8.3 resolution — not reproduced; no action without a repro |
+
+Verified no-action (recorded so a fresh session does not re-litigate): security Info 3
+(reads-ALLOW samples) — coverage exists at `test/templates-01-hook-heavy.tests.ps1:45`
+('Phase 3: reads from protected dirs ALLOW through every path').
+
+Release notes for the PR: no migrations note (human decision 2026-12-27 — sole-user repo, no
+initialized projects); PR target `dev`; version 0.7.0.

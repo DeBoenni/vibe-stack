@@ -38,7 +38,7 @@ is an aspiration, not a constraint.
 
 | Metric | Today | Direction |
 |--------|-------|-----------|
-| Guard-hook decision-path latency (D6 budget) | Precedent: builtin-only proto 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md Phase 0). Checkpoint 1 A/B, 300 KB command, interleaved medians of 3: 2.98 s → 0.50 s after the json_load guard fix (stack/hooks/lib.sh) | must stay within the D6 budget |
+| Guard-hook decision-path latency (D6 budget) | Precedent: builtin-only proto 84 ms vs ERE hook 192 ms (analyses/root-aware-target-resolution.md Phase 0). Checkpoint 1 A/B, 300 KB command, interleaved medians of 3: 2.98 s → 0.50 s after the json_load guard fix (stack/hooks/lib.sh). Post-review-fix (2026-12-27, json_load 262144-char cap + linear first-line cut + continuation join), measured on this host (MSYS bash 5.3): 200 KB no-newline 986 ms, 200 KB late-newline 1261 ms, 600 KB over-cap ~970 ms with the cap firing loud fail-open (jq parse dominates; pre-fix late-newline 600 KB was 6.11 s, quadratic cut) | must stay within the D6 budget |
 
 ## Exceptions
 
