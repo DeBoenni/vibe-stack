@@ -5,3 +5,8 @@
 # regexes) would otherwise match the guard's own rules whenever this file is untracked
 # or modified.
 /.vibe/hooks/floor-guard.mjs
+# Exempt the generated archify diagram artifacts: their standalone HTML embeds
+# viewer JavaScript whose empty catch blocks trip the unfinished-work pattern.
+# Documentation artifacts, not code — and being diff-scoped, any findings in
+# them vanish from the diff at merge anyway.
+/docs/plans/guard-shell-protection/archify-hooks-*/
