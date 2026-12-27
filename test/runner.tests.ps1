@@ -190,7 +190,11 @@ Test-Case 'runner: parallel results print in fixed file order regardless of comp
 
 Test-Case 'runner: default mode runs group files in parallel processes (throttle 4)' {
     # Red-first pin: against the pre-parallel runner the default was serial and this fails.
-    $mk = { param($n) "Test-Case 'fixture sleep-$n' { Start-Sleep -Milliseconds 2500; Assert-True `$true 'x' }`n" }
+    # Sleep 4000ms (not 2500): pwsh process-spawn overhead (~0.8-1s per group on shared CI
+    # runners) is paid in BOTH modes, so a short sleep lets overhead eat the 2x margin
+    # (measured 1.89x on windows-latest CI with 2500ms). With 4000ms the sleep dominates
+    # overhead in both modes and the ratio stays comfortably above 2x.
+    $mk = { param($n) "Test-Case 'fixture sleep-$n' { Start-Sleep -Milliseconds 4000; Assert-True `$true 'x' }`n" }
     $dir = New-RunnerFixture @{
         'a.tests.ps1' = & $mk 'a'
         'b.tests.ps1' = & $mk 'b'

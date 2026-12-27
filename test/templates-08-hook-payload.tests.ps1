@@ -38,8 +38,10 @@ try {
             Assert-True ($outBare.Contains('not inside a git work tree')) "in a bare repo the hook must say branch/status are unavailable. output: $outBare"
             Assert-False ($outBare.Contains('(clean working tree)')) "in a bare repo the hook must not claim a clean working tree. output: $outBare"
             # control: from the repo root the output still carries the current branch name
-            # (skipped on a detached HEAD, where no branch name exists)
-            $branch = (& git -C $stackRoot branch --show-current).Trim()
+            # (skipped on a detached HEAD, where no branch name exists — CI checkouts are
+            # detached; string interpolation turns git's empty output into "" instead of
+            # $null, whose .Trim() would throw "method on a null-valued expression")
+            $branch = ("$(& git -C $stackRoot branch --show-current)").Trim()
             if ($branch.Length -gt 0) {
                 Push-Location $stackRoot
                 try {
