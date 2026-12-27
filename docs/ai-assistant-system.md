@@ -10,7 +10,7 @@ in this repo.
 | Layer | Artifact (in a project) | Purpose |
 |---|---|---|
 | 1. Rules | `AGENTS.md` (auto-loaded by Vibe), plus `CONSTRAINTS.md` at the repo root when constraint-driven development is used | project rules, layout, knowledge map, conventions, DoD, quality floor |
-| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, curated graph `docs/graphs/`, ephemeral graph `graphify-out/` | the "why" and "how" — decision and analysis trail |
+| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, curated graph `docs/graphs/` (optional), ephemeral graph `graphify-out/` | the "why" and "how" — decision and analysis trail |
 | 3. Source + tests | `src/`, `test/` | the actual work |
 | 4. Agent config | `.vibe/`: `skills/`, `agents/`, `references/`, `hooks.toml` + `hooks/` | skills, personas, workflow references, hooks |
 | 5. Session | handoff template in the session scratchpad (never committed) | restartable session boundaries between sessions |

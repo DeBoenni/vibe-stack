@@ -9,7 +9,7 @@ a prior private project graph itself **stay in a prior private project**; only t
 | Layer | Artifact (in a project) | Lifetime | Purpose |
 |---|---|---|---|
 | 1. Rules | `AGENTS.md` (auto-loaded by Vibe), plus `CONSTRAINTS.md` at the repo root when the project uses constraint-driven development | committed, always current | project rules, layout, knowledge map, conventions, DoD pointer, quality floor |
-| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, curated graph `docs/graphs/`, ephemeral graph `graphify-out/` | committed (except `graphify-out/`) | the "why" and "how" — decision and analysis trail |
+| 2. Knowledge docs | `docs/adr/`, `docs/specs/`, `docs/plans/`, `docs/analyses/`, `docs/ideas/`, `docs/intent/`, `docs/runbooks/`, curated graph `docs/graphs/` (optional — not every project has one), ephemeral graph `graphify-out/` | committed (except `graphify-out/`) | the "why" and "how" — decision and analysis trail |
 | 3. Source + tests | `src/` (or equivalent), `test/` | committed | the actual work |
 | 4. Agent config | `.vibe/`: `skills/`, `agents/`, `references/`, `hooks.toml` + `hooks/` | committed | skills, personas, workflow references, hooks — the vibe-stack core |
 | 5. Session | handoff note in the session scratchpad (`session-handoff-template.md`) | **scratchpad only — never committed** | restartable session boundaries between sessions |
