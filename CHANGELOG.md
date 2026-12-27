@@ -6,6 +6,8 @@ recorded `stack.version`.
 
 ## Unreleased
 
+## 0.7.0 — jq-only render engine + hook-based protected-dir enforcement
+
 - Hook-based protected-dir enforcement, guard-shell reshape, and once-per-turn fast checks
   (`docs/plans/guard-shell-protection/plan.md`, ADR-011…ADR-014). **New hooks:**
   `Guard-File-Write` (pre_tool on `write_file`/`edit` — the PRIMARY protected-dir enforcement,
