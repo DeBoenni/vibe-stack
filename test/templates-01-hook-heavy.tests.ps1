@@ -770,6 +770,10 @@ P06	P	allow	command cd sub && cp x references/y	pre-PR fix A: keyword skip -> cd
 P07	P	allow	popd && cp x references/y	pre-PR fix A: popd is cd-like -> allow (was DENY pre-fix, FP)
 P08	P	allow	pushd references && cp x y	pre-PR fix A: documented FN residual — the write lands in the protected dir but allows (cwd ambiguity)
 P09	P	allow	if true; then cd sub; fi && cp x references/y	pre-PR fix A: keyword walk (then) -> cd -> allow (was DENY pre-fix, FP)
+P10	P	deny	cp a references/x # done	pre-PR fix B: a word-starting # truncates the command (bash comment semantics) -> the cp target proves -> DENY (was ALLOW pre-fix, the FN)
+P11	P	deny	cp a references/x#done	pre-PR fix B: a mid-word # is NOT a comment -> target references/x#done still proves -> DENY
+P12	P	allow	echo hi # comment	pre-PR fix B: comment truncation leaves 'echo hi' -> no write -> ALLOW
+P13	P	allow	echo hi # c; cp a references/x	pre-PR fix B cross-segment hazard: the comment swallows the ';' and the cp (bash never executes it) -> ALLOW (was DENY pre-fix, FP)
 '@
             $rowNo = 0
             $skipNo = 0
@@ -811,7 +815,7 @@ P09	P	allow	if true; then cd sub; fi && cp x references/y	pre-PR fix A: keyword 
                 [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
                 & $assertRow $id $exp $payloadFile $note
             }
-            Assert-Equal (89 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
+            Assert-Equal (93 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
 
             # Class F — payload/error paths (fail-open contract), built directly,
             # mirroring the Task 4.1 harness. All must allow SILENTLY (no deny,
