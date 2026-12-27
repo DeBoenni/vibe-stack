@@ -398,7 +398,7 @@
           <div class="band-title i18n" data-de="templates/ — pro Projekt gerendert (class template) · Ziel: projekt-angepasste Dateien statt hartkodierter Werte">templates/ — rendered per project (class template) · goal: project-adapted files instead of hard-coded values</div>
           <div class="chips">
             <div class="chip"><span class="t">agents-md.template + constraints-md.template</span><span class="s i18n" data-de="→ AGENTS.md + CONSTRAINTS.md im Projekt">→ AGENTS.md + CONSTRAINTS.md in the project</span></div>
-            <div class="chip"><span class="t">personas/ — 6 × (.md + .toml)</span><span class="s i18n" data-de="code-reviewer, security-auditor (report-only), test-engineer">code-reviewer, security-auditor (report-only), test-engineer</span></div>
+            <div class="chip"><span class="t">personas/ — 6 × (.md + .toml)</span><span class="s i18n" data-de="alle sechs: code-reviewer, security-auditor, comment-hunter, interrogator (report-only); test-engineer, delegate-worker (darf schreiben)">all six: code-reviewer, security-auditor, comment-hunter, interrogator (report-only); test-engineer, delegate-worker (may write)</span></div>
             <div class="chip"><span class="t">references/ + hooks/ + tests/</span><span class="s i18n" data-de="5 Workflow-Referenzen, hooks.toml + 6 Hook-Skripte, vibe-config.tests">5 workflow references, hooks.toml + 6 hook scripts, vibe-config.tests</span></div>
             <div class="chip"><span class="t">manifest.json.template</span><span class="s i18n" data-de="→ .vibe/manifest.json des Projekts (nie überschrieben)">→ the project's .vibe/manifest.json (never overwritten)</span></div>
           </div>
@@ -416,7 +416,7 @@
         <div class="band l1">
           <div class="band-title i18n" data-de="test/ — Guard für den Stack selbst · Ziel: kaputte Skills/Manifeste/Templates fallen laut auf">test/ — guard for the stack itself · goal: broken skills/manifests/templates fail loudly</div>
           <div class="chips">
-            <div class="chip"><span class="t">run-tests.ps1</span><span class="s i18n" data-de="dependency-free: Skill-Format, Manifest-sha256, Template-Render, kein Projekt-Content in stack/">dependency-free: skill format, manifest sha256, template rendering, no project content in stack/</span></div>
+            <div class="chip"><span class="t">run-tests.ps1</span><span class="s i18n" data-de="dependency-free: Skill-Format, Manifest-sha256, Template-Render">dependency-free: skill format, manifest sha256, template rendering</span></div>
             <div class="chip"><span class="t">regenerate-manifest.ps1</span><span class="s i18n" data-de="aktualisiert stack/manifest.json nach Änderungen unter stack/">refreshes stack/manifest.json after stack/ edits</span></div>
           </div>
         </div>
@@ -597,12 +597,14 @@
         <div class="arr-v"><span class="stem"></span></div>
       </div>
       <div class="band vib" style="max-width: 880px; margin: 0 auto;">
-        <div class="band-title i18n" data-de=".vibe/hooks.toml: Hooks aus templates/hooks/ + Session-Context.sh aus stack/">.vibe/hooks.toml: hooks from templates/hooks/ + Session-Context.sh from stack/</div>
+        <div class="band-title i18n" data-de=".vibe/hooks.toml: Hooks aus templates/hooks/ + Session-Context.sh + lib.sh aus stack/">.vibe/hooks.toml: hooks from templates/hooks/ + Session-Context.sh + lib.sh from stack/</div>
         <div class="hook-grid">
           <div class="chip"><span class="t">session-context (session_start)</span><span class="s i18n" data-de="Branch + git status in jede neue Sitzung (generic)">branch + git status into every new session (generic)</span></div>
-          <div class="chip"><span class="t">guard-shell (pre_tool)</span><span class="s i18n" data-de="verbotene Befehle aus {{FORBIDDEN_COMMAND_RULES}}: Force-Push, rm -rf des Baums, Invoke-Expression, ...">forbidden commands from {{FORBIDDEN_COMMAND_RULES}}: force push, rm -rf of the tree, Invoke-Expression, ...</span></div>
-          <div class="chip"><span class="t">guard-git-commit-push</span><span class="s i18n" data-de="verbotene Staged-Dateien ({{FORBIDDEN_PATTERN_LIST}}) + Push auf den Default-Branch + Commit-Policy ({{COMMIT_POLICY}})">forbidden staged files ({{FORBIDDEN_PATTERN_LIST}}) + push to the default branch + commit policy ({{COMMIT_POLICY}})</span></div>
-          <div class="chip"><span class="t">run-fast-checks (post write/edit)</span><span class="s i18n" data-de="schnelle Checks ({{FAST_CHECK_COMMAND}}) nach jeder Änderung">fast checks ({{FAST_CHECK_COMMAND}}) after each edit</span></div>
+          <div class="chip"><span class="t">guard-shell (pre_tool)</span><span class="s i18n" data-de="verbotene Befehle aus {{FORBIDDEN_COMMAND_RULES}}: Force-Push, rm -rf des Baums, eval/iex, ...">forbidden commands from {{FORBIDDEN_COMMAND_RULES}}: force push, root rm -rf, eval/iex, ...</span></div>
+          <div class="chip"><span class="t">guard-git-commit-push</span><span class="s i18n" data-de="verbotene Staged-Dateien ({{FORBIDDEN_PATTERN_LIST}}) + Pushes (Default-Branch, ohne Refspec) + Commit-Policy ({{COMMIT_POLICY}})">forbidden staged files ({{FORBIDDEN_PATTERN_LIST}}) + pushes (default branch, refspec-less) + commit policy ({{COMMIT_POLICY}})</span></div>
+          <div class="chip"><span class="t">guard-file-write (pre_tool on write_file/edit)</span><span class="s i18n" data-de="PRIMÄRE Durchsetzung der geschützten Dirs ({{READONLY_DIR_LIST}}) per Pfad-Identität — verweigert Schreibzugriffe in diese Dirs">PRIMARY protected-dir enforcement ({{READONLY_DIR_LIST}}) by path identity — denies writes into those dirs</span></div>
+          <div class="chip"><span class="t">guard-shell-audit (post_tool)</span><span class="s i18n" data-de="loggt Shell-Befehle, die geschützte Dirs erwähnen, nach .vibe/guard-audit.log — nur loggen, nie verweigern">logs shell commands mentioning protected dirs to .vibe/guard-audit.log — log-only, never denies</span></div>
+          <div class="chip"><span class="t">run-fast-checks (post_agent, once per turn)</span><span class="s i18n" data-de="schnelle Checks ({{FAST_CHECK_COMMAND}}) einmal pro Hauptagenten-Turn (ADR-013)">fast checks ({{FAST_CHECK_COMMAND}}) once per main-agent turn (ADR-013)</span></div>
           <div class="chip"><span class="t">post_agent: run-tests-after-test-engineer</span><span class="s i18n" data-de="Tests nach test-engineer-Runde">tests after a test-engineer turn</span></div>
         </div>
       </div>
@@ -624,7 +626,7 @@
           <div class="node denied"><span class="t i18n" data-de="blockiert">blocked</span></div>
         </div>
       </div>
-      <p class="flow-note i18n" data-de="Dieselbe Guard-Idee schützt das vibe-stack-Repo selbst: <code>test/run-tests.ps1</code> prüft Skill-Format, Manifest-sha256 und Template-Rendering (inkl. „kein projekt-spezifischer Inhalt in stack/“).">The same guard idea protects the vibe-stack repo itself: <code>test/run-tests.ps1</code> checks skill format, manifest sha256 and template rendering (incl. "no project-specific content in stack/").</p>
+      <p class="flow-note i18n" data-de="Dieselbe Guard-Idee schützt das vibe-stack-Repo selbst: <code>test/run-tests.ps1</code> prüft Skill-Format, Manifest-sha256 und Template-Rendering.">The same guard idea protects the vibe-stack repo itself: <code>test/run-tests.ps1</code> checks skill format, manifest sha256 and template rendering.</p>
     </div></div></div>
   </div>
 </section>

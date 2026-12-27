@@ -58,10 +58,11 @@ doubles (`1e3` → `1000`), while jq 1.7+ preserves the literal (`1e3` → `1E+3
 numeric values therefore render differently across the two jq lines — an accepted drift, narrow
 in practice (only exponent-form numbers in number-class values; recorded in the
 [jq-only render engine plan](plans/jq-only-render-engine/plan.md), OQ-3 answer and section
-6.12). This repo has no CI matrix (`.github/` does not exist), so the standing cross-version
-check is a manual run: on Debian, run the suite once against jq 1.6 and once against a jq 1.7+
-build. This replaces the old mawk/gawk variance run, which disappeared with the engine's awk
-elimination.
+6.12). The repo's CI (`.github/workflows/ci.yml`) runs on windows-latest with the runner's jq
+(go-public plan decision 10, 2026-12-27; a Linux runner is a recorded follow-up, not a release
+blocker), so it does not cover the jq-version variance: the standing cross-version check stays a
+manual run — on Debian, run the suite once against jq 1.6 and once against a jq 1.7+ build. This
+replaces the old mawk/gawk variance run, which disappeared with the engine's awk elimination.
 
 ## Environments and usage examples
 
@@ -111,7 +112,7 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `[[ =~ ]]` (the `re_match` / `re_match_i` helpers).
 - **Line endings:** the render engine writes `*.sh` targets with LF (a CRLF shebang/interpreter
   line breaks under bash); the repo pins this with `.gitattributes` (`*.sh text eol=lf`).
-- **Render-engine speed on MSYS.** A full render of the shipped install map (136 files) costs
+- **Render-engine speed on MSYS.** A full render of the shipped install map (138 files) costs
   roughly 1.6 s with the pre-rewrite awk engine and 2.1–2.8 s with the jq-only bash engine on
   Git Bash/MSYS — an accepted cost of about **+25–30%**, not a fixed percentage: interleaved
   A/B runs on the same 20-core Windows host measured 1549–1770 ms vs 2076–2155 ms in one

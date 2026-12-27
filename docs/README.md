@@ -11,6 +11,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [how-vibe-stack-works.md](how-vibe-stack-works.md) | How this repo's parts (stack/, templates/, skills/, test/, docs/) connect: the init flow, the update flow, the runtime in an initialized project |
 | [ai-assistant-system.md](ai-assistant-system.md) | The system installed into a project: the five layers, the four building blocks of `.vibe/`, delegation model, guard principle |
 | [ai-system-visualization-i18n.html](visualization/ai-system-visualization-i18n.html) | Interactive visualization of the same system (self-contained HTML, EN/DE + dark mode; open in a browser) |
+| [vibe-stack-init-workflow.html](visualization/vibe-stack-init-workflow.html) + [vibe-stack-update-workflow.html](visualization/vibe-stack-update-workflow.html) | Interactive workflow diagrams of the two meta skills: the init flow (incl. adopt mode) and the manifest-diff update flow (self-contained archify HTML; open in a browser) |
 
 ## Conventions
 

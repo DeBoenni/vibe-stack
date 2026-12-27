@@ -60,13 +60,13 @@ A plain clone anywhere can run the test suite and render a demo project:
 
 ```sh
 pwsh -NoProfile -File test/run-tests.ps1
-# exit 0, "passed: 21  failed: 0"
+# exit 0, "passed: 180  failed: 0"
 
 proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
 bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun    # validate only
 bash skills/vibe-stack-init/scripts/render-templates.sh -StackRoot . -ProjectRoot "$proj" \
-    -Map skills/vibe-stack-init/references/install-map.json          # writes 136 files
+    -Map skills/vibe-stack-init/references/install-map.json          # writes 138 files
 ```
 
 The rendered hooks guard the project from the first session:
@@ -146,7 +146,8 @@ Start at [docs/README.md](docs/README.md). The main entries:
 
 - [How vibe-stack works](docs/how-vibe-stack-works.md): parts, goals, connections
 - [Usage examples](docs/usage-examples.md): the 8 scenarios
-- [Interactive visualization](docs/visualization/ai-system-visualization-i18n.html): open in a browser
+- [Interactive visualization](docs/visualization/ai-system-visualization-i18n.html): open in a browser (EN/DE, dark mode)
+- [Init workflow diagram](docs/visualization/vibe-stack-init-workflow.html) and [update workflow diagram](docs/visualization/vibe-stack-update-workflow.html): the two meta-skill flows as interactive diagrams
 - [The installed system](docs/ai-assistant-system.md): layers and components
 - [Personas](docs/personas.md) and [skills overview](docs/skills-overview.md)
 - [Template spec](docs/template-spec.md), [runtime environments](docs/runtime-environments.md),
