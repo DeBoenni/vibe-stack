@@ -19,9 +19,15 @@ This is the reference. Adapt the patterns to your stack; keep the contract ident
 // floor-guard.mjs — diff-scoped enforcement of the CONSTRAINTS.md floor.
 // Usage: node floor-guard.mjs [--base <ref>]
 //   --base defaults to the remote's default branch (origin/HEAD, e.g. origin/main).
-//   When wiring this into the project's post-edit hook (vibe-stack ships the
-//   `run-fast-checks` post_tool hook for that), pass --base explicitly with the project's
-//   default branch from AGENTS.md so the guard and the guard hooks agree on the base.
+//   vibe-stack's run-fast-checks hook already wires this guard in: it runs once per
+//   main-agent turn (post_agent match "main", not after every edit) with --base set to
+//   the rendered default branch; a violation (exit 1) returns as a deny, which post_agent
+//   injects as a retry message so the agent fixes its own output, and infrastructure
+//   problems (node missing, guard unrunnable) warn only. The fast-check command must
+//   complete in seconds; a per-edit post_tool alternative exists as a commented-out
+//   block in hooks.toml. When wiring this guard into your own hook or CI instead,
+//   pass --base explicitly with the project's default branch from AGENTS.md so the
+//   guard and the guard hooks agree on the base.
 import { execFileSync } from 'node:child_process';
 
 const base = (() => {

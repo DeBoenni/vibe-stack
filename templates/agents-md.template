@@ -117,7 +117,11 @@ the rest is used on demand:
   pushes to the default branch), `guard-file-write` (pre_tool on `write_file`/`edit`:
   denies writes into protected read-only dirs by path identity — the primary protected-dir
   enforcement), `guard-shell-audit` (post_tool on the shell tools: log-only, never denies),
-  `run-fast-checks` (post_tool on edits: the fast-check command, see `CONSTRAINTS.md`) and
+  `run-fast-checks` (post_agent match `main`: the fast-check command once per main-agent
+  turn, not after every edit — a hard failure returns as a deny, which post_agent injects as
+  a retry message so the agent fixes its own output; the command must complete in seconds,
+  never the full test suite; a commented-out post_tool per-edit alternative with path filter
+  and debounce sits in `hooks.toml` — see `CONSTRAINTS.md`) and
   `run-tests-after-test-engineer` (post_agent). All hook behavior is covered by the
   vibe-config guard tests.
 - **`.vibe/references/`** — `ai-workflow.md` (per-task load order: AGENTS.md + `git status` →

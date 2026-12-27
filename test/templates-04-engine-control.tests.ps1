@@ -199,6 +199,65 @@ A demo tool.
         Assert-Equal 2 $LASTEXITCODE 'missing AGENTS.md must exit 2'
     }
 
+    Test-Case 'Phase 5 Task 5.4: FAST_CHECK_COMMAND detection prefers a lint/typecheck candidate over an earlier full-suite line' {
+        # Red-green pin for the Phase 5 detection change (plan Task 5.4): run-fast-checks now
+        # fires once per main-agent turn and its header contract requires FAST_CHECK_COMMAND
+        # to complete in SECONDS, so the analyzer must prefer a lint/typecheck/floor-guard
+        # candidate when several lines match — the old first-match (-m1) picked whichever
+        # line came first. Verified RED on the unmodified script (evidence named the
+        # full-suite line).
+        $analyzer = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/analyze-agents-md.sh'
+        $dir = Join-Path $tmp2 'fc-prefer'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $fixture = Join-Path $dir 'AGENTS.md'
+        @'
+# Sample
+- post-edit hook: run the full test suite (Invoke-Pester)
+- fast-check command: eslint . && tsc --noEmit
+'@ | Set-Content -LiteralPath $fixture
+        $out = Invoke-Bash $analyzer @($fixture) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "analyzer exit. output: $out"
+        $fc = $null
+        foreach ($i in ($out | ConvertFrom-Json)) { if ([string]$i.item -eq 'FAST_CHECK_COMMAND') { $fc = $i } }
+        Assert-Equal 'present' ([string]$fc.status) 'a lint/typecheck candidate must be detected'
+        Assert-True ([string]$fc.evidence -match 'eslint') "the preferred candidate must win over the earlier full-suite line. evidence: $($fc.evidence)"
+    }
+
+    Test-Case 'Phase 5 Task 5.4: FAST_CHECK_COMMAND detection never selects the full test suite (rejection note; neutral control stays present)' {
+        # Red-green pin (plan Task 5.4): when every candidate line looks like the full test
+        # suite (minutes per run), the analyzer must report the item missing with a rejection
+        # note stating the seconds contract, so the init interview asks instead of pre-filling
+        # a minutes-long command. Verified RED on the unmodified script (status was present).
+        # Control: a neutral candidate (neither fast-shaped nor full-suite) still reports
+        # present — the change must not over-reject.
+        $analyzer = Join-Path $stackRoot 'skills/vibe-stack-init/scripts/analyze-agents-md.sh'
+        $dir = Join-Path $tmp2 'fc-reject'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $fixture = Join-Path $dir 'AGENTS.md'
+        @'
+# Sample
+- post-edit hook: run the full test suite
+'@ | Set-Content -LiteralPath $fixture
+        $out = Invoke-Bash $analyzer @($fixture) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "analyzer exit (reject). output: $out"
+        $fc = $null
+        foreach ($i in ($out | ConvertFrom-Json)) { if ([string]$i.item -eq 'FAST_CHECK_COMMAND') { $fc = $i } }
+        Assert-Equal 'missing' ([string]$fc.status) 'a lone full-suite candidate must not be selected'
+        Assert-True ([string]$fc.evidence -match 'seconds') "the rejection note must state the seconds contract. evidence: $($fc.evidence)"
+        $dir2 = Join-Path $tmp2 'fc-neutral'
+        New-Item -ItemType Directory -Path $dir2 -Force | Out-Null
+        $fixture2 = Join-Path $dir2 'AGENTS.md'
+        @'
+# Sample
+- the post-edit hook runs the fast checks on save
+'@ | Set-Content -LiteralPath $fixture2
+        $out2 = Invoke-Bash $analyzer @($fixture2) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "analyzer exit (neutral). output: $out2"
+        $fc2 = $null
+        foreach ($i in ($out2 | ConvertFrom-Json)) { if ([string]$i.item -eq 'FAST_CHECK_COMMAND') { $fc2 = $i } }
+        Assert-Equal 'present' ([string]$fc2.status) 'a neutral candidate must still be detected (no over-rejection)'
+    }
+
     Test-Case 'L-10: analyzer evidence containing a raw tab still strict-parses as JSON (json_esc)' {
         # Regression test for audit finding L-10 (pre-fix: json_esc escaped only backslash and
         # double-quote, so an evidence line containing a raw TAB byte made the analyzer's stdout
