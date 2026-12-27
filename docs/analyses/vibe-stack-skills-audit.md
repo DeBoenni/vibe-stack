@@ -50,11 +50,11 @@ init / update machinery).
   `AGENTS.md` — never `.vibe/`; Step 3 says add a line to `AGENTS.md` **and `CLAUDE.md`**.
 - `documentation-and-adrs`, `planning-and-task-breakdown` reference `CLAUDE.md` as a rules file.
 
-### F3. a prior private project residue inside "generic" skills
+### F3. Prior-project residue inside "generic" skills
 
 `stack/skills/` is declared "process-only, project-agnostic" (adoption-map) and template-spec
 criterion 4 bans project-specific content — but `test/templates.tests.ps1:88-100` explicitly
-excludes `.vibe/skills` from the no-prior-project-content check, so nothing guards this:
+excludes `.vibe/skills` from the no-project-specific-content check, so nothing guards this:
 
 - `context-engineering/SKILL.md` Level-1 example: "iText 9.8.1.1 vendored in `lib/`",
   `pwsh -File test/test_PriorProject.ps1`, `Invoke-Pester`, "outputs go to `out/`".
@@ -156,8 +156,8 @@ answer 6; stack version bumped to 0.2.0 with a migration note; 17/17 tests green
   `/ship`, or strip the references from the skills; map `/loop` → `cron`.
 - [x] Add a harness-mapping pass over the skills (F2): Vibe tool names, `.vibe/skills/` paths,
   `.vibe/agents/` spawn model, drop `CLAUDE.md` writes.
-- [x] remove prior-project residue from `context-engineering`, `test-driven-development`,
-  `hardening-patterns.md` (F3) and extend the no-prior-project-content test in
+- [x] Remove prior-project residue from `context-engineering`, `test-driven-development`,
+  `hardening-patterns.md` (F3) and extend the no-project-specific-content test in
   `test/templates.tests.ps1` to cover `stack/skills/`.
 - [x] Add cross-reference guard tests to `test/skills.tests.ps1`: every backticked skill name
   referenced under `stack/skills/` exists as a sibling dir; every `../../references/*.md` /

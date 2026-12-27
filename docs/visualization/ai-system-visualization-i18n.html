@@ -344,7 +344,7 @@
             <div class="chip"><span class="t">templates/</span><span class="s i18n" data-de="{{PLACEHOLDER}}-Vorlagen, pro Projekt gerendert">templates with {{PLACEHOLDER}}, rendered per project</span></div>
             <div class="chip"><span class="t">skills/</span><span class="s i18n" data-de="Meta-Skills: vibe-stack-init + vibe-stack-update">meta skills: vibe-stack-init + vibe-stack-update</span></div>
             <div class="chip"><span class="t">test/ + docs/</span><span class="s i18n" data-de="Guard-Tests für den Stack + die Konventionen (das Warum)">guard tests for the stack + the conventions (the why)</span></div>
-            <div class="chip"><span class="t">references/</span><span class="s i18n" data-de="gitignored: a prior private project-Export, agent-skills, pstack (nur lokal)">gitignored: a prior private project export, agent-skills, pstack (local only)</span></div>
+            <div class="chip"><span class="t">references/</span><span class="s i18n" data-de="gitignored: Prior-Projekt-Export, agent-skills, pstack (nur lokal)">gitignored: prior-project export, agent-skills, pstack (local only)</span></div>
           </div>
         </div>
         <div class="gap-col">
@@ -426,7 +426,7 @@
           <div class="chips">
             <div class="chip"><span class="t">ai-assistant-system.md</span><span class="s i18n" data-de="das installierte System: 5 Schichten + 4 Bausteine von .vibe/">the installed system: 5 layers + 4 building blocks of .vibe/</span></div>
             <div class="chip"><span class="t">knowledge-layers-convention.md</span><span class="s i18n" data-de="5 Wissenschichten + zwei Graph-Lebenszeiten">5 knowledge layers + two graph lifetimes</span></div>
-            <div class="chip"><span class="t">adoption-map.md + template-spec.md</span><span class="s i18n" data-de="a prior private project → vibe-stack; Platzhalter-Maschine + Qualitätskriterien">a prior private project → vibe-stack; placeholder engine + quality criteria</span></div>
+            <div class="chip"><span class="t">adoption-map.md + template-spec.md</span><span class="s i18n" data-de="Prior-Projekt → vibe-stack; Platzhalter-Maschine + Qualitätskriterien">prior project → vibe-stack; placeholder engine + quality criteria</span></div>
             <div class="chip"><span class="t">how-vibe-stack-works.md</span><span class="s i18n" data-de="dieses Dokument in Schriftform">this document in written form</span></div>
           </div>
         </div>
@@ -434,7 +434,7 @@
         <div class="band eph">
           <div class="band-title i18n" data-de="references/ — nur lokale Quellen (gitignored, werden nie in Projekte shipped)">references/ — local sources only (gitignored, never shipped into projects)</div>
           <div class="chips">
-            <div class="chip"><span class="t">references/prior-project-vibe/</span><span class="s i18n" data-de="Export des a prior private project-AI-Setups (Referenzimplementierung)">export of the prior private project AI setup (reference implementation)</span></div>
+            <div class="chip"><span class="t">references/&lt;prior-project&gt;-vibe/</span><span class="s i18n" data-de="Export des AI-Setups eines früheren privaten Projekts (Referenzimplementierung)">export of the prior private project's AI setup (reference implementation)</span></div>
             <div class="chip"><span class="t">references/agent-skills/ + references/pstack/</span><span class="s i18n" data-de="upstream Skill-Format-Spec + Plugin-Pack-Vorbild">upstream skill-format spec + plugin-pack prior art</span></div>
           </div>
         </div>
@@ -649,7 +649,7 @@
       <tr><td class="i18n" data-de="Hook-Vertrag">Hook contract</td><td class="i18n" data-de="JSON-Payload auf stdin, Antwort über Exit-Code + stdout, frischer Prozess pro Event, fail-open bei Fehler — aber Tool-Boundary-Verstöße werden abgelehnt.">JSON payload on stdin, answer via exit code + stdout, fresh process per event, fail-open on error — but tool-boundary violations are denied.</td><td><code>templates/hooks/hooks.toml.template</code>, <code>docs/ai-assistant-system.md</code></td></tr>
       <tr><td class="i18n" data-de="Guard-Tests">Guard tests</td><td class="i18n" data-de="Projekt: test/vibe-config.tests.sh prüft Persona↔TOML, Hook↔Skript, AGENTS.md-Pfade, Hook-Deny/Allow — registriert 0 Tests ohne .vibe/. Stack: test/run-tests.ps1 prüft Skill-Format, Manifest, Templates.">Project: test/vibe-config.tests.sh checks persona↔TOML, hook↔script, AGENTS.md paths, hook deny/allow — registers 0 tests without .vibe/. Stack: test/run-tests.ps1 checks skill format, manifest, templates.</td><td><code>templates/tests/vibe-config.tests.sh.template</code>, <code>test/run-tests.ps1</code></td></tr>
       <tr><td>Migrations</td><td class="i18n" data-de="migrations-Array in stack/manifest.json: { version, note } — vibe-stack-update liest jede Notiz vor, deren Version neuer ist als die des Projekts.">migrations array in stack/manifest.json: { version, note } — vibe-stack-update reads out every note whose version is newer than the project's.</td><td><code>stack/manifest.json</code>, <code>docs/template-spec.md</code></td></tr>
-      <tr><td class="i18n" data-de="Adoption-Map">Adoption map</td><td class="i18n" data-de="Welche a prior private project-Datei wohin in vibe-stack ging und in welchem Modus (verbatim/template/adapt/new/stays) — die Provenienz des Stacks.">Which a prior private project file went where in vibe-stack and in which mode (verbatim/template/adapt/new/stays) — the stack's provenance.</td><td><code>docs/plans/pstack-adoption/adoption-map.md</code></td></tr>
+      <tr><td class="i18n" data-de="Adoption-Map">Adoption map</td><td class="i18n" data-de="Welche Datei des früheren privaten Projekts wohin in vibe-stack ging und in welchem Modus (verbatim/template/adapt/new/stays) — die Provenienz des Stacks.">Which prior-project file went where in vibe-stack and in which mode (verbatim/template/adapt/new/stays) — the stack's provenance.</td><td><code>docs/plans/pstack-adoption/adoption-map.md</code></td></tr>
       <tr><td class="i18n" data-de="Mensch in der Schleife">Human in the loop</td><td class="i18n" data-de="Regeln laden automatisch, aber Spec-Entscheidungen, PR-Genehmigung und Stack-Änderungen bleiben beim Menschen; Handoffs nie committet (keine PII).">Rules load automatically, but spec decisions, PR approval and stack changes stay with the human; handoffs never committed (no PII).</td><td><code>templates/references/definition-of-done.md.template</code></td></tr>
     </tbody>
   </table>
@@ -671,7 +671,7 @@
     <li><code>stack/manifest.json</code></li>
     <li><code>README.md</code></li>
   </ul>
-  <p class="i18n" data-de="Entwurf-Visualisierung, native HTML/CSS-Version — keine Rendering-Bibliothek nötig, funktioniert offline. Inspiriert von der a prior private project-Visualisierung <code>ai-workflow-visualization-i18n.html</code>.">Draft visualization, native HTML/CSS version — no rendering library needed, works offline. Inspired by the prior private project visualization <code>ai-workflow-visualization-i18n.html</code>.</p>
+  <p class="i18n" data-de="Entwurf-Visualisierung, native HTML/CSS-Version — keine Rendering-Bibliothek nötig, funktioniert offline. Inspiriert von der Visualisierung eines früheren privaten Projekts <code>ai-workflow-visualization-i18n.html</code>.">Draft visualization, native HTML/CSS version — no rendering library needed, works offline. Inspired by a prior private project's visualization <code>ai-workflow-visualization-i18n.html</code>.</p>
 </footer>
 
 <script>

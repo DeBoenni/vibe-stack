@@ -23,10 +23,10 @@
   `DeBoenni@users.noreply.github.com`, 2 of the ID-based form); no empty emails. The Gate 4
   history rewrite is therefore moot — only the GitHub "Block command line pushes that expose my
   email" setting and `user.email` for future commits remain.
-- 17 tracked files mention "a prior private project" by name (14 at draft time); the banned-terms list
+- 17 tracked files mentioned the prior private project by name (14 at draft time); the banned-terms list
   (`iText`, `Notenzeugnis`, `ImportExcel`, `AcroForm`, `vendored-NuGet`) now lives in
   `test/templates-11-default-render.tests.ps1` (the old `test/templates.tests.ps1` was split into
-  numbered group files). "a prior private project" appears in 17 historical commits, so Gate 3's
+  numbered group files). The project name appears in 17 historical commits, so Gate 3's
   `git filter-repo` pass over history is still required.
 - `docs/visualization/ai-system-visualization-i18n.html` still references `docs/graphs/` (does not
   exist; 5 mentions) and `graphify-out/` (now gitignored; 4 mentions).
@@ -47,9 +47,9 @@ untracked rows at the bottom.
 |---|---|---|---|
 | `README.md`, `LICENSE`, `CHANGELOG.md`, `plugin.json`, `.gitignore`, `.gitattributes` | yes | | release metadata + Agent Plugins 1.0 manifest (install = clone into `~/.vibe/plugins/vibe-stack`) |
 | `stack/`, `templates/`, `skills/`, `test/` | yes | | the product + its guard tests |
-| `docs/` — all of it, incl. `adr/`, `plans/`, `analyses/` and this plan | yes, after the prior private project scrub (decision 2) | | documentation + historical records; README/docs links stay valid |
+| `docs/` — all of it, incl. `adr/`, `plans/`, `analyses/` and this plan | yes, after the name scrub (decision 2) | | documentation + historical records; README/docs links stay valid |
 | `.github/` (CI workflow, issue/PR templates), `CONTRIBUTING.md`, `SECURITY.md` | yes — `SECURITY.md` + CI workflow **before public** (Gate 5); issue/PR templates + `CONTRIBUTING.md` deferred | | OSS hygiene |
-| `references/` | | `/references/` gitignored | a prior private project export + upstream packs — local only, on every machine |
+| `references/` | | `/references/` gitignored | prior-project export + upstream packs — local only, on every machine |
 | `graphify-out/`, `*.log`, scratch | | **add to `.gitignore`** | session artifacts |
 
 **Release mechanics:**
@@ -68,14 +68,14 @@ tree, and why Gate 4 rewrites author emails before the first public push.
 ## 3. Sequence (gates)
 
 1. **Gate 0 (now):** dummy-project tests green on dev.
-2. **Gate 1:** init/update/guard-test vibe-stack on a prior private project and other real projects; fix what
+2. **Gate 1:** init/update/guard-test vibe-stack on the prior private project and other real projects; fix what
    breaks on dev.
 3. **Gate 2:** release prep on dev — version bump + CHANGELOG entry (plugin.json version is
    pinned to `stack/manifest.json` by a test), `test/run-tests.ps1` green. The repo already ships
    as an Agent Plugins 1.0 package (`plugin.json` at the root; install = clone into
    `~/.vibe/plugins/vibe-stack`), so users never copy single skills around — the engine
    self-locates the stack root.
-4. **Gate 3:** scrub a prior private project mentions (decided) — in the working tree **and in history**, since
+4. **Gate 3:** scrub prior-project name mentions (decided) — in the working tree **and in history**, since
    dev's full history is pushed: replace names in the 17 tracked files with "a prior private
    project", move the banned-terms list out of `test/templates-11-default-render.tests.ps1` (e.g.
    read it from a gitignored file), and run `git filter-repo --replace-text` over all branches so
@@ -109,10 +109,10 @@ and force-push, then contact GitHub support to purge cached views.
 
 ## 5. Decisions (locked 2026-12-20)
 
-1. **a prior private project naming:** generalized to "a prior private project" — scrub the 14 tracked files and
+1. **Prior-project naming:** generalized to "a prior private project" — scrub the 17 tracked files and
    untrack the banned-terms list (Gate 3).
 2. **`docs/plans/` + `docs/analyses/`:** public (changed 2026-12-20; was: dev-only) — published
-   after the prior private project scrub; they are already indexed as historical records, so the links from
+   after the name scrub; they are already indexed as historical records, so the links from
    `README.md` / `docs/README.md` stay valid.
 3. **`dev` branch:** pushed to the public repo together with `main` (changed 2026-12-20; was:
    keep local / private mirror). Everything tracked on dev, and its whole commit history, is
@@ -120,7 +120,7 @@ and force-push, then contact GitHub support to purge cached views.
 4. **Git email:** all 240 commits already use the GitHub noreply address (verified 2026-12-24,
    §1) — no history rewrite needed; noreply is also set for all future commits plus GitHub's
    "block pushes that expose my email" setting (Gate 4).
-5. **First public version:** 1.0.0, released only after Gate 1 (a prior private project + other real projects
+5. **First public version:** 1.0.0, released only after Gate 1 (the prior private project + other real projects
    pass init/update/guard tests on dev). 0.7.0 is the current release on dev.
 6. **Gate 10 dropped (2026-12-24):** announcement is ad hoc (README badge, community posts),
    not a gate in the sequence.

@@ -1,8 +1,8 @@
 # Knowledge layers — the convention
 
-How knowledge is layered in a project initialized with vibe-stack (adapted from the
-a prior private project spec `docs/specs/ai-knowledge-layers-and-graphs.md`, E1–E9 — that spec and the curated
-a prior private project graph itself **stay in a prior private project**; only the generic layer model is adopted here).
+How knowledge is layered in a project initialized with vibe-stack (adapted from a prior private project's
+spec `docs/specs/ai-knowledge-layers-and-graphs.md`, E1–E9 — that spec and the curated
+graph itself **stay in the prior project**; only the generic layer model is adopted here).
 
 ## The five layers
 

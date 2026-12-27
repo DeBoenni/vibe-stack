@@ -147,5 +147,5 @@ vibe-stack/
 │   └── vibe-stack-update/
 ├── test/                      # tests for the skills, manifest and template mechanism: pwsh -NoProfile -File test/run-tests.ps1
 │                              # (regenerate-manifest.ps1 refreshes stack/manifest.json after stack/ edits)
-└── references/                # gitignored source material only (a prior private project export, agent-skills, pstack)
+└── references/                # gitignored source material only (prior-project export, agent-skills, pstack)
 ```
