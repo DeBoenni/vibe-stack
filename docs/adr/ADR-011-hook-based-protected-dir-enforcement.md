@@ -61,7 +61,9 @@ path-deciding rules leave it. Re-baselined on mainline: template 127 → ~85 lin
 `stack/hooks/lib.sh` (177 lines, already jq-only) loses nothing — `regex_escape` stays
 (called by `Guard-Git-Commit` and both test suites).
 
-**D3 — A conservative shell rule is a gated experiment, not a shipped rule.** Prove-it-or-
+**D3 — A conservative shell rule is a gated experiment, not a shipped rule.** *(Revoked
+2026-12-27 by [ADR-014](ADR-014-option-e-shell-rule-removed.md): the experiment was run,
+admitted, shipped, and removed before release.)* Prove-it-or-
 allow: deny only literal, cwd-anchored, unambiguous write targets; **any ambiguity allows**,
 never a coarse fallback. Single shape, builtin-only, size cap in characters with
 skip-on-cap. Admitted only after a measured false-positive matrix per ADR-009 D2
@@ -112,14 +114,17 @@ enforcement until the sandbox trial measures a backend.
 
 - **Coverage shape changes.** File-tool writes into protected dirs: denied, under every
   approval policy (D1). Shell writes: catastrophic commands denied (D2); literal unambiguous
-  targets denied only if D3's experiment is admitted; everything else an accepted, documented
+  targets were denied only while D3's experiment was admitted (it was admitted and then
+  removed — ADR-014); everything else is an accepted, documented
   residual until a sandbox backend exists (D8).
 - **The reshape's multi-file cut shrinks.** `PROTECTED_DIR_LIST` is retargeted, not retired
   (D7): no placeholder-parity removal, no validation-class deletion, no interview-question
   removal — only re-pointing and wording.
 - **Auto-approve question stays open** until the plan's Task 0.1 probes it empirically; D1
   does not depend on the answer.
-- **Rendered hooks are project-owned:** the release needs a `migrations` note and version
-  bump — "merged" is not "deployed".
+- **Rendered hooks are project-owned:** the release needed a `migrations` note and version
+  bump *(superseded 2026-12-27: plan Task 6.1 amended by human decision — no migrations
+  note, sole-user repo with no initialized projects; see CHANGELOG Unreleased and ADR-014)*.
+  "Merged" is not "deployed" remains true for any future deployed project.
 - **Docs discipline:** no ADR, README, AGENTS.md or hook comment may claim protected-dir
   enforcement beyond what each layer measurably does (ADR-009 D5 carried over).

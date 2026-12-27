@@ -46,12 +46,15 @@ command lengthened every session without bound.
   default, and the rendered guard suite pins the trigger shape and emission behavior.
 - **Existing projects keep their project-owned rendered hooks** (class `template`, never
   overwritten by `vibe-stack-update`) — they hand-edit or re-render to adopt the new trigger.
-  The migrations note and version bump belong to the plan's Phase 6 (release) and are
-  deliberately not recorded here.
+  The migrations note and version bump belonged to the plan's Phase 6 (release) and are
+  deliberately not recorded here *(superseded 2026-12-27: Task 6.1 amended — no migrations
+  note, sole-user repo; the version bump landed as 0.7.0).*
 - Init detection, the init SKILL.md interview, and the rendered AGENTS.md / CONSTRAINTS.md
   guidance now state the seconds budget, so a rendered project does not wire a minutes-long
   full suite into a once-per-turn hook.
 - Residuals recorded in the template header: killing the check does not kill its
   grandchildren; a check exiting exactly at the deadline may be misclassified as an exceed
   (fail-open direction: warn, not deny); window-boundary bursts can run twice; debounce guard
-  files accumulate one per active window in the OS temp dir.
+  files accumulate one per active window in the OS temp dir. *(Later fix-round residuals
+  added in the template body, not here: bounded KILL grace for TERM-ignoring checks and
+  poisoned/symlinked debounce-state validation — commits `78b3221`, `89cdc85`.)*

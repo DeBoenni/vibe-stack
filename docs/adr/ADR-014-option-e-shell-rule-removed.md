@@ -107,5 +107,9 @@ positives on a 78-row matrix. What happened next is the evidence for this ADR:
   mentions a protected dir and contains a `{{PLACEHOLDER}}` pattern pollutes the log and
   trips the pin. The scan should exclude the audit log (or the log should live outside
   `.vibe/`); recorded here so the next session does not rediscover it.
-- **Rendered hooks are project-owned:** existing projects keep their rendered option E
-  hook until they re-render; the Phase 6 migrations note must say so.
+  *(Resolved later in the same branch, commits `9def9f6`/`5fc08fb`: the scan now excludes
+  the log by exact path, with a planted-literal proof recorded in plan Task 6.2.)*
+- **Rendered hooks are project-owned:** existing projects would keep their rendered option E
+  hook until they re-render; the Phase 6 migrations note was to say so *(superseded
+  2026-12-27: Task 6.1 amended by human decision — no migrations note, sole-user repo with
+  no initialized projects, so no installed base can strand).*
