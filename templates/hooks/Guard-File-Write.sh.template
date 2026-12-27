@@ -17,8 +17,11 @@
 # residual). Fail-open + loud on every error path (ADR-008); deny = exit 0 +
 # stdout JSON. Degenerate list entries (un-normalizable, resolving to the
 # root/cwd, or a strict ancestor of the hook cwd — pre-PR fix C) are skipped
-# with a loud canary — a list that protects nothing must
-# never silently deny everything or nothing.
+# with a loud canary — a non-empty list that protects nothing must
+# never silently deny everything or nothing (an empty default list protects
+# nothing by design: the project did not opt in). Dir names cannot contain
+# spaces: the list is comma/space-separated, so a space splits one entry
+# into two unrelated tokens that silently protect the wrong dirs.
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # default: READONLY_DIR_LIST =
@@ -31,7 +34,7 @@ fp=$JSON_file_path
 [[ -n $fp ]] || exit 0
 
 IFS=', ' read -ra roDirs <<< '{{READONLY_DIR_LIST}}'
-canonCwd=$(normalize_path ".") || exit 0
+canonCwd=$(normalize_path ".") || { emit_sysmsg "guard-file-write: hook cwd is un-normalizable — writes are ALLOWED (fail toward ALLOW)"; exit 0; }
 deny='' warn='' listed=0 usable=0
 for dir in "${roDirs[@]}"; do
     [[ -n $dir ]] || continue
