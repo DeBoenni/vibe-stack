@@ -96,9 +96,11 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
   run-tests-after-test-engineer);
   `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, persona names from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
-  templates with `{{FORBIDDEN_COMMAND_RULES}}` (the shell guard — command-shaped rules
-  only), `{{READONLY_DIR_LIST}}` (the Guard-File-Write file-tool hook — the protected-dir
-  enforcement — and the Guard-Shell-Audit log-only hook), `{{FORBIDDEN_PATTERN_LIST}}`,
+  templates with `{{FORBIDDEN_COMMAND_RULES}}` (the shell guard's command-shaped rules — its
+  option E prove-it-or-allow stage runs on their allow path), `{{READONLY_DIR_LIST}}` (feeds
+  three hooks: the Guard-File-Write file-tool hook — the primary protected-dir enforcement —
+  the Guard-Shell-Audit log-only hook, and the shell guard's option E stage, which denies
+  proven literal write targets into these dirs), `{{FORBIDDEN_PATTERN_LIST}}`,
   `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`, `{{COMMIT_POLICY}}`
   (the git guard).
 - `Run-Fast-Checks.sh.template`: dual-trigger hook running `{{FAST_CHECK_COMMAND}}` (the
