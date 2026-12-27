@@ -17,6 +17,5 @@ given in the release notes unless you prefer to stay anonymous.
 
 ## Scope notes
 
-- `references/` is gitignored vendored material and never shipped; it is out of scope.
 - Hooks fail open by design (exit code + stdout JSON); a hook error must never block the agent —
   treat a hook that fails closed as a bug and report it.
