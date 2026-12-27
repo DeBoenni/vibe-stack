@@ -6,8 +6,8 @@
 # hook exits 0 on every path, errors included (fail-open, ADR-008). The log is advisory
 # data for future shell-rule admission decisions (ADR-009 D2), not enforcement — no doc
 # may claim otherwise (ADR-009 D5). It is tamperable, and substring mentions cannot
-# predict the false-positive rate of path-identity rules: do not use it alone for
-# option-E admission (plan Phase 4).
+# predict the false-positive rate of path-identity rules: do not use it alone to
+# justify admitting a shell rule (ADR-014: new evidence required, not another matrix).
 #
 # Matching is builtin-only: one jq spawn per run (json_load), then a case-insensitive
 # literal substring per dir after normalize_cmd, so quote-fragmented spellings log the
@@ -24,7 +24,7 @@
 json_load tool_input command || exit 0
 cmd=$JSON_command
 [[ -n $cmd ]] || exit 0
-# Size cap in characters with skip-on-cap (plan D4/D5/D6): over-cap commands are not logged.
+# Size cap in characters with skip-on-cap (ADR-011 D6, plan D6): over-cap commands are not logged.
 (( ${#cmd} > 262144 )) && exit 0
 # See the executed word, not the raw text (M-1 class), like the deny layer;
 # fail-open on an older lib.sh without normalize_cmd.

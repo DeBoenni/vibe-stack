@@ -32,7 +32,7 @@
     {
       "path": ".vibe/hooks/Run-Fast-Checks.sh",
       "source": "templates/hooks/Run-Fast-Checks.sh.template",
-      "sha256": "a0aa4c68cc639124952b32c78281b788cc9a19bd76ea6a923543c8a719893af9",
+      "sha256": "63eee5059ad6e6b724015ee1075b54a24f729369caae42dd8b14ac2be698da27",
       "class": "template"
     },
     {
@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "7d9032676a0d0500d398f25425cc821bb7d4b69d3d5e00fd4cfe7ed90e29cf96",
+      "sha256": "0549def5bb47f67288145be483e140f79350ec2f00113b2ce7267ac13e12a80f",
       "class": "template"
     },
     {
@@ -734,7 +734,7 @@
     {
       "path": "AGENTS.md",
       "source": "templates/agents-md.template",
-      "sha256": "5319668bc86690d1e9746c33a6a5e13cf6721ce5cb501e6ce4fa172f668ea471",
+      "sha256": "2d87b1ab1f2a7a19e3cfef4412c0683a03e989bc1fd01436732722de692f597c",
       "class": "template"
     },
     {
@@ -800,7 +800,7 @@
     {
       "path": ".vibe/hooks/Guard-Git-Commit.sh",
       "source": "templates/hooks/Guard-Git-Commit.sh.template",
-      "sha256": "33fa61328d4d31e4a146a3d4c9a8ee0944af8c85000832ee242fd9a9cc622be6",
+      "sha256": "dcee1821545a374386194e7c394e0a51fa06a7cbc85be01e303e4465a3c3a35f",
       "class": "template"
     },
     {
@@ -818,13 +818,13 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Audit.sh",
       "source": "templates/hooks/Guard-Shell-Audit.sh.template",
-      "sha256": "9c3b67cf88825bd4fd95a743f96fc9cc9a1e69737346994b86f189cb56554703",
+      "sha256": "7fa113cefc7e6b64011be85ff42a8bc7fbbad1b60e5ca4c7d219b9752258bac1",
       "class": "template"
     },
     {
       "path": ".vibe/hooks/Guard-File-Write.sh",
       "source": "templates/hooks/Guard-File-Write.sh.template",
-      "sha256": "833b3148f5c690376f830677ba37228e1aacaba0d20c12e5ac6f3dafa21dbf47",
+      "sha256": "bad79e27b99e6c0530bc5c047a5a901a0f5d4d437fad82ef7f658d7ee6d0f686",
       "class": "template"
     }
   ]

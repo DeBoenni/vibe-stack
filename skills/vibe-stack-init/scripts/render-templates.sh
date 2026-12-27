@@ -396,8 +396,9 @@ validate_values() {
             enum)
                 [[ $val =~ $enum_re ]] || { validate_fail "$name" "unknown commit policy"; return 1; } ;;
             sqsafe)
-                # L-17: TAB is rejected too — a decoded TAB in READONLY_DIR_LIST lands
-                # in the rendered hook's TAB-separated rule lines and truncates patterns.
+                # L-17: TAB is rejected class-wide — values are shared across hooks and
+                # hand-edited renders, so the class stays strict even where no current
+                # consumer is TAB-separated.
                 if [[ $val == *"'"* || $val == *$'\n'* || $val == *$'\r'* || $val == *$'\t'* ]]; then
                     validate_fail "$name" "single quote, tab or newline not allowed in this value"
                     return 1
@@ -434,6 +435,15 @@ validate_values() {
                 reason=${rline#*$'\t'}
                 if [[ $rline != *$'\t'* || -z $pat || -z $reason ]]; then
                     validate_fail "$name" "every rule line must be <ERE pattern><TAB><reason> (line $n has no TAB or an empty side)"
+                    return 1
+                fi
+                # L-3b: the pattern must compile as an ERE under the same engine the
+                # hooks use (re_match_i: [[ =~ ]] with nocasematch) — an invalid pattern
+                # renders clean, passes bash -n and silently never fires (rc 2 reads as
+                # no-match). Proven 2026-12-27 (final-review finding, interrogator F3).
+                ( shopt -s nocasematch; [[ x =~ $pat ]] ) 2>/dev/null
+                if [[ $? -eq 2 ]]; then
+                    validate_fail "$name" "rule line $n pattern is not a valid ERE: $pat"
                     return 1
                 fi
             done <<< "$val"
