@@ -741,6 +741,30 @@ else
     bad 'run-fast-checks: the watchdog caps a slow check (warn-only, well under natural runtime)' "rc=$rc elapsed_us=$(( t1 - t0 )) out=$out"
 fi
 
+# (3b) fix E: a check that ignores SIGTERM must not hang the hook at 'wait' — the
+#      hook returns within cap+grace+margin with the warn sysmsg, exit 0, never a
+#      deny. The invocation is bounded EXTERNALLY (background + watchdog kill) so a
+#      hang fails fast instead of hanging the suite; the bound stays under the
+#      check's natural 30s or the pin cannot discriminate. trap "" TERM (double
+#      quotes) because fc_doctor's sed rewrite would eat single quotes.
+fc_doctor "$fcrun/hook-term.sh" 'trap "" TERM; sleep 30' 2
+fcgrace=$(sed -n 's|^FAST_CHECK_KILL_GRACE_SECONDS=\([0-9][0-9]*\)$|\1|p' "$fcrun/hook-term.sh")
+fcbound=$(( 2 + ${fcgrace:-5} + 8 ))
+t0=${EPOCHREALTIME/[.,]/}
+printf '{}' | (cd "$fcrun" && exec bash "$fcrun/hook-term.sh") > "$fcrun/term.out" 2>/dev/null &
+fchookpid=$!
+( sleep "$fcbound"; kill -KILL "$fchookpid" 2>/dev/null ) &
+fcwdpid=$!
+wait "$fchookpid" 2>/dev/null; rc=$?
+kill "$fcwdpid" 2>/dev/null; wait "$fcwdpid" 2>/dev/null
+t1=${EPOCHREALTIME/[.,]/}
+fcout=$(cat "$fcrun/term.out" 2>/dev/null)
+if [[ $rc -eq 0 && $(( t1 - t0 )) -lt $(( fcbound * 1000000 )) && $fcout == *'system_message'* && $fcout == *'exceeded the 2s watchdog'* && $fcout != *'"decision":"deny"'* ]]; then
+    ok 'run-fast-checks: a TERM-ignoring check is KILLed after the grace (returns within cap+grace, warn-only, exit 0)'
+else
+    bad 'run-fast-checks: a TERM-ignoring check is KILLed after the grace (returns within cap+grace, warn-only, exit 0)' "rc=$rc elapsed_us=$(( t1 - t0 )) bound=${fcbound}s out=$fcout"
+fi
+
 # (4) clean-tree skip: a real clean work tree skips silently (check provably never
 #     runs); one untracked file -> the check runs and its failure denies
 fcrepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fcr.XXXXXXXX")

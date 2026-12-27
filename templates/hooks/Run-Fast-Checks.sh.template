@@ -15,13 +15,14 @@
 # so the agent fixes its own output); infrastructure problems (watchdog exceed,
 # floor guard unrunnable, node missing, misconfigured cap) accumulate into a
 # warn-only system_message. Never both. A watchdog exceed is warn-only: a slow check
-# is not a failing check.
+# is not a failing check. The exceed always emits the warn and the hook always
+# returns — a check that ignores SIGTERM is KILLed after the kill grace (fix E).
 #
 # Runs under bash >= 5.2 (see docs/adr/ADR-002). Builtins + jq + git only — no
 # coreutils: the watchdog timer is read -t on the check's own output pipe, the
-# debounce uses noclobber-create + printf timestamps, and the post-EOF poll nap is
-# read -t on a coproc pipe (the only builtins-only delay on MSYS bash, verified
-# 2026-12-26).
+# debounce uses noclobber-create + printf timestamps, and the post-EOF poll nap and
+# the kill-grace poll are read -t on a coproc pipe (the only builtins-only delay on
+# MSYS bash, verified 2026-12-26).
 #
 # Placeholders (filled by vibe-stack-init; defaults documented here):
 # The fast-check command for this project (detected/stubbed at init; e.g. lint + typecheck +
@@ -33,6 +34,12 @@
 # Watchdog cap in seconds for FAST_CHECK_COMMAND (positive integer; invalid values
 # fall back to 120 with a warning).
 # default: FAST_CHECK_TIMEOUT_SECONDS = 120
+# Watchdog kill grace in seconds (FIXED constant, not a placeholder): after the cap
+# exceed TERMs the check, the hook polls up to this long for it to die before
+# escalating to KILL — a check that ignores SIGTERM must not hang the hook at 'wait'
+# forever (fix E). The exceed always warns (never denies) and the hook always
+# returns; grandchildren of the check still survive the kill.
+# default: FAST_CHECK_KILL_GRACE_SECONDS = 5
 # post_tool path filter: comma/space-separated bash case globs matched against
 # tool_input.file_path; a match skips the check silently (e.g. '*.md,*.txt,docs/*').
 # Empty default: no filtering. A too-broad pattern (e.g. '*') silences the post_tool
@@ -53,6 +60,12 @@ defaultBranch='{{DEFAULT_BRANCH}}'
 # this window of the last run are coalesced. Under post_agent the debounce is inert —
 # the trigger itself provides once-per-turn.
 FAST_CHECK_DEBOUNCE_SECONDS=60
+
+# Watchdog kill grace in seconds (fixed constant, fix E): after the watchdog TERMs a
+# check that exceeded the cap, the hook polls for up to this long for the check to
+# die before escalating to KILL — a check that ignores SIGTERM (trap '' TERM) must
+# not hang the hook at 'wait' forever.
+FAST_CHECK_KILL_GRACE_SECONDS=5
 
 fail=''
 warn=''
@@ -145,18 +158,52 @@ fi
 # Watchdog (builtins only — no timeout/sleep): the check runs via a process
 # substitution that execs, so $! is the check's own PID and its output arrives on a
 # pipe; the foreground reads line by line with read -t against a fixed deadline (the
-# read timeout IS the timer). On exceed the check is killed and the exceed is
-# remembered in a flag (warn-only). If the check closed its stdout early but keeps
-# running, a poll loop with 1s coproc naps waits out the remaining cap. Residuals:
-# killing the check does not kill its grandchildren; a check that exits exactly at
-# the deadline may be misclassified as an exceed (fail-open direction: warn, not
-# deny); a check whose background children hold the output pipe open delays the hook
-# until the cap.
+# read timeout IS the timer). On exceed the check is terminated through
+# terminate_check (TERM, bounded grace poll, then KILL) and the exceed is remembered
+# in a flag (warn-only). If the check closed its stdout early but keeps running, a
+# poll loop with 1s coproc naps waits out the remaining cap. Residuals: killing the
+# check does not kill its grandchildren (a TERM-ignoring check is KILLed after
+# FAST_CHECK_KILL_GRACE_SECONDS — fix E — but its grandchildren still survive); a
+# check that exits exactly at the deadline may be misclassified as an exceed
+# (fail-open direction: warn, not deny); a check whose background children hold the
+# output pipe open delays the hook until the cap; if the coproc nap is unavailable
+# the post-EOF poll is skipped and the hook waits for the check naturally.
 cap=$FAST_CHECK_TIMEOUT_SECONDS
 if [[ ! $cap =~ ^[1-9][0-9]*$ ]]; then
     warn+="FAST_CHECK_TIMEOUT_SECONDS is not a positive integer ('$cap') — using the 120s default. "
     cap=120
 fi
+
+# terminate_check <pid> — bounded terminate for the watchdog (fix E). TERM first,
+# then a grace poll of up to FAST_CHECK_KILL_GRACE_SECONDS (kill -0 with the
+# builtins-only coproc-pipe nap), then KILL, so a check that ignores SIGTERM
+# (trap '' TERM) cannot hang the hook at 'wait' forever. Returns 1 when the process
+# was already gone; the caller has already recorded the exceed in that case.
+terminate_check() {
+    local pid=$1 now gdead napfd='' nappid=''
+    kill "$pid" 2>/dev/null || return 1
+    now=$(printf '%(%s)T' -1)
+    gdead=$(( now + FAST_CHECK_KILL_GRACE_SECONDS ))
+    coproc read -t $(( FAST_CHECK_KILL_GRACE_SECONDS + 60 )) 2>/dev/null
+    nappid=${COPROC_PID:-}
+    [[ -n $nappid ]] && napfd=${COPROC[0]}
+    while kill -0 "$pid" 2>/dev/null; do
+        now=$(printf '%(%s)T' -1)
+        (( now >= gdead )) && break
+        if [[ -n $napfd ]]; then
+            read -t 0.2 -u "$napfd" 2>/dev/null
+        fi
+        # no nap pipe (coproc unavailable): hot spin, still bounded by gdead
+    done
+    if [[ -n $nappid ]]; then
+        kill "$nappid" 2>/dev/null
+        wait "$nappid" 2>/dev/null
+    fi
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL "$pid" 2>/dev/null
+    fi
+    return 0
+}
 now=$(printf '%(%s)T' -1)
 deadline=$(( now + cap ))
 out=''
@@ -168,7 +215,8 @@ while :; do
     now=$(printf '%(%s)T' -1)
     remaining=$(( deadline - now ))
     if (( remaining <= 0 )); then
-        if kill "$checkpid" 2>/dev/null; then fired=1; fi
+        fired=1 # an exceed always warns — a slow check is not a failing check
+        terminate_check "$checkpid" || :
         break
     fi
     line=''
@@ -183,9 +231,10 @@ while :; do
         break # EOF: the check closed its output
     fi
 done
-if kill -0 "$checkpid" 2>/dev/null; then
+if (( ! fired )) && kill -0 "$checkpid" 2>/dev/null; then
     # still alive past EOF (closed its stdout early): poll with 1s naps until done
-    # or the cap. The nap is read -t on a coproc pipe (builtins-only delay).
+    # or the cap. The nap is read -t on a coproc pipe (builtins-only delay). Skipped
+    # after an exceed (fired): the check was already terminated above.
     nappid=''
     coproc read -t $(( cap + 60 )) 2>/dev/null
     nappid=${COPROC_PID:-}
@@ -195,13 +244,17 @@ if kill -0 "$checkpid" 2>/dev/null; then
             now=$(printf '%(%s)T' -1)
             remaining=$(( deadline - now ))
             if (( remaining <= 0 )); then
-                if kill "$checkpid" 2>/dev/null; then fired=1; fi
+                fired=1 # an exceed always warns
                 break
             fi
             read -t 1 -u "$napfd" 2>/dev/null
         done
         kill "$nappid" 2>/dev/null
         wait "$nappid" 2>/dev/null
+        if (( fired )); then
+            # the nap coproc is reaped, so terminate_check can create its own
+            terminate_check "$checkpid" || :
+        fi
     fi
 fi
 wait "$checkpid" 2>/dev/null
