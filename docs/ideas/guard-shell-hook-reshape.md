@@ -1,10 +1,24 @@
 # Idea: reshape the guard-shell hook after protected dirs leave it
 
-> **Status: idea — not promoted to a plan.** This file fixes the *shape* only. The slice
-> decomposition, file lists and gate criteria belong to a plan (next session).
-> Decision record: [ADR-009](../adr/ADR-009-protected-dir-enforcement-in-harness-config.md).
+> **Status: promoted in part — superseded by
+> [plans/guard-shell-protection/plan.md](../plans/guard-shell-protection/plan.md) (2026-12-26)
+> and [ADR-011](../adr/ADR-011-hook-based-protected-dir-enforcement.md).** The reshape of the
+> shell hook (command-shaped catastrophic rules only) is adopted as Phase 3 of that plan,
+> re-baselined on mainline. Protected-dir enforcement itself moves to a file-tool pre_tool
+> hook (option D) as the primary mechanism, with a conservative prove-it-or-allow shell rule
+> as a gated experiment (option E) and a log-only audit hook (option G) — not to harness
+> config alone as this idea assumed. **Update 2026-12-27: option E was removed again
+> ([ADR-014](../adr/ADR-014-option-e-shell-rule-removed.md), commit `4184a17`)** — this
+> idea's target shape (the table below) is the final state; the shell guard carries
+> command-shaped catastrophic rules only. **Correction:** the artefact table below was measured on
+> the abandoned branch and does not match mainline (template 127 lines, lib.sh 177 lines,
+> already jq-only, single textual shape); the plan carries the corrected numbers and the
+> shrunk multi-file cut (`PROTECTED_DIR_LIST` is re-pointed, not retired). The record below
+> is the original idea, kept for the decision trail.
+> Decision record: [ADR-009](../adr/ADR-009-protected-dir-enforcement-in-harness-config.md)
+> (amended by ADR-011).
 > Evidence: [analyses/root-aware-target-resolution.md](../analyses/root-aware-target-resolution.md).
-> Companion idea: [vibe-project-config-render.md](vibe-project-config-render.md).
+> Companion idea: [vibe-project-config-render.md](vibe-project-config-render.md) (re-scoped).
 
 ## Target shape
 

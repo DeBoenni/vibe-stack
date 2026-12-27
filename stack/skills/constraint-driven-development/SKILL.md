@@ -198,7 +198,7 @@ The single biggest mistake is running everything everywhere. A check that stalls
 
 | Phase | What runs | Budget |
 |-------|-----------|--------|
-| After each edit (post-edit hook) | Types, lint, secrets, the floor — the project's fast-check command | under 5s, changed file only |
+| After each agent turn (once-per-turn hook) | Types, lint, secrets, the floor — the project's fast-check command | under 5s, changed file only |
 | Task end (verify) | Related tests, coverage on changed lines — the project's test command | under 90s |
 | Review | Everything, plus the guards below | minutes |
 | Ship / CI | Direction checks, no regressions | CI |
@@ -266,7 +266,7 @@ State the number and the reason together. A threshold without a rationale gets d
 Constraints work at three levels of teeth. Start at the first.
 
 1. **Written only.** `CONSTRAINTS.md` exists and agents read it. Costs nothing, catches the honest mistakes, relies on the agent complying.
-2. **Scripted.** A fast-check command (types, lint, floor guard) wired into the agent's post-edit hook and CI. Deterministic, no new dependency. In a vibe-stack project this is realizable out of the box: the `run-fast-checks` post_tool hook (`.vibe/hooks.toml`) runs `FAST_CHECK_COMMAND` after every edit; point it at e.g. `node <floor-guard> --base <default branch from AGENTS.md>` plus your linter.
+2. **Scripted.** A fast-check command (types, lint, floor guard) wired into the agent's once-per-turn hook and CI. Deterministic, no new dependency. In a vibe-stack project this is realizable out of the box: the `run-fast-checks` hook (`.vibe/hooks.toml`) runs `FAST_CHECK_COMMAND` once per main-agent turn (`post_agent` match `main` — a hard failure returns as a deny, injected as a retry message so the agent fixes its own output; a commented-out `post_tool` per-edit alternative sits in the same file). The command must complete in seconds, never the full test suite; point it at e.g. `node <floor-guard> --base <default branch from AGENTS.md>` plus your linter.
 3. **Tool-backed.** A dedicated runner that handles diff scoping, budgets, ratchets, and the guard checks. Use when the config outgrows a shell script. The floor-guard reference in [references/floor-guard.md](references/floor-guard.md) is the starting point for the guard-checks half of this; its `--base` defaults to the remote's default branch (`origin/HEAD`), so pass it explicitly to match `AGENTS.md`.
 
 Most projects should stop at 2. Move to 3 when you're maintaining more than about thirty lines of check-running shell.

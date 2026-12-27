@@ -69,7 +69,7 @@ try {
         Assert-True ($out -match '"ok"\s*:\s*true') "render must report ok:true. output: $out"
     }
 
-    Test-Case 'L-17: a TAB in PROTECTED_DIR_LIST aborts the render (exit 1, ok:false, names the value, nothing written)' {
+    Test-Case 'L-17: a TAB in READONLY_DIR_LIST aborts the render (exit 1, ok:false, names the value, nothing written)' {
         # Regression test for audit finding L-17 (docs/analyses/bash-project-surface-audit.md).
         # Pre-fix (measured on HEAD 174f0bb): the old engine's sqsafe class rejected ',\n,\r
         # but not TAB, so a values.json entry whose DECODED value contains a TAB — the JSON
@@ -85,19 +85,19 @@ try {
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'l17-tab-values.json'
         # ConvertTo-Json writes the TAB as the JSON escape \t — the exact gap form.
-        @{ PROTECTED_DIR_LIST = "a`tb/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = "a`tb/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $miniMap, '-Values', $vals) 2>&1 | Out-String
-        Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB in PROTECTED_DIR_LIST. output: $out"
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a TAB in READONLY_DIR_LIST. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
-        Assert-True ($out -match 'PROTECTED_DIR_LIST') "error must name PROTECTED_DIR_LIST. output: $out"
+        Assert-True ($out -match 'READONLY_DIR_LIST') "error must name READONLY_DIR_LIST. output: $out"
         Assert-True ($out -match 'tab') "error must name TAB as the rejected character. output: $out"
         Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written on abort'
     }
 
     Test-Case 'L-17 pin: a TAB in any other sqsafe-class value also aborts the render (FIXTURE_DIR_LIST)' {
-        # The fix rejects TAB in the whole sqsafe class (FIXTURE_DIR_LIST, PROTECTED_DIR_LIST,
+        # The fix rejects TAB in the whole sqsafe class (FIXTURE_DIR_LIST, READONLY_DIR_LIST,
         # EPHEMERAL_DIRS, FORBIDDEN_STAGED_FILE, FORBIDDEN_STAGED_FILE_NONASCII
-        # — render-templates.sh classof), not just PROTECTED_DIR_LIST; this pin guards the
+        # — render-templates.sh classof), not just READONLY_DIR_LIST; this pin guards the
         # class-wide behavior against a future narrowing to one name.
         $proj = Join-Path $tmp2 'l17-tab-fixture'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
@@ -118,7 +118,7 @@ try {
         $vals = Join-Path $tmp2 'l17-wellformed-values.json'
         @{
             FIXTURE_DIR_LIST = 'test/'
-            PROTECTED_DIR_LIST = 'references/'
+            READONLY_DIR_LIST = 'references/'
             EPHEMERAL_DIRS = 'graphify-out/'
             FORBIDDEN_STAGED_FILE = 'out/result.log'
             FORBIDDEN_STAGED_FILE_NONASCII = 'data.log'

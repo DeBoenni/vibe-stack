@@ -31,7 +31,7 @@ items=(
     'MERGE_POLICY' 'merge policy|pull request|human approval'
     'KNOWLEDGE_MAP' 'knowledge (map|layers)|docs/adr|docs/specs|docs/plans'
     'UNTRUSTED_INPUTS' 'untrusted input'
-    'PROTECTED_DIR_LIST' 'protected|read-only|never write'
+    'READONLY_DIR_LIST' 'protected|read-only|never write'
     'FORBIDDEN_COMMAND_RULES' 'forbidden command|never run|denied|deny rule'
     'FORBIDDEN_PATTERN_LIST' 'staged|must not be committed|forbidden path'
     'FIXTURE_DIR_LIST' 'fixture'
@@ -43,6 +43,16 @@ items=(
     'ANALYSES_DIR' 'docs/analyses|analyses/'
     'EPHEMERAL_DIRS' 'ephemeral|graphify-out'
 )
+
+# FAST_CHECK_COMMAND candidate classification (Phase 5, Task 5.4) — EREs matched against
+# the lowercased candidate line. FULL_SUITE shapes mean "run the whole test suite"
+# (minutes per run): never selectable — the hook now runs once per main-agent turn and
+# its header contract requires the command to complete in SECONDS. PREFERRED shapes are
+# the lint/typecheck/floor-guard candidates the seconds budget wants. A full-suite match
+# wins over a preferred match on the same line (checked first), so a mixed line is still
+# rejected. Heuristic by design, like the item map above.
+FAST_CHECK_FULL_SUITE_RE='npm test|pytest|invoke-pester|pester|run-tests|dotnet test|go test|cargo test|jest|vitest|make test|full (test )?suite|test suite|all tests|entire (test )?suite|run the tests'
+FAST_CHECK_PREFERRED_RE='lint|typecheck|type-check|tsc|eslint|floor.?guard|quick check'
 
 # json_esc — JSON string-body escaping for the report: backslash, double quote, tab, CR,
 # LF, and every remaining C0 control as \u00XX (L-10: a raw tab/CR byte in the evidence
@@ -80,7 +90,43 @@ trap 'exit 143' TERM
 for ((i = 0; i < ${#items[@]}; i += 2)); do
     item=${items[i]}
     pat=${items[i + 1]}
-    hit=$(grep -n -i -E -m1 -- "$pat" "$AgentsFile" 2>/dev/null || true)
+    hit=''
+    missing_evidence=''
+    if [[ $item == FAST_CHECK_COMMAND ]]; then
+        # Phase 5 (Task 5.4): run-fast-checks now fires once per main-agent turn and its
+        # header contract requires FAST_CHECK_COMMAND to complete in SECONDS, so detection
+        # must never pre-fill the full test suite (minutes per run). Among ALL matching
+        # lines: prefer a lint/typecheck/floor-guard candidate, fall back to any candidate
+        # that is not full-suite-shaped, and when every candidate looks like the full suite
+        # report the item missing with a rejection note — the interview asks instead of
+        # pre-filling a minutes-long command.
+        hits=$(grep -n -i -E -- "$pat" "$AgentsFile" 2>/dev/null || true)
+        neutral=''
+        rejected=''
+        while IFS= read -r h; do
+            [[ -n $h ]] || continue
+            low=${h#*:}
+            low=${low,,}
+            if [[ $low =~ $FAST_CHECK_FULL_SUITE_RE ]]; then
+                [[ -n $rejected ]] || rejected=$h
+            elif [[ $low =~ $FAST_CHECK_PREFERRED_RE ]]; then
+                [[ -n $hit ]] || hit=$h
+            else
+                [[ -n $neutral ]] || neutral=$h
+            fi
+        done <<< "$hits"
+        [[ -n $hit ]] || hit=$neutral
+        if [[ -z $hit && -n $rejected ]]; then
+            rln=${rejected%%:*}
+            rtxt=${rejected#*:}
+            rtxt="${rtxt#"${rtxt%%[![:space:]]*}"}"
+            rtxt="${rtxt%"${rtxt##*[![:space:]]}"}"
+            rtxt=${rtxt:0:120}
+            missing_evidence="rejected line $rln: '$rtxt' looks like the full test suite (minutes per run) - FAST_CHECK_COMMAND must complete in seconds; the interview asks"
+        fi
+    else
+        hit=$(grep -n -i -E -m1 -- "$pat" "$AgentsFile" 2>/dev/null || true)
+    fi
     if [[ -n $hit ]]; then
         ln=${hit%%:*}
         txt=${hit#*:}
@@ -89,7 +135,7 @@ for ((i = 0; i < ${#items[@]}; i += 2)); do
         txt=${txt:0:120}
         printf '{"item":"%s","status":"present","evidence":"line %s: %s"}\n' "$item" "$ln" "$(json_esc "$txt")"
     else
-        printf '{"item":"%s","status":"missing","evidence":""}\n' "$item"
+        printf '{"item":"%s","status":"missing","evidence":"%s"}\n' "$item" "$(json_esc "$missing_evidence")"
     fi
 done > "$tmp"
 

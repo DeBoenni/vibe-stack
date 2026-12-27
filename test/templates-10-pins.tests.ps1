@@ -424,7 +424,7 @@ printf 'nul_rc=%s\n' "$?"
         Assert-Equal 1 ([regex]::Matches($codeText, 'command -v jq')).Count "exactly one jq presence gate expected in lib.sh"
         Assert-Equal 0 ([regex]::Matches($codeText, 'jq -(r|c)\b')).Count "no old-style jq invocation forms may remain in lib.sh"
         Assert-Equal 1 ([regex]::Matches($codeText, 'jq -e\b')).Count "the only jq -e usage may be the functional probe literal (a future jq -e extraction without -j must not evade the pins)"
-        foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit') {
+        foreach ($t in 'Guard-Shell-Command', 'Guard-Git-Commit', 'Guard-Shell-Audit', 'Guard-File-Write', 'Run-Fast-Checks') {
             $lines = Get-Content -LiteralPath (Join-Path $stackRoot "templates/hooks/$t.sh.template")
             $calls = @($lines | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '\bjson_load\b' })
             Assert-Equal 1 $calls.Count "$t must call json_load exactly once, got: $($calls -join ' | ')"
@@ -880,6 +880,137 @@ echo "STDOUT_BYTES=$(wc -c < "$T/out.json")"
         } finally {
             Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+
+    Test-Case 'ADR-011 D1: normalize_path/path_under_dir path-identity semantics (lib.sh, builtin-only)' {
+        # Plan Phase 2 Task 2.1 (ADR-011 D1): the file-tool guard decides by PATH
+        # IDENTITY, not command-string spelling. normalize_path canonicalizes
+        # (strip ./, collapse .. lexically against the hook cwd, backslash->slash and
+        # case-fold on Windows, strip trailing slashes, drive-absolute -> /x/ form);
+        # un-normalizable input ($, backtick, globs, ~, UNC/\\?\, drive-relative,
+        # 8.3, over-cap, ..-past-root) fails toward ALLOW. path_under_dir returns
+        # 0 under / 1 not-under / 2 skip. Red-green: pre-implementation the functions
+        # do not exist, so every probe line reports 127.
+        $t = Join-Path $tmp2 'normprobe'
+        New-Item -ItemType Directory -Path $t -Force | Out-Null
+        $lib = Join-Path $stackRoot 'stack/hooks/lib.sh'
+        $probe = Join-Path $t 'norm-probe.sh'
+        @'
+#!/usr/bin/env bash
+set -u
+lib=$1; cwd=$2
+cd "$cwd" || exit 1
+. "$lib"
+iswin=0
+case $OSTYPE in msys*|cygwin*|mingw*|win32*) iswin=1 ;; esac
+printf 'iswin=%s\n' "$iswin"
+pu() { path_under_dir "$1" "$2"; printf '%s=%s\n' "$3" "$?"; }
+np() { local out; out=$(normalize_path "$1"); printf '%s=%s:%s\n' "$2" "$?" "$out"; }
+pu 'references/x' 'references/' plain
+pu './references/x' 'references/' dotslash
+pu 'sub/../references/x' 'references/' dotdot
+pu '.vibe/references/x' 'references/' deeper
+pu 'references2/x' 'references/' prefix
+pu 'references' 'references/' equal
+pu 'references/x/' 'references/' trailinput
+pu "$cwd/references/x" 'references/' absunder
+pu '/etc/references/x' 'references/' absoutside
+pu '../../references/x' 'references/' escape
+pu 'References/X' 'references/' casevar
+pu 'references\x' 'references/' backslash
+if [[ $iswin -eq 1 ]]; then
+    case $PWD in
+        /[A-Za-z]/*)
+            printf 'cwdform=physical\n'
+            drive="${PWD:1:1}:/${PWD:3}"
+            pu "${drive}\\references\\x" 'references/' driveabs
+            ;;
+        *)
+            printf 'cwdform=logical\n'
+            pu 'C:\\synthetic\\references\\x' 'references/' driveabs
+            ;;
+    esac
+fi
+# --- Windows-form hook cwd (measured 2026-12-26: the local runtime spawns hooks
+# with PWD=C:/... - plan section 7, Checkpoint 2 anomaly). In-process override:
+# normalize_path reads the PWD shell variable, so this simulates the harness
+# condition deterministically on any Windows host, whatever the real cwd form.
+if [[ $iswin -eq 1 ]]; then
+    savePWD=$PWD
+    PWD='C:/Users/benja/projects/vibe-stack'
+    pu 'references/x' 'references/' winpwd-relative
+    pu 'C:/Users/benja/projects/vibe-stack/references/x' 'references/' winpwd-driveabs
+    pu 'C:\Users\benja\projects\vibe-stack\references\x' 'references/' winpwd-driveabs-bs
+    pu 'C:/Users/benja/projects/vibe-stack/other/x' 'references/' winpwd-outside
+    pu 'D:/elsewhere/references/x' 'references/' winpwd-otherdrive
+    pu '/c/Users/benja/projects/vibe-stack/references/x' 'references/' winpwd-msysform
+    PWD=$savePWD
+fi
+pu '$HOME/references/x' 'references/' skipdollar
+pu '~/references/x' 'references/' skiphome
+pu 'references/*' 'references/' skipglob
+pu 'references/?' 'references/' skipq
+pu 'ref`id`x' 'references/' skipbacktick
+pu '//server/share/x' 'references/' skipunc
+pu '\\?\C:\x' 'references/' skipdevice
+pu 'C:foo/x' 'references/' skipdriverel
+pu 'REFER~1/x' 'references/' skip83
+long=$(printf 'x%.0s' $(seq 1 5000))
+pu "${long}/references/x" 'references/' skipcap
+np 'a/./b/../c' normcollapse
+np '/a//b' normempty
+np 'references/' normtrail
+np '/../x' normpoproot
+np '/a/b/../../../x' normpoproot2
+np '/a/../x' normup
+'@ | Set-Content -LiteralPath $probe
+        $cwdBash = ConvertTo-BashPath $t
+        $out = Invoke-Bash $probe @((ConvertTo-BashPath $lib), $cwdBash) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "probe exit. output: $out"
+        $kv = @{}
+        foreach ($line in ($out -split "`r?`n")) {
+            if ($line -match '^([A-Za-z0-9_-]+)=(\d+)(?::(.*))?$') { $kv[$Matches[1]] = @{ rc = [int]$Matches[2]; out = $Matches[3] } }
+            elseif ($line -match '^iswin=(\d)$') { $kv['iswin'] = @{ rc = [int]$Matches[1]; out = '' } }
+            elseif ($line -match '^cwdform=(\w+)$') { $kv['cwdform'] = @{ rc = 0; out = $Matches[1] } }
+        }
+        $iswin = $kv['iswin'].rc -eq 1
+        foreach ($c in @(@('plain',0),@('dotslash',0),@('dotdot',0),@('deeper',1),@('prefix',1),@('equal',0),@('trailinput',0),@('absunder',0),@('absoutside',1),@('escape',1))) {
+            Assert-True ($kv.ContainsKey($c[0])) "probe line missing: $($c[0]). output: $out"
+            Assert-Equal $c[1] $kv[$c[0]].rc "path_under_dir case $($c[0])"
+        }
+        Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['casevar'].rc "case variant folds only on Windows"
+        Assert-Equal $(if ($iswin) { 0 } else { 1 }) $kv['backslash'].rc "backslash converts only on Windows"
+        if ($iswin) {
+            # Drive-absolute inputs convert only when the hook cwd uses the physical
+            # /x/ form; under a logical mount (this host maps $TEMP to /tmp) they skip.
+            $cwdPhysical = $kv.ContainsKey('cwdform') -and $kv['cwdform'].out -eq 'physical'
+            Assert-True ($kv.ContainsKey('cwdform')) "probe must report the cwd form. output: $out"
+            Assert-Equal $(if ($cwdPhysical) { 0 } else { 2 }) $kv['driveabs'].rc "drive-absolute form: under only under a physical-form cwd, else skip"
+        }
+        if ($iswin) {
+            # Windows-form hook cwd (measured 2026-12-26: the local runtime spawns
+            # hooks with PWD=C:/... - plan section 7, Checkpoint 2 anomaly):
+            # drive-absolute inputs canonicalize in Windows form and compare by path
+            # identity - they must NOT skip. winpwd-msysform pins the accepted
+            # residual (an MSYS-form input under a Windows-form cwd allows).
+            foreach ($c in @(@('winpwd-relative',0),@('winpwd-driveabs',0),@('winpwd-driveabs-bs',0),@('winpwd-outside',1),@('winpwd-otherdrive',1),@('winpwd-msysform',1))) {
+                Assert-True ($kv.ContainsKey($c[0])) "probe line missing: $($c[0]). output: $out"
+                Assert-Equal $c[1] $kv[$c[0]].rc "path_under_dir under a Windows-form cwd: $($c[0])"
+            }
+        }
+        foreach ($c in @('skipdollar','skiphome','skipglob','skipq','skipbacktick','skipunc','skipdevice','skipdriverel','skip83','skipcap')) {
+            Assert-True ($kv.ContainsKey($c)) "probe line missing: $c. output: $out"
+            Assert-Equal 2 $kv[$c].rc "un-normalizable input must skip (fail toward ALLOW): $c"
+        }
+        $fold = { param([string]$s) if ($iswin) { $s.ToLowerInvariant() } else { $s } }
+        Assert-Equal 0 $kv['normcollapse'].rc "normcollapse rc"
+        Assert-Equal (& $fold ("$cwdBash/a/c")) $kv['normcollapse'].out "normcollapse output"
+        Assert-Equal 0 $kv['normempty'].rc; Assert-Equal '/a/b' $kv['normempty'].out "empty segment collapses"
+        Assert-Equal 0 $kv['normtrail'].rc
+        Assert-Equal (& $fold ("$cwdBash/references")) $kv['normtrail'].out "trailing slash stripped"
+        Assert-Equal 1 $kv['normpoproot'].rc ".. past root is un-normalizable"
+        Assert-Equal 1 $kv['normpoproot2'].rc ".. past root is un-normalizable (deep)"
+        Assert-Equal 0 $kv['normup'].rc; Assert-Equal '/x' $kv['normup'].out "lexical .. collapse"
     }
 
 } finally {

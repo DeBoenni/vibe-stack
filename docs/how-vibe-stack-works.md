@@ -62,8 +62,11 @@ Run in a new project, the init skill turns `stack/` + `templates/` into a workin
    if `.vibe/manifest.json` exists, the project is already initialized → point at
    `vibe-stack-update`.
 3. **Interview** (via the `interview-me` skill) — project purpose, run/test commands, default
-   branch, commit/merge policy, knowledge map, untrusted inputs, protected dirs, forbidden
-   commands/patterns, personas to install, conventions.
+   branch, commit/merge policy, knowledge map, untrusted inputs, protected dirs (the normalized
+   answer feeds the `Guard-File-Write` pre_tool hook, which denies `write_file`/`edit` targets
+   inside those dirs by path identity — the primary enforcement — and the
+   `Guard-Shell-Audit` hook's log), forbidden commands/patterns, personas to install,
+   conventions.
 4. **Repo analysis** — fills the rest automatically: project name, layout tree, detected test
    runner/command, default branch, ephemeral dirs.
 5. **Build `values.json`** — every `{{PLACEHOLDER}}` must be covered by values, template comment

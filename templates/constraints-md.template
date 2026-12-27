@@ -23,7 +23,10 @@ an owner and an expiry.
 
 Enforced diff-scoped against the default branch `{{DEFAULT_BRANCH}}` by the floor guard
 (`.vibe/skills/constraint-driven-development/references/floor-guard.md`), wired into the
-`run-fast-checks` post-edit hook.
+`run-fast-checks` hook: once per main-agent turn (`post_agent` match `main`; a commented-out
+`post_tool` per-edit alternative sits in `hooks.toml`). The fast-check command must complete
+in seconds — never the full test suite; a hard failure returns as a deny (injected as a retry
+message so the agent fixes its own output), infrastructure problems warn only.
 
 ## Enforced with numbers
 
