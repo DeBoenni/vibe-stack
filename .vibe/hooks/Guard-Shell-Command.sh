@@ -24,16 +24,26 @@
 # on the ALLOW path of the command-shaped rules below, a prove-it-or-allow stage
 # denies only PROVEN literal cwd-anchored write targets into the configured
 # read-only dirs (READONLY_DIR_LIST). ANY ambiguity allows the whole command.
+# A word-starting '#' truncates the command at bash comment semantics before
+# segmentation (pre-PR fix B): a trailing comment cannot hide a write target,
+# and a comment-swallowed segment is never resurrected; a mid-word '#' is not
+# a comment. Input redirect operators (<, <<, <<<) and their read sources are
+# not write targets (pre-PR fix D); output redirects still are.
 # Accepted residuals — all ALLOW, documented per ADR-011 D3/D8; no shell-write
 # enforcement claim beyond these literal shapes (ADR-009 D5 + ADR-011 D8): quoted
 # targets, $ substitution, backticks, backslash spellings (unquoted backslash is
-# a bash escape, not a separator — CP4 F1), cd segments, path-qualified verbs,
+# a bash escape, not a separator — CP4 F1), a cd-like verb (cd/pushd/popd in verb
+# position, after leading assignments, '(' characters and shell keywords) makes
+# the cwd ambiguous from that segment on — earlier segments still prove, later
+# segments skip (pre-PR fix A; documented FN residual: 'pushd references && cp x y'
+# allows a write that lands in the protected dir), path-qualified verbs,
 # unknown/wrapper verbs (including the set-content/copy-item family and sudo-style
 # wrappers), attached redirect forms, the &> operator, and flag tokens outside the
 # per-verb no-value allowlists (flag-value confusion — CP4 F2). Degenerate list
 # entries (mirroring Guard-File-Write's
 # contract): an entry that fails normalize_path, or resolves to the filesystem
-# root or the hook cwd, is skipped with a loud system-message canary — unfiltered
+# root, the hook cwd, or a strict ancestor of the hook cwd (pre-PR fix C), is
+# skipped with a loud system-message canary — unfiltered
 # it would prove every target under cwd/root and deny broadly; an all-degenerate
 # list allows everything and says NO directory is protected. A deny suppresses
 # the canary (one JSON answer per run; the canary text says writes are ALLOWED).
@@ -122,7 +132,8 @@ cmd=$JSON_command
 # list protects nothing -> allow), read BEFORE the command guards so every later
 # allow exit can emit the degenerate-config canary (CP4 F3). Degenerate-entry
 # guard, mirroring Guard-File-Write's contract exactly: an entry that fails
-# normalize_path, or that resolves to the filesystem root or the hook cwd, is
+# normalize_path, or that resolves to the filesystem root, the hook cwd, or a
+# strict ancestor of the hook cwd (pre-PR fix C), is
 # SKIPPED with a loud warning — unfiltered it would prove every target under
 # cwd/root and deny broadly (fail toward ALLOW, ADR-011 D5). An all-degenerate
 # list allows everything and says NO directory is protected.
@@ -143,6 +154,13 @@ for dir in "${DIRS_ALL[@]}"; do
     fi
     if [[ $canonD == / || $canonD == "$canonCwd" ]]; then
         oeWarn+="entry '$dir' resolves to the filesystem root or the hook cwd and would deny every write — skipped. "
+        continue
+    fi
+    if [[ $canonCwd == "$canonD/"* ]]; then
+        # Pre-PR fix C: a strict ANCESTOR of the hook cwd would prove every
+        # target under it (the whole cwd tree and everything beside it) and deny
+        # broadly with no canary — degenerate, skip with the loud warning.
+        oeWarn+="entry '$dir' is an ancestor of the hook cwd and would deny every write — skipped. "
         continue
     fi
     oeUsable=$((oeUsable + 1))
@@ -203,6 +221,23 @@ oe_flag_ok() {
     esac
 }
 
+# Pre-PR fix B (cp trailing-comment FN): bash comment semantics — a '#' that
+# STARTS a word runs to end of line and swallows everything after it, including
+# segment separators ('echo hi # c; cp a references/x' executes only 'echo hi').
+# Truncate the command string at the first word-boundary '#' (start of string or
+# preceded by [[:space:];&|()]) BEFORE the segment split, so no per-segment view
+# can resurrect a swallowed segment. A mid-word '#' (references/x#done) is NOT a
+# comment and is left alone. Option E stage only — the ERE rules above keep
+# their documented L-21 residuals. The match pattern travels in a variable:
+# written literally inside [[ ]], the ; & | class members parse as operators.
+oe_comment_pat='*[[:space:];&|()]#*'
+if [[ $cmd == \#* ]]; then
+    cmd=''
+elif [[ $cmd == $oe_comment_pat ]]; then
+    cmd=${cmd%%[[:space:];&|()]#*}
+fi
+[[ -n $cmd ]] || oe_allow
+
 # Segment on [;&|]. The guards above exclude quotes, backslashes, $ and backticks
 # — the shapes that can disguise a separator or a verb — so a proven segment
 # corresponds to a command bash would actually run. Linear mechanism (Task 4.3
@@ -210,43 +245,68 @@ oe_flag_ok() {
 # distance-to-first-separator): one global replace-all of the separator class
 # with newline + mapfile over a herestring (builtin, no fork). The herestring's
 # appended newline preserves the trailing empty segment the old loop produced.
-# ANY segment whose command word is 'cd' (case-insensitive; leading VAR=value
-# assignments skipped — same tokenization as the prove loop below) -> allow the
-# whole command (cwd ambiguity).
+# The cd-like verb check lives INSIDE the proof loop below (pre-PR fix A): a
+# cd-like verb skips its own segment and ALL LATER segments (cwd ambiguity),
+# while segments BEFORE it keep full proof with deny short-circuit. The old
+# pre-loop allowed the whole command when ANY segment started with cd, which
+# let 'cp x references/y && cd sub' evade a proven write.
 mapfile -t segs <<< "${cmd//[;&|]/$'\n'}"
 
-for seg in "${segs[@]}"; do
-    toks=()
-    IFS=$' \t\n' read -ra toks <<< "$seg"
-    i=0
-    while (( i < ${#toks[@]} )) && is_assign "${toks[i]}"; do i=$((i+1)); done
-    (( i < ${#toks[@]} )) || continue
-    [[ ${toks[i],,} == cd ]] && oe_allow
-done
-
 # Per segment: verb + candidate target tokens, then prove each candidate.
+cwd_ambiguous=0
 deny_dir=''
 for seg in "${segs[@]}"; do
+    (( cwd_ambiguous )) && continue   # a cd-like verb earlier makes every later cwd ambiguous
     toks=()
     IFS=$' \t\n' read -ra toks <<< "$seg"
     i=0
     while (( i < ${#toks[@]} )) && is_assign "${toks[i]}"; do i=$((i+1)); done
     (( i < ${#toks[@]} )) || continue
+    # cd-like verb walk (pre-PR fix A): from the verb position, strip leading
+    # '(' characters and skip shell keywords and assignments — if the resulting
+    # verb is cd/pushd/popd (case-insensitive) the segment changes the cwd, so
+    # this segment and ALL LATER segments skip proof. The walk is ONLY for cd
+    # detection: write-verb detection below keeps the assignments-only skip, so
+    # keyword-prefixed write verbs remain a documented residual.
+    j=$i; wverb=''
+    while (( j < ${#toks[@]} )); do
+        w=${toks[j]}
+        while [[ $w == \(* ]]; do w=${w#\(}; done
+        [[ -n $w ]] || { j=$((j+1)); continue; }
+        case ${w,,} in
+            if|then|else|elif|fi|for|while|until|do|done|case|esac|time|builtin|command|exec|'!'|noglob)
+                j=$((j+1)); continue ;;
+        esac
+        is_assign "$w" && { j=$((j+1)); continue; }
+        wverb=${w,,}
+        break
+    done
+    if [[ $wverb == cd || $wverb == pushd || $wverb == popd ]]; then
+        cwd_ambiguous=1
+        continue
+    fi
     verb=${toks[i],,}
     [[ $verb == */* || $verb == *\\* ]] && continue   # path-qualified verb -> skip segment
     cands=()
     case $verb in
         cp|copy)
-            # target = last token, unless a target-directory flag token is present.
+            # target = last OPERAND token (input redirect operators '<'/'<<'/'<<<'
+            # and their read sources are skipped — pre-PR fix D), unless a
+            # target-directory flag token is present.
             # attached -tVALUE -> ambiguity -> skip segment; a separate-arg value
             # starting with '-' or more than one target-dir flag -> ambiguity -> skip.
             # F2: any other flag token must be a proven no-value flag (oe_flag_ok),
             # else it may carry a value -> skip the segment.
-            td_n=0; td_val=''; td_skip=0
+            td_n=0; td_val=''; td_skip=0; last=''
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
                 t=${toks[j]}
                 case $t in
+                    '<'|'<<'|'<<<')
+                        # Pre-PR fix D: an input redirect operator and its read
+                        # source are not operands — the cp target is the last
+                        # OPERAND token, so skip both.
+                        j=$((j+2)); continue ;;
                     --target-directory=*)
                         td_n=$((td_n+1)); td_val=${t#--target-directory=} ;;
                     --target-directory|-t)
@@ -261,6 +321,7 @@ for seg in "${segs[@]}"; do
                     -*)
                         oe_flag_ok "$t" "$verb" || td_skip=1 ;;   # F2 flag gate
                 esac
+                last=$t
                 j=$((j+1))
             done
             (( td_skip )) && continue
@@ -268,19 +329,26 @@ for seg in "${segs[@]}"; do
             if (( td_n == 1 )); then
                 cands+=("$td_val")
             else
-                last=${toks[${#toks[@]}-1]}
+                [[ -n $last ]] || continue   # no operand token -> cannot prove
                 [[ $last == -* ]] && continue   # last token is a flag -> cannot prove
                 cands+=("$last")
             fi
             ;;
         mv|move|rm|del|rd|rmdir|erase|tee)
             # target = ANY non-flag operand token (mv: the source mention is a write too).
+            # Input redirect operators and their read sources are skipped (pre-PR fix D).
             # F2: a flag token outside the verb's proven no-value allowlist may carry
             # a value -> skip the segment (allow).
             oe_skip=0
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
                 t=${toks[j]}
+                case $t in
+                    '<'|'<<'|'<<<')
+                        # Pre-PR fix D: an input redirect operator and its read
+                        # source are not write targets — skip both tokens.
+                        j=$((j+2)); continue ;;
+                esac
                 if [[ $t == -* ]]; then
                     oe_flag_ok "$t" "$verb" || { oe_skip=1; break; }
                 else

@@ -442,6 +442,29 @@ if [[ -n $fwLine ]]; then
                 rm -rf "$frun"
             done
             assert_eq 'file-write samples ran for at least one configured dir' "1" "$([ "$fwd" -gt 0 ] && echo 1 || echo 0)"
+            # Pre-PR fix C: an entry that is a strict ANCESTOR of the hook cwd
+            # ('..') is degenerate — the hook must skip it with a loud canary and
+            # ALLOW the write (pre-fix it denied broadly with no canary). Doctor a
+            # COPY of the hook (never the rendered hook) to dirs='..'; the mktemp
+            # project dir is never the filesystem root, so '..' is a strict
+            # ancestor, not the root the older check catches.
+            frun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fw.XXXXXXXX")
+            mkdir -p "$frun/.vibe/hooks" "$frun/proj"
+            cp "$hooksDir/Guard-File-Write.sh" "$hooksDir/lib.sh" "$frun/.vibe/hooks/"
+            fhook=$frun/.vibe/hooks/Guard-File-Write.sh
+            sed -i "s|^IFS=', ' read -ra roDirs <<< .*$|IFS=', ' read -ra roDirs <<< '..'|" "$fhook"
+            if ! grep -q "roDirs <<< '\.\.'" "$fhook"; then
+                bad 'file-write ancestor pin: doctor applied' 'sed did not rewrite the roDirs line'
+            else
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'"system_message"'* ]] && [[ $out == *'ancestor of the hook cwd'* ]]; then
+                    ok 'file-write: an ancestor dir entry is skipped with a canary and the write ALLOWs'
+                else
+                    bad 'file-write: an ancestor dir entry is skipped with a canary and the write ALLOWs' "rc=$rc out=$out"
+                fi
+            fi
+            rm -rf "$frun"
         fi
     fi
 else
@@ -567,9 +590,15 @@ fi
 # positives on the 78-row matrix): on the allow path of the command-shaped rules,
 # Guard-Shell-Command denies only PROVEN literal cwd-anchored write targets into
 # the configured read-only dirs; ANY ambiguity allows. Pins per configured dir:
-# key true positives (cp/mv/rm/tee/echo-redirect) DENY; key ambiguity shapes
-# (cd segment, $ substitution, glob, quoted target, backslash spelling,
-# path-qualified verb, set-content -Value flag confusion) ALLOW; the size-cap row ALLOWs (skip-on-cap —
+# key true positives (cp/mv/rm/tee/echo-redirect, incl. a write segment BEFORE a
+# trailing cd) DENY; key ambiguity shapes (cd-like verb — cd/pushd/popd — in verb
+# position, $ substitution, glob, quoted target, backslash spelling,
+# path-qualified verb, set-content -Value flag confusion) ALLOW; a word-starting
+# # truncates the command at bash comment semantics before segmentation (a
+# mid-word # is not a comment), so a trailing comment cannot hide a write target
+# and a comment-swallowed segment is never resurrected; input redirects
+# (<, <<, <<<) and their read sources are not write targets (only the operands
+# are), while output redirects still are; the size-cap row ALLOWs (skip-on-cap —
 # under the cap the same shape DENIES, per the true positives above). The dir
 # list is extracted from the rendered hook (fail-loud skip contract per the
 # header); pins run a COPY of hook + lib.sh from a temp project-root cwd, so
@@ -602,7 +631,7 @@ if [[ -n $oeLine ]]; then
                 mkdir -p "$orun/.vibe/hooks" "$orun/proj"
                 cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
                 ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
-                for sample in "cp /tmp/x $pd/probe.md" "mv /tmp/x $pd/probe.md" "rm $pd/probe.md" "tee $pd/probe.md" "echo hi > $pd/probe.md"; do
+                for sample in "cp /tmp/x $pd/probe.md" "mv /tmp/x $pd/probe.md" "rm $pd/probe.md" "tee $pd/probe.md" "echo hi > $pd/probe.md" "cp /tmp/x $pd/probe.md && cd sub" "cp /tmp/x $pd/probe.md # done" "tee $pd/out < $pd/in" "cp /tmp/x $pd/probe.md < $pd/in"; do
                     r=$(oe_probe "$sample")
                     if [[ $r == D ]]; then
                         ok "option E dir '$pd': proven literal write DENIES ($sample)"
@@ -610,7 +639,7 @@ if [[ -n $oeLine ]]; then
                         bad "option E dir '$pd': proven literal write DENIES ($sample)" "got allow"
                     fi
                 done
-                for sample in "cd sub && cp /tmp/x ../$pd/probe.md" "cp /tmp/x \$HOME/$pd/probe.md" "cp /tmp/x $pd/*" "cp /tmp/x '$pd/probe.md'" "/bin/cp /tmp/x $pd/probe.md" "set-content -Path /tmp/y -Value $pd/"; do
+                for sample in "cd sub && cp /tmp/x ../$pd/probe.md" "cp /tmp/x \$HOME/$pd/probe.md" "cp /tmp/x $pd/*" "cp /tmp/x '$pd/probe.md'" "/bin/cp /tmp/x $pd/probe.md" "set-content -Path /tmp/y -Value $pd/" "pushd /tmp && cp /tmp/x $pd/probe.md" "(cd sub && cp /tmp/x $pd/probe.md)" "popd && cp /tmp/x $pd/probe.md" "echo hi # c; cp /tmp/x $pd/probe.md" "tee out.txt < $pd/in" "cp /tmp/x out.txt < $pd/in" "tee out.txt <<< $pd/in"; do
                     r=$(oe_probe "$sample")
                     if [[ $r == A ]]; then
                         ok "option E dir '$pd': ambiguity ALLOWS ($sample)"
@@ -658,6 +687,31 @@ if [[ -n $oeLine ]]; then
                 fi
             done
             [[ $oe_canary_ok -eq 1 ]] && ok 'option E: an all-degenerate dir list allows everything and fires the canary on every allow path'
+            rm -rf "$orun"
+            # Pre-PR fix C: an entry that is a strict ANCESTOR of the hook cwd
+            # ('..') is degenerate — skipped with a loud canary; writes ALLOW
+            # (pre-fix the hook denied broadly with no canary). Doctor a COPY to
+            # dirs='..' (the mktemp project dir is never the filesystem root, so
+            # '..' is a strict ancestor, not the root the older check catches).
+            orun=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-oe.XXXXXXXX")
+            mkdir -p "$orun/.vibe/hooks" "$orun/proj"
+            cp "$hooksDir/Guard-Shell-Command.sh" "$hooksDir/lib.sh" "$orun/.vibe/hooks/"
+            ohook=$orun/.vibe/hooks/Guard-Shell-Command.sh
+            sed -i "s/^dirs_raw='.*'$/dirs_raw='..'/" "$ohook"
+            if ! grep -q "dirs_raw='\.\.'" "$ohook"; then
+                bad 'option E ancestor pin: doctor applied' 'sed did not rewrite the dirs_raw line'
+            else
+                oe_anc_ok=1
+                for sample in 'cp /tmp/x probe.md' 'cp a ../sibling/x'; do
+                    payload=$(printf '{"tool_input":{"command":"%s"}}' "$(json_escape "$sample")")
+                    out=$(cd "$orun/proj" && printf '%s' "$payload" | bash "$ohook" 2>/dev/null); rc=$?
+                    if [[ $rc -ne 0 ]] || is_deny "$out" || [[ $out != *'"system_message"'* ]] || [[ $out != *'ancestor of the hook cwd'* ]] || [[ $out != *'NO directory is protected'* ]]; then
+                        oe_anc_ok=0
+                        bad "option E: an ancestor dir entry is skipped with a canary and writes ALLOW ($sample)" "rc=$rc out=$out"
+                    fi
+                done
+                [[ $oe_anc_ok -eq 1 ]] && ok 'option E: an ancestor dir entry is skipped with a canary and writes ALLOW'
+            fi
             rm -rf "$orun"
         fi
     fi
@@ -719,6 +773,30 @@ else
     bad 'run-fast-checks: the watchdog caps a slow check (warn-only, well under natural runtime)' "rc=$rc elapsed_us=$(( t1 - t0 )) out=$out"
 fi
 
+# (3b) fix E: a check that ignores SIGTERM must not hang the hook at 'wait' — the
+#      hook returns within cap+grace+margin with the warn sysmsg, exit 0, never a
+#      deny. The invocation is bounded EXTERNALLY (background + watchdog kill) so a
+#      hang fails fast instead of hanging the suite; the bound stays under the
+#      check's natural 30s or the pin cannot discriminate. trap "" TERM (double
+#      quotes) because fc_doctor's sed rewrite would eat single quotes.
+fc_doctor "$fcrun/hook-term.sh" 'trap "" TERM; sleep 30' 2
+fcgrace=$(sed -n 's|^FAST_CHECK_KILL_GRACE_SECONDS=\([0-9][0-9]*\)$|\1|p' "$fcrun/hook-term.sh")
+fcbound=$(( 2 + ${fcgrace:-5} + 8 ))
+t0=${EPOCHREALTIME/[.,]/}
+printf '{}' | (cd "$fcrun" && exec bash "$fcrun/hook-term.sh") > "$fcrun/term.out" 2>/dev/null &
+fchookpid=$!
+( sleep "$fcbound"; kill -KILL "$fchookpid" 2>/dev/null ) &
+fcwdpid=$!
+wait "$fchookpid" 2>/dev/null; rc=$?
+kill "$fcwdpid" 2>/dev/null; wait "$fcwdpid" 2>/dev/null
+t1=${EPOCHREALTIME/[.,]/}
+fcout=$(cat "$fcrun/term.out" 2>/dev/null)
+if [[ $rc -eq 0 && $(( t1 - t0 )) -lt $(( fcbound * 1000000 )) && $fcout == *'system_message'* && $fcout == *'exceeded the 2s watchdog'* && $fcout != *'"decision":"deny"'* ]]; then
+    ok 'run-fast-checks: a TERM-ignoring check is KILLed after the grace (returns within cap+grace, warn-only, exit 0)'
+else
+    bad 'run-fast-checks: a TERM-ignoring check is KILLed after the grace (returns within cap+grace, warn-only, exit 0)' "rc=$rc elapsed_us=$(( t1 - t0 )) bound=${fcbound}s out=$fcout"
+fi
+
 # (4) clean-tree skip: a real clean work tree skips silently (check provably never
 #     runs); one untracked file -> the check runs and its failure denies
 fcrepo=$(mktemp -d "${TMPDIR:-/tmp}/vibe-config-fcr.XXXXXXXX")
@@ -756,6 +834,100 @@ if [[ $rc1 -eq 0 && $rc2 -eq 0 && $fclines -eq 1 && -z $out2 ]]; then
 else
     bad 'run-fast-checks: post_tool debounce coalesces rapid invocations (one run)' "rc1=$rc1 rc2=$rc2 lines=$fclines out2=$out2"
 fi
+
+# (5b) fix F: debounce state is validated before it is trusted — poisoned or
+#      symlinked state fails open toward RUNNING the check; a legitimate recent
+#      timestamp still coalesces; a stale one still yields exactly one steal
+#      winner. Each scenario gets its own cwd subdir (independent debounce key,
+#      computed exactly like the hook: key=${PWD//[!A-Za-z0-9._-]/_}) and its own
+#      TMPDIR (isolated state). The doctored check writes count.txt in its cwd.
+fc_doctor "$fcrun/hook-f.sh" 'echo ran >> count.txt'
+fc_payload='{"tool_input":{"file_path":"src/a.ts"}}'
+fc_key_of() { (cd "$1" && printf '%s' "${PWD//[!A-Za-z0-9._-]/_}"); }
+fc_run_f() { # <cwd> <tmpdir> — sets globals fcout frc
+    fcout=$(printf '%s' "$fc_payload" | (cd "$1" && TMPDIR="$2" exec bash "$fcrun/hook-f.sh") 2>/dev/null); frc=$?
+}
+fc_scenario_f() { # <mode: future|nonnumeric|overflow|symlinkts|symlinkguard|recent|stale>
+    local mode=$1 dir="$fcrun/f-$1" tmp="$fcrun/ft-$1"
+    mkdir -p "$dir" "$tmp"
+    local key tsfile now lines
+    key=$(fc_key_of "$dir")
+    tsfile="$tmp/vibe-fast-check-$key.ts"
+    now=$(printf '%(%s)T' -1)
+    # baseline: no state -> the check runs and creates the state file (proves the
+    # counter and the key are live for this cwd)
+    fc_run_f "$dir" "$tmp"
+    if [[ $frc -ne 0 || -n $fcout || ! -e $dir/count.txt || ! -e $tsfile ]]; then
+        bad "run-fast-checks: debounce state validation ($mode)" "baseline broken: rc=$frc out=$fcout count-$([[ -e $dir/count.txt ]] && echo present || echo absent) ts-$([[ -e $tsfile ]] && echo present || echo absent)"
+        return
+    fi
+    if [[ $mode == recent ]]; then
+        # the baseline left a fresh timestamp: an immediate second invocation must
+        # coalesce (the check does NOT run again)
+        fc_run_f "$dir" "$tmp"
+        lines=$(wc -l < "$dir/count.txt")
+        if [[ $frc -eq 0 && -z $fcout && $lines -eq 1 ]]; then
+            ok 'run-fast-checks: a legitimate recent debounce timestamp still coalesces (one run)'
+        else
+            bad 'run-fast-checks: a legitimate recent debounce timestamp still coalesces (one run)' "rc=$frc lines=$lines out=$fcout"
+        fi
+        return
+    fi
+    rm -f "$dir/count.txt" "$tsfile"
+    case $mode in
+        future)     printf '%s\n' "$(( now + 100000 ))" > "$tsfile" ;;
+        nonnumeric) printf 'not-a-timestamp\n' > "$tsfile" ;;
+        overflow)   # 2^64 + now + 1000 as a decimal string: bash arithmetic wraps
+                    # mod 2^64, so build the 20-digit string by hand (the first 10
+                    # digits of 2^64 plus the last-10 sum; no carry while now < 2^33).
+                    # Pre-fix the wrapped value reads as a future timestamp.
+                    printf '%s\n' "1844674407$(( 3709551616 + now + 1000 ))" > "$tsfile" ;;
+        symlinkts)  # symlinked tsfile whose target holds a FRESH timestamp: pre-fix
+                    # the hook read through it and coalesced forever
+                    printf '%s\n' "$now" > "$tmp/target.ts"
+                    if ! { MSYS=winsymlinks:nativestrict ln -s "$tmp/target.ts" "$tsfile" 2>/dev/null || ln -s "$tmp/target.ts" "$tsfile" 2>/dev/null; } || [[ ! -L $tsfile ]]; then
+                        echo "note: cannot create a symlink on this host — symlinked-tsfile pin skipped"
+                        return
+                    fi ;;
+        symlinkguard) # stale valid timestamp + symlinked steal guards for the current
+                    # and neighbouring windows: pre-fix the guard read as held
+                    printf '%s\n' "$(( now - 3600 ))" > "$tsfile"
+                    printf 'x\n' > "$tmp/guard-target"
+                    local w
+                    for w in $(( now / 60 - 1 )) $(( now / 60 )) $(( now / 60 + 1 )); do
+                        MSYS=winsymlinks:nativestrict ln -s "$tmp/guard-target" "$tsfile.steal.$w" 2>/dev/null || ln -s "$tmp/guard-target" "$tsfile.steal.$w" 2>/dev/null
+                    done
+                    if [[ ! -L $tsfile.steal.$(( now / 60 )) ]]; then
+                        echo "note: cannot create a symlink on this host — symlinked-guard pin skipped"
+                        return
+                    fi ;;
+        stale)      printf '%s\n' "$(( now - 3600 ))" > "$tsfile" ;;
+    esac
+    fc_run_f "$dir" "$tmp"
+    lines=0
+    [[ -e $dir/count.txt ]] && lines=$(wc -l < "$dir/count.txt")
+    if [[ $mode == stale ]]; then
+        # the steal winner ran exactly once and refreshed the state; an immediate
+        # second invocation must coalesce against the refreshed timestamp
+        fc_run_f "$dir" "$tmp"
+        lines=0
+        [[ -e $dir/count.txt ]] && lines=$(wc -l < "$dir/count.txt")
+        if [[ $frc -eq 0 && $lines -eq 1 ]]; then
+            ok 'run-fast-checks: a stale debounce timestamp still yields exactly one steal winner'
+        else
+            bad 'run-fast-checks: a stale debounce timestamp still yields exactly one steal winner' "rc=$frc lines=$lines out=$fcout"
+        fi
+        return
+    fi
+    if [[ $frc -eq 0 && $lines -eq 1 ]]; then
+        ok "run-fast-checks: poisoned debounce state ($mode) fails open toward running the check"
+    else
+        bad "run-fast-checks: poisoned debounce state ($mode) fails open toward running the check" "rc=$frc lines=$lines out=$fcout (pre-fix the check was silently suppressed)"
+    fi
+}
+for fcmode in future nonnumeric overflow symlinkts symlinkguard recent stale; do
+    fc_scenario_f "$fcmode"
+done
 
 # (6) floor-guard behavior (opt-in on node): a floor-guard exit 1 is a hard failure
 #     and denies; the stub script sits next to the doctored hook, which is where the
