@@ -1,6 +1,9 @@
 # Plan: hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape
 
-> **Status: DRAFT — ready for human review (2026-12-26).** Promotes and supersedes in part
+> **Status: EXECUTED (2026-12-27, final gate commit) — ready for the PR to `dev`.**
+> Phases 0-3 and 5 executed as recorded; Phase 4 (option E) reversed per the addendum
+> below (ADR-014); Phase 6 release mechanics done 2026-12-27 (Task 6.1 amended: no
+> migrations note, sole-user repo; Task 6.2 final gate below). Promotes and supersedes in part
 > [ideas/guard-shell-hook-reshape.md](../../ideas/guard-shell-hook-reshape.md) and re-scopes
 > [ideas/vibe-project-config-render.md](../../ideas/vibe-project-config-render.md).
 > Decision record: [ADR-011](../../adr/ADR-011-hook-based-protected-dir-enforcement.md)
@@ -240,7 +243,8 @@ a slow `FAST_CHECK_COMMAND` is caught by the watchdog; suites green; human revie
 
 ### Phase 6 — Release
 - [x] **Task 6.1:** `CHANGELOG.md` entry, `plugin.json` + `stack/manifest.json` version bump (0.6.0 → 0.7.0, one release carrying both Unreleased items), `migrations` note — **amended 2026-12-27 by human decision: NO migrations note and no `migrations` array entry** — this repo is the sole user of vibe-stack and no project has it initialized, so there is no installed base to inform (the same "no deployed projects exist" precedent as the 0.6.0 note). Done 2026-12-27: CHANGELOG entry under Unreleased; plugin.json + stack/manifest.json + dogfood .vibe/manifest.json stack.version bumped to 0.7.0.
-- [ ] **Task 6.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
+- [x] **Task 6.2:** Final full suite + rendered suites + dogfood guard suite; ADR-011 status confirmed; plan marked executed.
+  - **Done 2026-12-27 — final gate on the clean committed tree.** Repo suite **181/0** (`pwsh -NoProfile -File test/run-tests.ps1` from Git Bash), dogfood guard suite **55/0** (`bash test/vibe-config.tests.sh`, incl. the audit-log scan-exclusion proof with a planted placeholder literal), default-values scratch render **138 files** with its rendered suite **38/0**. ADR-011 status confirmed via ADR-014 (D3 revoked, D2 restored) and the docs/README.md index rows — ADR-011 itself untouched per the amendment convention. Additional pre-PR work landed in the same pass: protect-both branch policy enforced in the dogfood guards (`9def9f6`), archify current-state diagram regenerated post-reversal (`522aa6c`, all four finalize gates pass, not visually reviewed), manifest-process-gap idea recorded (`2ee6a47`).
 
 ## 5. Risks and mitigations
 
