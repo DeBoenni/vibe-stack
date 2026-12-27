@@ -2,7 +2,7 @@
  "schema_version": 2,
  "diagram_type": "workflow",
  "meta": {
-  "title": "Current state — hooks at HEAD 39cf8e0 (guard-shell-protection Phases 0-5 shipped)",
+  "title": "Current state — hooks post-ADR-014 (tree at 5fc08fb, committed as 522aa6c)",
   "locale": "en",
   "output": "hooks-current.html",
   "quality_profile": "showcase",
@@ -138,7 +138,7 @@
    "icon": "lock",
    "label": "Guard-Shell-Command",
    "sublabel": "pre_tool shell + git guards",
-   "detail": "Shipped (Phase 3 reshape; the Phase 4 option E stage was removed before release, ADR-014). Guard-Shell-Command keeps command-shaped catastrophic rules only (eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES incl. a project rule denying pushes to dev); all path-deciding rules left it — shell writes into protected dirs beyond those rules are a documented residual (ADR-011 D8) until a harness sandbox backend exists. Guard-Git-Commit adds the staged forbidden-file and push guards: pushing to dev or main is always denied — pull request + human approval is the only path to both.",
+   "detail": "Shipped (Phase 3 reshape; the Phase 4 option E stage was removed before release, ADR-014). Guard-Shell-Command keeps command-shaped catastrophic rules only (eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES incl. a project rule denying pushes to dev); all path-deciding rules left it — shell writes into protected dirs beyond those rules are a documented residual (ADR-011 D8) until a harness sandbox backend exists. Guard-Git-Commit adds the staged forbidden-file and push guards: pushing to main is always denied here; dev is denied by Guard-Shell-Command project rule — pull request + human approval is the only path to both.",
    "tag": "catastrophic rules only",
    "sources": [
     {

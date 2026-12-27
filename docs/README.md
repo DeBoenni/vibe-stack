@@ -65,7 +65,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [plans/guard-shell-protection/plan.md](plans/guard-shell-protection/plan.md) | Hook-based protected-dir enforcement (options D/E/G) + guard-shell reshape + once-per-turn fast checks — EXECUTED 2026-12-27 (final gate: repo 181/0, dogfood 55/0, default render 138 files + suite 38/0); Phase 4 (option E) reversed per ADR-014 (commit 4184a17); release 0.7.0, no migrations note (sole-user repo) |
 | [plans/guard-shell-protection/archify-hooks-before/hooks-before.html](plans/guard-shell-protection/archify-hooks-before/hooks-before.html) | Archify workflow diagram — the hook pipeline before the plan (pre-Phase-1 snapshot at c208825; what a tool call passed through); automated gates passed, not visually reviewed |
 | [plans/guard-shell-protection/archify-hooks-target/hooks-target.html](plans/guard-shell-protection/archify-hooks-target/hooks-target.html) | Archify workflow diagram — target end state after the plan; automated gates passed 2026-12-26, not visually reviewed |
-| [plans/guard-shell-protection/archify-hooks-current/hooks-current.html](plans/guard-shell-protection/archify-hooks-current/hooks-current.html) | Archify workflow diagram — current hook state at HEAD 39cf8e0 (Phases 0-5 shipped); automated gates passed, not visually reviewed |
+| [plans/guard-shell-protection/archify-hooks-current/hooks-current.html](plans/guard-shell-protection/archify-hooks-current/hooks-current.html) | Archify workflow diagram — current hook state post-ADR-014 (tree at 5fc08fb, committed as 522aa6c); automated gates passed, not visually reviewed |
 
 ## Historical records
 
