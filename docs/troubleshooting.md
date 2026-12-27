@@ -63,8 +63,8 @@ MSYS PATH.
 Run `pwsh -NoProfile -File test/regenerate-manifest.ps1` to refresh `stack/manifest.json` (idempotent —
 no diff when nothing changed), then `pwsh -NoProfile -File test/run-tests.ps1` — on Windows, both
 from Git Bash (see the entry above). The suite covers
-skill frontmatter, cross-reference integrity, manifest sha256, template rendering (including
-"no project-specific content ships from `stack/`") and the no-Cursor-residue rule.
+skill frontmatter, cross-reference integrity, manifest sha256, template rendering
+and the no-Cursor-residue rule.
 
 ## Repo-side: timing-sensitive tests fail while another suite runs
 

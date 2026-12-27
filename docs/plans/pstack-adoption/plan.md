@@ -214,9 +214,9 @@ guard tests → run `pwsh -NoProfile -File test/run-tests.ps1`)
 
 - **Never copy verbatim from `references/pstack/`**: apply the §7 harness mapping
   (Task→child agents, `~/.cursor`→`.vibe`/`~/.vibe`, `/loop`→cron, slash commands→skill
-  invocation, model slugs→Vibe config, Cursor automations→cron). the prior private project adoption showed
+  invocation, model slugs→Vibe config, Cursor automations→cron). The prior-project adoption showed
   verbatim copies create drift (skills-audit F2/F3).
-- **Generic stays generic**: no project names, no a prior private project/pstack residue in `stack/skills/`
+- **Generic stays generic**: no project names, no prior-project/pstack residue in `stack/skills/`
   (guard test per Q8).
 - **Templates keep placeholders**: anything project-specific goes to `templates/` with
   `{{PLACEHOLDER}}` + a `default:` comment, never hard-coded.

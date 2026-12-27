@@ -110,7 +110,11 @@ fi
 # AGENTS.md knowledge map: every repo-relative backticked path exists (or is an ephemeral dir)
 agentsMd=$repoRoot/AGENTS.md
 if [[ -f $agentsMd ]]; then
-    IFS=', ' read -ra ephemeralDirs <<< 'graphify-out/'
+    # Ephemeral dirs named in AGENTS.md that are absent in fresh clones by design:
+    # graphify-out/ (root .gitignore) and references/ (gitignored vendored material,
+    # self-ignored via references/.gitignore — never tracked, never in a clone; the
+    # root .gitignore entry keeps check-ignore working in fresh clones too).
+    IFS=', ' read -ra ephemeralDirs <<< 'graphify-out/ references/'
     checked=0
     missingPaths=0
     tmpfile=$(mktemp "${TMPDIR:-/tmp}/vibe-config-tests.XXXXXXXX") || exit 1
@@ -421,6 +425,19 @@ if [[ -n $fwLine ]]; then
                 else
                     bad "file-write dir '$pd': un-normalizable input skips (ALLOW)" "rc=$rc out=$out"
                 fi
+                # Short-name (8.3) Windows paths contain ~ — normalize_path rejects ~
+                # by design (tilde-expansion protection), so the hook fails toward ALLOW
+                # with the loud un-normalizable message. GitHub runners expose their temp
+                # dir via its short name (RUNNER~1 — measured 2026-12-27 via the CI diag
+                # notes); this pin documents that residual as tested behavior on every
+                # host (normalize_path is lexical — no stat — so the pin is portable).
+                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "C:/Users/RUNNER~1/AppData/Local/Temp/x/$pd/probe.md")")
+                out=$(cd "$frun/proj" && printf '%s' "$payload" | bash "$fhook" 2>/dev/null); rc=$?
+                if [[ $rc -eq 0 ]] && ! is_deny "$out" && [[ $out == *'un-normalizable spelling'* ]]; then
+                    ok "file-write dir '$pd': short-name (~) Windows-absolute path fails toward ALLOW with the loud message (documented residual)"
+                else
+                    bad "file-write dir '$pd': short-name (~) Windows-absolute path fails toward ALLOW with the loud message (documented residual)" "rc=$rc out=$out"
+                fi
                 # Windows-form hook cwd (measured 2026-12-26: the local runtime
                 # spawns hooks with PWD=C:/... - plan section 7, Checkpoint 2
                 # anomaly): a Windows-absolute write into the protected dir must
@@ -430,13 +447,56 @@ if [[ -n $fwLine ]]; then
                 case $OSTYPE in
                     msys*|cygwin*|mingw*|win32*)
                         if command -v cygpath >/dev/null 2>&1; then
-                            winpwd=$(cygpath -w "$frun/proj" | tr '\\' '/')
-                            payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "$winpwd\\${pd}\\probe.md")")
-                            out=$(cd "$frun/proj" && printf '%s' "$payload" | PWD="$winpwd" bash "$fhook" 2>/dev/null); rc=$?
-                            if [[ $rc -eq 0 ]] && is_deny "$out"; then
-                                ok "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES"
+                            # Scenario root OUTSIDE /tmp: GitHub runners' /tmp fstab entry carries the
+                            # 8.3 short name (C:/Users/RUNNER~1/... — measured 2026-12-27 via CI diag),
+                            # and normalize_path rejects ~ by design (tilde-expansion protection), so the
+                            # hook fails toward ALLOW on /tmp-based cwds there. graphify-out/ is gitignored
+                            # + ephemeral (knowledge-map exempt) and reaches the drive via the implicit
+                            # drive mount, where cygpath preserves long names (verified 2026-12-27) — so
+                            # the Windows forms below are provable and the DENY scenarios assert on CI too.
+                            mkdir -p "$repoRoot/graphify-out"
+                            wbase=$(mktemp -d "$repoRoot/graphify-out/win-abs.XXXXXXXX")
+                            if [[ -n $wbase && -d $wbase ]]; then
+                                mkdir -p "$wbase/.vibe/hooks" "$wbase/proj"
+                                cp "$hooksDir/Guard-File-Write.sh" "$hooksDir/lib.sh" "$wbase/.vibe/hooks/"
+                                wfhook=$wbase/.vibe/hooks/Guard-File-Write.sh
+                                winpwd=$(cygpath -w "$wbase/proj" | tr '\\' '/')
+                                payload=$(printf '{"tool_input":{"file_path":"%s"}}' "$(json_escape "$winpwd\\${pd}\\probe.md")")
+                                fpdiag="$winpwd\\${pd}\\probe.md"
+                                drive=${winpwd:0:1}
+                                physpwd="/${drive,,}${winpwd:2}"
+                                # Functional precondition probes: normalize_path must accept the Windows-absolute
+                                # input under the cwd form the hook will actually see; skip loudly with diagnostics
+                                # when the host layout cannot exercise it (same pattern as the jq pins).
+                                diag="OSTYPE=$OSTYPE BASH=$BASH_VERSION TMPDIR=${TMPDIR:-unset} wbase=$wbase winpwd=$winpwd physpwd=$physpwd fp=$fpdiag"
+                                hookpwd_win=$(cd "$wbase/proj" && PWD="$winpwd" bash -c 'printf %s "$PWD"')
+                                hookpwd_phys=$(cd "$physpwd" && bash -c 'printf %s "$PWD"')
+                                normwin=$(cd "$wbase/proj" && PWD="$winpwd" bash -c 'source "$1"; normalize_path "$2" >/dev/null 2>&1; echo $?' _ "$wbase/.vibe/hooks/lib.sh" "$fpdiag")
+                                if [[ $normwin -eq 0 ]]; then
+                                    out=$(cd "$wbase/proj" && printf '%s' "$payload" | PWD="$winpwd" bash "$wfhook" 2>/dev/null); rc=$?
+                                    if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                                        ok "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES"
+                                    else
+                                        bad "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES" "rc=$rc out=$out hookPWD=$hookpwd_win diag=$diag"
+                                    fi
+                                else
+                                    echo "note: precondition-fail=norm-fp-win-rc=$normwin — Windows-form cwd scenario skipped on this host layout (hook fails toward ALLOW there by design); hookPWD=$hookpwd_win diag=$diag"
+                                fi
+                                normphys=$(cd "$physpwd" && bash -c 'source "$1"; normalize_path "$2" >/dev/null 2>&1; echo $?' _ "$wbase/.vibe/hooks/lib.sh" "$fpdiag")
+                                if [[ $normphys -eq 0 ]]; then
+                                    out=$(cd "$physpwd" && printf '%s' "$payload" | bash "$wfhook" 2>/dev/null); rc=$?
+                                    if [[ $rc -eq 0 ]] && is_deny "$out"; then
+                                        ok "file-write dir '$pd': Windows-absolute write under a physical MSYS cwd DENIES"
+                                    else
+                                        bad "file-write dir '$pd': Windows-absolute write under a physical MSYS cwd DENIES" "rc=$rc out=$out hookPWD=$hookpwd_phys diag=$diag"
+                                    fi
+                                else
+                                    echo "note: precondition-fail=norm-fp-phys-rc=$normphys — physical-cwd scenario skipped on this host layout (hook fails toward ALLOW there by design); hookPWD=$hookpwd_phys diag=$diag"
+                                fi
+                                rm -rf "$wbase"
+                                rmdir "$repoRoot/graphify-out" 2>/dev/null || true
                             else
-                                bad "file-write dir '$pd': Windows-absolute write under a Windows-form cwd DENIES" "rc=$rc out=$out"
+                                echo "note: precondition-fail=wbase-unwritable — Windows-absolute scenarios skipped (cannot create scenario root under "$repoRoot/graphify-out")"
                             fi
                         fi
                         ;;

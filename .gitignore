@@ -3,6 +3,10 @@
 # (AGENTS.md knowledge map; docs/knowledge-layers-convention.md; test/vibe-config.tests.sh)
 /graphify-out/
 
+# Vendored source material — gitignored, local only on every machine (also self-ignored
+# via references/.gitignore; the root entry keeps check-ignore working in fresh clones)
+/references/
+
 # Logs and build output — mirror of the generic forbidden staged paths
 # in .vibe/hooks/Guard-Git-Commit.sh ("never commit build output, logs")
 *.log

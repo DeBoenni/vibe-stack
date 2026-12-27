@@ -10,7 +10,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 |---|---|
 | [how-vibe-stack-works.md](how-vibe-stack-works.md) | How this repo's parts (stack/, templates/, skills/, test/, docs/) connect: the init flow, the update flow, the runtime in an initialized project |
 | [ai-assistant-system.md](ai-assistant-system.md) | The system installed into a project: the five layers, the four building blocks of `.vibe/`, delegation model, guard principle |
-| [ai-system-visualization-i18n.html](ai-system-visualization-i18n.html) | Interactive visualization of the same system (self-contained HTML, EN/DE + dark mode; open in a browser) |
+| [ai-system-visualization-i18n.html](visualization/ai-system-visualization-i18n.html) | Interactive visualization of the same system (self-contained HTML, EN/DE + dark mode; open in a browser) |
 
 ## Conventions
 
@@ -74,7 +74,7 @@ plans live under `adr/`, `plans/`, `analyses/` and are marked historical where a
 | [plans/pstack-adoption/plan.md](plans/pstack-adoption/plan.md) | pstack adoption plan + answered questions — executed in v0.3.0 |
 | [plans/pstack-adoption/comparison.md](plans/pstack-adoption/comparison.md) | pstack vs. vibe-stack research — point-in-time against v0.2.0 |
 | [plans/pstack-adoption/porting-checklist.md](plans/pstack-adoption/porting-checklist.md) | Per-file de-Cursoring checklist used during the adoption |
-| [plans/pstack-adoption/adoption-map.md](plans/pstack-adoption/adoption-map.md) | Provenance: which upstream file (a prior private project 0.2.0, pstack 0.3.0) went where, in which mode |
+| [plans/pstack-adoption/adoption-map.md](plans/pstack-adoption/adoption-map.md) | Provenance: which upstream file (prior private project 0.2.0, pstack 0.3.0) went where, in which mode |
 | [analyses/vibe-stack-skills-audit.md](analyses/vibe-stack-skills-audit.md) | Audit of the adopted skills (findings F1–F6) — executed in v0.2.0; its artifact-map decision lives on in the knowledge-layers convention |
 | [analyses/bash-project-surface-audit-walkthrough.md](analyses/bash-project-surface-audit-walkthrough.md) | Plain-language walkthrough of the bash-surface audit: what broke, why it mattered, the fixes, and which test guards each — companion to the audit record |
 | [plans/bash-project-surface/plan.md](plans/bash-project-surface/plan.md) | POSIX sh → bash project-surface switch — executed on `feat/bash-project-surface` for v0.5.0 (decision: ADR-002) |

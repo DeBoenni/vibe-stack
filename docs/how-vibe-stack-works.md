@@ -3,7 +3,7 @@
 This document explains vibe-stack itself: what each part of this repository does, what its goal
 is, and how the parts connect. It is written so it can be pasted into (or linked from) the
 `README.md`. A visual version of the same content lives in
-[`ai-system-visualization-i18n.html`](ai-system-visualization-i18n.html) (open it in a browser;
+[`ai-system-visualization-i18n.html`](visualization/ai-system-visualization-i18n.html) (open it in a browser;
 self-contained, works offline). The system it installs into projects is described in
 [`ai-assistant-system.md`](ai-assistant-system.md) and
 [`knowledge-layers-convention.md`](knowledge-layers-convention.md).
@@ -48,9 +48,9 @@ vibe-stack repo itself ◀── PR + human approval ── proposed stack chang
 | `stack/` | The generic, byte-identical-transferable part: 71 process skills (`stack/skills/`), 4 generic reference docs (`session-handoff-template.md`, performance/accessibility/observability checklists), and the universal hooks `Session-Context.sh` + `lib.sh` | One copy of the "how we work" process knowledge that every project gets 1:1; tracked with sha256 in `stack/manifest.json` so `vibe-stack-update` can safely refresh it | **generic** |
 | `templates/` | Placeholder templates (`{{NAME}}`): `agents-md.template`, `constraints-md.template`, persona `.md`/`.toml` pairs, 5 workflow references, `hooks.toml` + 4 hook scripts, `vibe-config.tests.sh.template`, `manifest.json.template` | The project-adapted files, rendered per project at init (placeholders instead of hard-coded values); once rendered they are project-owned and **never overwritten** by update | **template** |
 | `skills/` | The two meta-skills that operate the stack: `vibe-stack-init` (interview + repo analysis + render + self-check) and `vibe-stack-update` (manifest diff), plus the placeholder engine `vibe-stack-init/scripts/render-templates.sh` and `vibe-stack-init/references/install-map.json` + `defaults.json` | Make the stack initializable in any future project and maintainable afterwards — this is the "meta" layer that works *on* the stack, not in projects | meta |
-| `test/` | Dependency-free test runner (`run-tests.ps1`) + tests for skills format, manifest hashes, and template rendering (incl. "no project-specific content ships from `stack/`") | Guard the stack repo itself: a broken skill/manifest/template fails loudly; `test/regenerate-manifest.ps1` refreshes `stack/manifest.json` after `stack/` edits | guard |
+| `test/` | Dependency-free test runner (`run-tests.ps1`) + tests for skills format, manifest hashes, and template rendering | Guard the stack repo itself: a broken skill/manifest/template fails loudly; `test/regenerate-manifest.ps1` refreshes `stack/manifest.json` after `stack/` edits | guard |
 | `docs/` | The documentation: `README.md` (index), `ai-assistant-system.md` (the installed system), `knowledge-layers-convention.md` (five layers + two graph lifetimes), `runtime-environments.md` (script-language rule), `template-spec.md`, this document, plus historical records under `plans/` and `analyses/` | The "why" of the stack — the decision trail, kept in the repo so any agent (or human) can read the rationale | knowledge |
-| `references/` | Gitignored local source material: the prior private project export (`references/prior-project-vibe/`), upstream `agent-skills`, `pstack` | Provenance only — nothing here is shipped into an initialized project | local-only |
+| `references/` | Gitignored local source material: the prior project's export, upstream `agent-skills`, `pstack` | Provenance only — nothing here is shipped into an initialized project | local-only |
 
 ## How the parts connect: the init flow (`vibe-stack-init`)
 

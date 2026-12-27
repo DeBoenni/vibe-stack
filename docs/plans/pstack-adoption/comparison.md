@@ -166,7 +166,7 @@ Priority order (P1 = highest value/effort ratio):
 | P2-3 | `unslop`, `no-comments`, `no-prose`, `correct`, `reflect`, `figure-it-out`, `technical-writing`, `typescript-best-practices`, `tdd`-merge | Hygiene/meta; mostly small text skills, portable after de-Cursoring. |
 | P3 | `poteto-help` merge, `automate-me`, `ketchup`, benny-as-cron | Low/optional. |
 
-Porting rule (learned from the prior private project adoption, audit F2/F3): **never copy verbatim** — replace
+Porting rule (learned from the prior-project adoption, audit F2/F3): **never copy verbatim** — replace
 Cursor harness references (`Task`, `subagent_type`, `~/.cursor/...`, slash commands, model slugs,
 `/loop`, `generalPurpose`) with Vibe equivalents per §7, keep content generic (no project names),
 and extend `test/skills.tests.ps1` / `templates.tests.ps1` with a "no Cursor/agent-skills
