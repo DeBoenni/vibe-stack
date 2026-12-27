@@ -140,8 +140,15 @@ Examples (triggers abridged from the skills' own frontmatter in `stack/skills/`)
   - `guard-shell` / `guard-git-commit-push` (`pre_tool` on the shell tools): deny forbidden
     commands, forbidden staged files and pushes to the default branch — the agent sees
     `Tool '…' was denied by hook '…': <reason>` (deny smoke-tested in scenario 3).
-  - `run-fast-checks` (`post_tool` on `write_file`/`edit`): runs the project's fast checks after
-    every edit.
+    Shell writes into protected dirs are a documented residual (ADR-014) — logged by
+    `guard-shell-audit`, not denied by `guard-shell`.
+  - `guard-file-write` (`pre_tool` on `write_file`/`edit`): denies writes into protected
+    read-only dirs by path identity — the primary protected-dir enforcement.
+  - `guard-shell-audit` (`post_tool` on the shell tools): logs shell commands mentioning a
+    protected dir to `.vibe/guard-audit.log` — log-only, never denies.
+  - `run-fast-checks` (`post_agent` match `main`): runs the project's fast checks once per
+    main-agent turn — a hard failure returns as a deny, which post_agent injects as a retry
+    message; a commented-out `post_tool` per-edit alternative sits in `hooks.toml` (ADR-013).
   - `run-tests-after-test-engineer` (`post_agent`, matched on the persona): runs the test
     suite after a test-engineer turn.
 

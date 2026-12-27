@@ -6,6 +6,29 @@ recorded `stack.version`.
 
 ## Unreleased
 
+## 0.7.0 — jq-only render engine + hook-based protected-dir enforcement
+
+- Hook-based protected-dir enforcement, guard-shell reshape, and once-per-turn fast checks
+  (`docs/plans/guard-shell-protection/plan.md`, ADR-011…ADR-014). **New hooks:**
+  `Guard-File-Write` (pre_tool on `write_file`/`edit` — the PRIMARY protected-dir enforcement,
+  deciding by path identity from `tool_input.file_path` with builtin-only normalization,
+  fail toward ALLOW on un-normalizable input; denies under every approval policy, unlike
+  config denylists which the local runtime skips under auto-approve) and `Guard-Shell-Audit`
+  (post_tool on the shell tools — log-only instrument recording commands that mention
+  protected dirs to the gitignored `.vibe/guard-audit.log`, never denies).
+  **Guard-Shell-Command reshaped** to command-shaped catastrophic rules only (`eval`/`iex`,
+  root `rm`, force-push, project `FORBIDDEN_COMMAND_RULES`); all path-deciding rules left it.
+  The placeholder `PROTECTED_DIR_LIST` is renamed `READONLY_DIR_LIST` and re-pointed at the
+  file-tool hook (ADR-012). **run-fast-checks** moved from post_tool (after every edit) to
+  post_agent match `main` — once per main-agent turn — with clean-tree skip, watchdog cap,
+  post_tool debounce alternative, and a deny/warn emission split (ADR-013). **Option E** (a
+  prove-it-or-allow shell rule denying literal write targets) was implemented in plan Phase 4
+  and **removed before release** (ADR-014): ten-plus patch rounds after admission each added
+  parser fragments and two quadratic perf bugs while the false-negative residual list grew —
+  shell writes into protected dirs beyond the catastrophic rules are a documented residual
+  until a harness sandbox backend exists (ADR-011 D8). The rendered suite's placeholder scan
+  now excludes the gitignored `guard-audit.log` (it records commands verbatim). No migrations
+  note: no deployed projects exist (sole-user repo, human decision 2026-12-27).
 - Render-engine hardening and cleanup (`docs/plans/jq-only-render-engine/hardening-and-cleanup-plan.md`,
   implemented on `feat/jq-only-render-engine-v2`). **Security:** install-map `target` and
   `source` must be normalised paths inside their roots, and every map field (`mode`, `class`

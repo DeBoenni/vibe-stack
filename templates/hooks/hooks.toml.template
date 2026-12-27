@@ -32,16 +32,34 @@ description = "Run the test suite after a test-engineer subagent turn and report
 command = "bash .vibe/hooks/Run-Tests-After-Test-Engineer.sh"
 timeout = {{HOOK_TIMEOUTS}}
 
-# After every file edit, run the project's fast checks (types/lint/floor guard) and surface
-# failures — constraint-driven-development escalation level 2.
+# Once per main-agent turn, run the project's fast checks (types/lint/floor guard) and
+# surface failures — constraint-driven-development escalation level 2. post_agent (not
+# post_tool) so a turn with many edits runs the check once instead of once per edit
+# (tool calls within a turn run concurrently, so post_tool spawned one full check per
+# edit at once); a hard failure returns as a deny, which post_agent injects as a retry
+# message so the agent fixes its own output. To use the per-edit trigger instead,
+# comment out this entry and uncomment the post_tool alternative below — the same
+# script supports both (under post_tool it applies the payload path filter and the
+# debounce coalesce; see Run-Fast-Checks.sh).
 [[hooks]]
 name = "run-fast-checks"
-type = "post_tool"
-match = "re:write_file|edit"
-description = "Run the project's fast-check command after edits and surface failures."
+type = "post_agent"
+match = "main"
+description = "Run the project's fast-check command once per main-agent turn and surface failures."
 
 command = "bash .vibe/hooks/Run-Fast-Checks.sh"
 timeout = {{HOOK_TIMEOUTS}}
+
+# Alternative run-fast-checks trigger (human decision 2026-12-26: both offered,
+# post_agent default): per-edit post_tool. Swap by commenting out the post_agent entry
+# above and uncommenting this block.
+# [[hooks]]
+# name = "run-fast-checks"
+# type = "post_tool"
+# match = "re:write_file|edit"
+# description = "Run the project's fast-check command after edits and surface failures."
+# command = "bash .vibe/hooks/Run-Fast-Checks.sh"
+# timeout = {{HOOK_TIMEOUTS}}
 
 # Guard for the whole session tree (pre_tool also sees subagent calls): deny the
 # commands the project forbids (see .vibe/hooks/Guard-Shell-Command.sh).
@@ -51,6 +69,27 @@ type = "pre_tool"
 match = "re:bash|git_bash|process_start"
 description = "Deny shell commands the project forbids (see the deny matrix in Guard-Shell-Command.sh)."
 command = "bash .vibe/hooks/Guard-Shell-Command.sh"
+
+# Audit instrument for the protected read-only dirs (ADR-011 D4): log-only, never
+# denies — records shell commands mentioning a protected dir to .vibe/guard-audit.log
+# (keep it gitignored). Fail-open on every error path.
+[[hooks]]
+name = "guard-shell-audit"
+type = "post_tool"
+match = "re:bash|git_bash|process_start"
+description = "Log shell commands mentioning protected read-only dirs (never denies)."
+command = "bash .vibe/hooks/Guard-Shell-Audit.sh"
+
+# File-tool guard (option D, ADR-011 D1 — the PRIMARY protected-dir enforcement):
+# denies write_file/edit calls whose target path is inside a protected read-only
+# dir, by path identity (no command-string modelling). Un-normalizable paths skip
+# (fail toward ALLOW); degenerate list entries fire a loud canary. Fail-open + loud.
+[[hooks]]
+name = "guard-file-write"
+type = "pre_tool"
+match = "re:write_file|edit"
+description = "Deny file writes into protected read-only dirs (path identity)."
+command = "bash .vibe/hooks/Guard-File-Write.sh"
 
 # Git guard: no commits staging forbidden paths, and no pushes to the default branch
 # (pull request + human approval, per AGENTS.md / Definition of Done).

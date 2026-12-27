@@ -5,3 +5,9 @@
 # regexes) would otherwise match the guard's own rules whenever this file is untracked
 # or modified.
 /.vibe/hooks/floor-guard.mjs
+# Exempt only the generated archify diagram HTML: it embeds viewer JavaScript
+# whose empty catch blocks trip the unfinished-work pattern. Code files under
+# those directories stay scanned (pre-PR review finding: the directory glob
+# exempted any file type). Documentation artifacts, not code — and being
+# diff-scoped, findings in them vanish from the diff at merge anyway.
+/docs/plans/guard-shell-protection/archify-hooks-*/*.html

@@ -59,13 +59,13 @@ try {
         Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
 
-    Test-Case 'H-1: a single quote in PROTECTED_DIR_LIST aborts the render' {
+    Test-Case 'H-1: a single quote in READONLY_DIR_LIST aborts the render' {
         $proj = Join-Path $tmp2 'h1-protected-sq'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-protected-sq-values.json'
-        @{ PROTECTED_DIR_LIST = "src/'core', docs/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
+        @{ READONLY_DIR_LIST = "src/'core', docs/" } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
-        Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in PROTECTED_DIR_LIST. output: $out"
+        Assert-Equal 1 $LASTEXITCODE "render must abort on a single quote in READONLY_DIR_LIST. output: $out"
         Assert-True ($out -match '"ok"\s*:\s*false') "error output must be a JSON ok:false. output: $out"
         Assert-Equal 0 (@(Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count) 'nothing may be written to the project root on abort'
     }
@@ -94,6 +94,55 @@ try {
         Assert-FileExists $hook
         $content = Get-Content -LiteralPath $hook -Raw
         Assert-True ($content -match "defaultBranch='feature/x-1\.2'") 'the refname value must be rendered into the hook assignment'
+    }
+
+    Test-Case 'Phase 5: FAST_CHECK_TIMEOUT_SECONDS is class number and FAST_CHECK_SKIP_PATHS is class sqsafe (render-time values validation)' {
+        # ADR-005 class registration for the two Phase 5 placeholders (classof in
+        # render-templates.sh): the watchdog cap must validate like HOOK_TIMEOUTS
+        # (number), and the post_tool skip list renders into single-quoted bash like
+        # READONLY_DIR_LIST, so it must be sqsafe. Reject vectors must abort loudly
+        # (exit 1, ok:false naming the placeholder, nothing written); accept vectors
+        # must render the value into the hook. The empty skip list passes sqsafe (it
+        # contains no quote/tab/newline) — and the template's own comment defaults are
+        # stack-authored: validate_values reads only the -Values file, so comment
+        # defaults are never class-validated and cannot fail a default render.
+        $rejects = @(
+            @{ Name = 'FAST_CHECK_TIMEOUT_SECONDS'; Value = 'abc'; Message = 'number required' },
+            @{ Name = 'FAST_CHECK_SKIP_PATHS'; Value = "*.md,'*.txt'"; Message = 'single quote, tab or newline not allowed in this value' }
+        )
+        $problems = [System.Collections.Generic.List[string]]::new()
+        foreach ($v in $rejects) {
+            $proj = Join-Path $tmp2 ("p5-class-reject-" + $v.Name)
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $vals = Join-Path $tmp2 ("p5-class-reject-" + $v.Name + ".json")
+            $h = @{}; $h[$v.Name] = $v.Value
+            $h | ConvertTo-Json | Set-Content -LiteralPath $vals
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 1) { $problems.Add("$($v.Name): expected exit 1, got $LASTEXITCODE. output: $out"); continue }
+            $okLine = ($out -split "`r?`n" | Where-Object { $_ -match '^\{"ok":' } | Select-Object -First 1)
+            $expectedLine = '{"ok":false,"error":"invalid value for ' + $v.Name + ': ' + $v.Message + '"}'
+            if ($okLine -ne $expectedLine) { $problems.Add("$($v.Name): expected '$expectedLine', got '$okLine'") }
+            if ((Get-ChildItem -LiteralPath $proj -Recurse -File -Force).Count -ne 0) { $problems.Add("$($v.Name): files were written on abort") }
+        }
+        $accepts = @(
+            @{ Name = 'FAST_CHECK_TIMEOUT_SECONDS'; Value = '90'; Tag = 'cap'; Expect = "FAST_CHECK_TIMEOUT_SECONDS='90'" },
+            @{ Name = 'FAST_CHECK_SKIP_PATHS'; Value = '*.md,*.txt'; Tag = 'list'; Expect = "FAST_CHECK_SKIP_PATHS='*.md,*.txt'" },
+            @{ Name = 'FAST_CHECK_SKIP_PATHS'; Value = ''; Tag = 'empty'; Expect = "FAST_CHECK_SKIP_PATHS=''" }
+        )
+        foreach ($v in $accepts) {
+            $proj = Join-Path $tmp2 ("p5-class-accept-" + $v.Tag)
+            New-Item -ItemType Directory -Path $proj -Force | Out-Null
+            $vals = Join-Path $tmp2 ("p5-class-accept-" + $v.Tag + ".json")
+            $h = @{}; $h[$v.Name] = $v.Value
+            $h | ConvertTo-Json | Set-Content -LiteralPath $vals
+            $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $map, '-Values', $vals) 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { $problems.Add("$($v.Name)='$($v.Value)': expected render exit 0, got $LASTEXITCODE. output: $out"); continue }
+            $hook = Join-Path $proj '.vibe/hooks/Run-Fast-Checks.sh'
+            if (-not (Test-Path -LiteralPath $hook)) { $problems.Add("$($v.Name): rendered hook missing"); continue }
+            $content = Get-Content -LiteralPath $hook -Raw
+            if ($content -notmatch [regex]::Escape($v.Expect)) { $problems.Add("$($v.Name)='$($v.Value)': rendered hook missing '$($v.Expect)'") }
+        }
+        Assert-Equal 0 $problems.Count "Phase 5 class registration failures: $($problems -join '; ')"
     }
 
     Test-Case 'H-1: TEST_COMMAND with single quotes round-trips byte-exact through the :sq marker (rendered hook passes bash -n)' {
@@ -147,7 +196,7 @@ try {
         $proj = Join-Path $tmp2 'h1-tab-sqsafe'
         New-Item -ItemType Directory -Path $proj -Force | Out-Null
         $vals = Join-Path $tmp2 'h1-tab-sqsafe-values.json'
-        $json = '{"PROTECTED_DIR_LIST": "src' + [char]9 + "'; touch /tmp/h1-tab-pwned; #" + '"}'
+        $json = '{"READONLY_DIR_LIST": "src' + [char]9 + "'; touch /tmp/h1-tab-pwned; #" + '"}'
         [System.IO.File]::WriteAllText($vals, $json, [System.Text.UTF8Encoding]::new($false))
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $proj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 1 $LASTEXITCODE "render must abort on the tab-embedded injection. output: $out"
@@ -324,7 +373,7 @@ try {
             @{ Name = 'COMMIT_POLICY'; Wire = 'human-commits-only\n'; Message = 'unknown commit policy' },
             @{ Name = 'DISPLAY_NAME'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
             @{ Name = 'TEST_PERSONA'; Wire = 'x\n'; Message = 'double quote, backslash, $ backtick or newline not allowed in this value' },
-            @{ Name = 'PROTECTED_DIR_LIST'; Wire = 'a\n'; Message = 'single quote, tab or newline not allowed in this value' }
+            @{ Name = 'READONLY_DIR_LIST'; Wire = 'a\n'; Message = 'single quote, tab or newline not allowed in this value' }
         )
         $problems = [System.Collections.Generic.List[string]]::new()
         foreach ($v in $vectors) {

@@ -1,0 +1,328 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Current state — hooks post-ADR-014 (tree at 5fc08fb, committed as 522aa6c)",
+  "locale": "en",
+  "output": "hooks-current.html",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/DeBoenni/vibe-stack",
+   "provider": "github",
+   "revision": "5fc08fb7036703fe671b580bef545a00f0fccfcd"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "lanes": [
+  {
+   "id": "agent",
+   "label": "Agent — main session + subagents"
+  },
+  {
+   "id": "guards",
+   "label": "Guards — pre_tool (deny = exit 0 + JSON)",
+   "variant": "exception"
+  },
+  {
+   "id": "tools",
+   "label": "Tool execution"
+  },
+  {
+   "id": "post",
+   "label": "After the call / turn end (post_tool, post_agent)"
+  }
+ ],
+ "phases": [
+  {
+   "id": "p_start",
+   "label": "Session start",
+   "nodeIds": [
+    "sessionctx"
+   ]
+  },
+  {
+   "id": "p_call",
+   "label": "Tool call",
+   "nodeIds": [
+    "call"
+   ]
+  },
+  {
+   "id": "p_guard",
+   "label": "Guards",
+   "nodeIds": [
+    "fileguard",
+    "shellguard",
+    "deny"
+   ]
+  },
+  {
+   "id": "p_exec",
+   "label": "Execution",
+   "nodeIds": [
+    "exec"
+   ]
+  },
+  {
+   "id": "p_post",
+   "label": "After the call / turn end",
+   "nodeIds": [
+    "fastchecks",
+    "retry",
+    "done"
+   ]
+  }
+ ],
+ "mainPath": [
+  "sessionctx",
+  "call",
+  "shellguard",
+  "exec",
+  "fastchecks",
+  "done"
+ ],
+ "nodes": [
+  {
+   "id": "sessionctx",
+   "lane": "agent",
+   "type": "backend",
+   "icon": "ai",
+   "label": "session-context",
+   "sublabel": "session_start",
+   "detail": "Writes branch + git status into new sessions so every agent starts with repo state. Unchanged by the plan.",
+   "sources": [
+    {
+     "path": "templates/hooks/hooks.toml.template",
+     "line": 19,
+     "label": "session-context entry"
+    }
+   ]
+  },
+  {
+   "id": "call",
+   "lane": "agent",
+   "type": "backend",
+   "icon": "ai",
+   "label": "Agent tool call",
+   "sublabel": "main + subagent sessions",
+   "detail": "bash / git_bash / process_start / write_file / edit — from the main session and every spawned subagent; pre_tool guards see them all."
+  },
+  {
+   "id": "fileguard",
+   "lane": "guards",
+   "type": "security",
+   "icon": "lock",
+   "label": "Guard-File-Write",
+   "sublabel": "pre_tool write_file|edit",
+   "detail": "Shipped (Phase 2). Protected-dir enforcement by path identity from tool_input.file_path against READONLY_DIR_LIST (renamed from PROTECTED_DIR_LIST, ADR-012) — a single path, not a command string, so the spelling families that defeated text matching do not exist at this layer. Builtin-only normalization; un-normalizable input allows (fail toward ALLOW, never DENY); symlink targets are an accepted residual.",
+   "tag": "primary (shipped)",
+   "sources": [
+    {
+     "path": "templates/hooks/Guard-File-Write.sh.template",
+     "line": 32,
+     "label": "READONLY_DIR_LIST read"
+    },
+    {
+     "path": "docs/adr/ADR-012-readonly-dir-list-placeholder-rename.md",
+     "line": 1,
+     "label": "ADR-012"
+    }
+   ]
+  },
+  {
+   "id": "shellguard",
+   "lane": "guards",
+   "type": "security",
+   "icon": "lock",
+   "label": "Guard-Shell-Command",
+   "sublabel": "pre_tool shell + git guards",
+   "detail": "Shipped (Phase 3 reshape; the Phase 4 option E stage was removed before release, ADR-014). Guard-Shell-Command keeps command-shaped catastrophic rules only (eval/iex, rm of the working-tree root, force-push, project FORBIDDEN_COMMAND_RULES incl. a project rule denying ALL pushes — the human pushes); all path-deciding rules left it — shell writes into protected dirs beyond those rules are a documented residual (ADR-011 D8) until a harness sandbox backend exists. Guard-Git-Commit adds the staged forbidden-file and push guards (main + refspec-less, defense in depth); no pushes by the agent — the human pushes and opens the PR.",
+   "tag": "catastrophic rules only",
+   "sources": [
+    {
+     "path": "templates/hooks/Guard-Shell-Command.sh.template",
+     "line": 49,
+     "label": "catastrophic rules heredoc"
+    },
+    {
+     "path": "docs/adr/ADR-014-option-e-shell-rule-removed.md",
+     "line": 1,
+     "label": "option E removal decision"
+    },
+    {
+     "path": "templates/hooks/hooks.toml.template",
+     "line": 97,
+     "label": "guard-git-commit-push entry"
+    }
+   ]
+  },
+  {
+   "id": "deny",
+   "lane": "guards",
+   "type": "security",
+   "icon": "stop",
+   "label": "Denied",
+   "sublabel": "exit 0 + JSON reason",
+   "detail": "Deny = exit 0 + stdout JSON; the reason returns to the model as the tool error, which then picks another action. First deny short-circuits the remaining pre_tool hooks. Hooks fail open on error — never toward DENY."
+  },
+  {
+   "id": "exec",
+   "lane": "tools",
+   "type": "messagebus",
+   "icon": "terminal",
+   "label": "Tool runs",
+   "sublabel": "command / file write",
+   "detail": "Only calls that pass every guard reach execution."
+  },
+  {
+   "id": "fastchecks",
+   "lane": "post",
+   "type": "backend",
+   "icon": "sync",
+   "label": "run-fast-checks",
+   "sublabel": "post_agent, once per turn",
+   "detail": "Shipped (Phase 5, ADR-013). Once per main-agent turn (was post_tool after every edit): clean-tree skip, watchdog cap (FAST_CHECK_TIMEOUT_SECONDS, default 120 s, bash-builtin read -t deadline), hard failures → deny (retry message), infrastructure → warn-only, floor-guard.mjs wiring (--base DEFAULT_BRANCH, silent skip when absent). FAST_CHECK_COMMAND must complete in seconds; init detection never picks the full test suite. A commented post_tool alternative (path filter FAST_CHECK_SKIP_PATHS + 60 s debounce) stays offered.",
+   "tag": "once per turn (shipped)",
+   "sources": [
+    {
+     "path": "templates/hooks/Run-Fast-Checks.sh.template",
+     "line": 131,
+     "label": "clean-tree skip"
+    },
+    {
+     "path": "templates/hooks/hooks.toml.template",
+     "line": 45,
+     "label": "post_agent wiring"
+    },
+    {
+     "path": "docs/adr/ADR-013-run-fast-checks-once-per-turn.md",
+     "line": 1,
+     "label": "ADR-013"
+    }
+   ]
+  },
+  {
+   "id": "retry",
+   "lane": "agent",
+   "type": "messagebus",
+   "icon": "sync",
+   "label": "Retry message",
+   "sublabel": "deny = retry message",
+   "detail": "Hard failure → deny → injected as a retry user message; the agent fixes its own output. The harness bounds post_agent retries (shared budget of 3 per turn)."
+  },
+  {
+   "id": "done",
+   "lane": "post",
+   "type": "backend",
+   "icon": "success",
+   "label": "Turn ends",
+   "sublabel": "clean = silent",
+   "detail": "All checks clean → silent. Fail-open contract unchanged: a broken hook warns but never blocks work."
+  }
+ ],
+ "edges": [
+  {
+   "id": "e0",
+   "from": "sessionctx",
+   "to": "call",
+   "label": "session starts"
+  },
+  {
+   "id": "e1",
+   "from": "call",
+   "to": "fileguard",
+   "label": "write_file / edit",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e2",
+   "from": "call",
+   "to": "shellguard",
+   "label": "shell / git command",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e4",
+   "from": "fileguard",
+   "to": "deny",
+   "label": "protected path",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e5",
+   "from": "shellguard",
+   "to": "deny",
+   "label": "catastrophic rule / forbidden git",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e7",
+   "from": "fileguard",
+   "to": "exec",
+   "label": "else = ALLOW"
+  },
+  {
+   "id": "e8",
+   "from": "shellguard",
+   "to": "exec",
+   "label": "no rule match = allow",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e12",
+   "from": "exec",
+   "to": "fastchecks",
+   "label": "turn ends",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e15",
+   "from": "fastchecks",
+   "to": "retry",
+   "label": "hard failure",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "e16",
+   "from": "fastchecks",
+   "to": "done",
+   "label": "all clean",
+   "variant": "emphasis"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Shipped vs the target diagram",
+   "items": [
+    "Option E (Phase 4 prove-it-or-allow shell rule) removed before release — ADR-014: 10+ patch rounds after admission added parser fragments and two quadratic perf bugs while the FN residual list grew; evidence kept as historical record in optionE-probe-matrix.tsv",
+    "Guard-File-Write remains the primary protected-dir enforcement; the shell hook keeps catastrophic ERE rules only — shell writes into protected dirs are a documented residual (ADR-011 D8)",
+    "run-fast-checks once per main-agent turn in the stack templates (ADR-013) with watchdog, clean-tree skip and the deny/warn emission split",
+    "Peripheral hooks unchanged and not drawn as nodes: session-context (session_start, drawn), Guard-Shell-Audit (post_tool log-only mention instrument, option G — advisory, never denies), run-tests-after-test-engineer (post_agent on test-engineer subagent turns)"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Documented residuals (fail toward ALLOW)",
+   "items": [
+    "Shell layer: writes into protected dirs beyond the catastrophic rules ALLOW (documented residual until a measured harness sandbox backend exists — ADR-011 D8, ADR-014)",
+    "File-tool layer: symlink targets accepted residual; un-normalizable input (variables, globs, ~, UNC/8.3) allows",
+    "Guard-Shell-Audit log is advisory and tamperable — deferred L-4 keeps it out of admission evidence"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Perf budget + open item",
+   "items": [
+    "D6: builtin-only decision path, one jq spawn per hook run, 262144-character cap with skip-on-cap",
+    "Measured: at-cap worst case 293 s (quadratic split) → 2.1 s after the linear mapfile fix; small-command delta +28-68 ms (MSYS fork cost)",
+    "Open at Checkpoint 5: the dogfood floor-guard.mjs hit Node ENOBUFS on this branch (~3 MB diff vs dev exceeds the default maxBuffer) — one-line maxBuffer fix pending human decision; until then the guard warns (fail-open) and the floor is unenforced on this branch"
+   ]
+  }
+ ]
+}

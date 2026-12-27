@@ -4,31 +4,56 @@
 $tmp2 = New-TestWorkspace
 $reducedMapShell = Join-Path $tmp2 'reduced-map-shell.json'
 $reducedMapGit = Join-Path $tmp2 'reduced-map-git.json'
+$reducedMapFileWrite = Join-Path $tmp2 'reduced-map-filewrite.json'
 
 try {
-    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES and trailing-slash PROTECTED_DIR_LIST render an enforcing hook' {
+    Test-Case 'multi-line FORBIDDEN_COMMAND_RULES render an enforcing shell hook; trailing-slash READONLY_DIR_LIST renders an enforcing file-write hook' {
+        # Plan Phase 3 Task 3.1 moved the trailing-slash list check from the shell
+        # hook to the file-write hook; the option E stage (Phase 4) temporarily
+        # re-added READONLY_DIR_LIST consumption to the shell hook and was removed
+        # again (ADR-014) — the shell guard consumes FORBIDDEN_COMMAND_RULES only.
+        # The same values file feeds both renders; the engine ignores values keys
+        # a template does not consume.
         $mproj = Join-Path $tmp2 'multiline'
         New-Item -ItemType Directory -Path $mproj -Force | Out-Null
         $vals = Join-Path $tmp2 'ml-values.json'
         @{
             FORBIDDEN_COMMAND_RULES = "\<sudo[[:space:]]+`tno sudo here`n\<shutdown[[:space:]]+`tno shutdown here"
-            PROTECTED_DIR_LIST = 'docs/adr/'
+            READONLY_DIR_LIST = 'docs/adr/'
         } | ConvertTo-Json | Set-Content -LiteralPath $vals
         $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $mproj, '-Map', $reducedMapShell, '-Values', $vals) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE "render with multi-line rules must pass the engine's bash -n guard. output: $out"
         $hook = Join-Path $mproj '.vibe/hooks/Guard-Shell-Command.sh'
         $null = Invoke-BashArgs @('-n', $hook) 2>&1 | Out-String
         Assert-Equal 0 $LASTEXITCODE 'rendered hook must pass bash -n'
-        foreach ($cmd in @('sudo apt update', 'shutdown now', 'rm docs/adr/ADR-001.md')) {
+        foreach ($cmd in @('sudo apt update', 'shutdown now')) {
             $o = ('{"tool_input":{"command":"' + $cmd + '"}}') | & $script:Bash (ConvertTo-BashPath $hook) 2>$null | Out-String
             Assert-True ($o -match '"decision"\s*:\s*"deny"') "expected deny for '$cmd', got: $o"
         }
+        # Trailing-slash READONLY_DIR_LIST retargeted at the file-write hook (the
+        # shell guard no longer consumes the placeholder): the same values file
+        # renders Guard-File-Write, and a write into the trailing-slash dir denies.
+        $fwproj = Join-Path $tmp2 'ml-filewrite'
+        New-Item -ItemType Directory -Path $fwproj -Force | Out-Null
+        $out = Invoke-Bash $engine @('-StackRoot', $stackRoot, '-ProjectRoot', $fwproj, '-Map', $reducedMapFileWrite, '-Values', $vals) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE "file-write render with trailing-slash READONLY_DIR_LIST must pass. output: $out"
+        $fwHook = Join-Path $fwproj '.vibe/hooks/Guard-File-Write.sh'
+        Assert-FileExists $fwHook
+        $null = Invoke-BashArgs @('-n', $fwHook) 2>&1 | Out-String
+        Assert-Equal 0 $LASTEXITCODE 'rendered file-write hook must pass bash -n'
+        Push-Location $fwproj
+        try {
+            $o = '{"tool_input":{"file_path":"docs/adr/probe.md"}}' | & $script:Bash (ConvertTo-BashPath $fwHook) 2>$null | Out-String
+            Assert-True ($o -match '"decision"\s*:\s*"deny"') "a write into the trailing-slash protected dir must deny, got: $o"
+            $o = '{"tool_input":{"file_path":"docs/other/probe.md"}}' | & $script:Bash (ConvertTo-BashPath $fwHook) 2>$null | Out-String
+            Assert-False ($o -match '"decision"\s*:\s*"deny"') "a write outside the protected dir must allow, got: $o"
+        } finally { Pop-Location }
     }
 
     Test-Case 'L-3: the guard-shell rules loop skips a TAB-less rule line instead of breaking (later rules still fire)' {
         # L-3, runtime half (pre-fix: the rules loop breaks on the first matching line even
         # when its reason is empty, so a TAB-less line that matches masks every later rule
-        # — including the protected-dirs rules — behind an empty deny that emits nothing);
+        # behind an empty deny that emits nothing);
         # see docs/analyses/bash-project-surface-audit.md. The fix under test: a line
         # without a TAB is skipped, not treated as a match with an empty reason. The test
         # hand-edits the RENDERED hook in the temp project (never the template): a TAB-less

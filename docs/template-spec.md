@@ -92,25 +92,40 @@ byte-identical: `session-handoff-template.md`, `performance-checklist.md`,
 ## 5. Hook templates — `templates/hooks/`
 
 - `hooks.toml.template`: the hook skeletons (session-context, guard-shell,
-  guard-git-commit-push, run-fast-checks, run-tests-after-test-engineer);
+  guard-shell-audit, guard-file-write, guard-git-commit-push, run-fast-checks,
+  run-tests-after-test-engineer);
   `{{HOOK_TIMEOUTS}}`, `{{TEST_PERSONA}}`, persona names from the chosen personas.
 - Hook scripts: generic logic verbatim from `stack/hooks/` (Session-Context); deny matrices as
-  templates with `{{FORBIDDEN_COMMAND_RULES}}`, `{{PROTECTED_DIR_LIST}}`,
-  `{{FORBIDDEN_PATTERN_LIST}}`, `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`,
-  `{{COMMIT_POLICY}}`.
-- `Run-Fast-Checks.sh.template`: post_tool hook on `write_file`/`edit` running
-  `{{FAST_CHECK_COMMAND}}` (the constraint-driven-development level-2 fast checks; default is a
-  visible stub until configured).
+  templates with `{{FORBIDDEN_COMMAND_RULES}}` (the shell guard's command-shaped rules), `{{READONLY_DIR_LIST}}` (feeds
+  two hooks: the Guard-File-Write file-tool hook — the primary protected-dir enforcement —
+  and the Guard-Shell-Audit log-only hook; shell writes into these dirs are a documented
+  residual, ADR-014), `{{FORBIDDEN_PATTERN_LIST}}`,
+  `{{FIXTURE_DIR_LIST}}`, `{{DEFAULT_BRANCH}}`, `{{MERGE_POLICY}}`, `{{COMMIT_POLICY}}`
+  (the git guard).
+- `Run-Fast-Checks.sh.template`: dual-trigger hook running `{{FAST_CHECK_COMMAND}}` (the
+  constraint-driven-development level-2 fast checks; default is a visible stub until
+  configured). Default trigger `post_agent` match `main` — once per main-agent turn, not
+  after every edit; a commented-out `post_tool` per-edit alternative (payload path filter
+  via `{{FAST_CHECK_SKIP_PATHS}}` + 60 s debounce coalesce) sits in `hooks.toml.template`.
+  Emission: one JSON answer per run, exit 0 always — hard failures (fast-check rc≠0,
+  floor-guard exit 1) accumulate into a deny, which post_agent injects as a retry message;
+  infrastructure problems warn only; never both. Watchdog cap `{{FAST_CHECK_TIMEOUT_SECONDS}}`
+  (default 120, exceed → kill + warn-only); clean-tree skip (fail-open toward running);
+  the command must complete in seconds. Floor guard wired with `--base {{DEFAULT_BRANCH}}`,
+  silent skip when `floor-guard.mjs` is absent.
 
 ## 6. Guard test template — `templates/tests/`
 
 - `vibe-config.tests.sh.template`: part 1 generic (persona↔TOML, hook↔script, paths in AGENTS.md
   exist, `.vibe/` optional → zero tests); part 2 payload tests for the project's own hooks,
   generated from the placeholders (`{{DENY_SHELL_SAMPLES}}`, `{{ALLOW_SHELL_SAMPLES}}`,
-  `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`).
-- `--structural` runs part 1 only and exits (the per-edit fast tier a project wires via
-  `FAST_CHECK_COMMAND`); the default full run keeps the exact output contract (PASS/FAIL
-  lines, counts, exit codes) and stays the pre-PR gate.
+  `{{DENY_PUSH_SAMPLES}}`, `{{FORBIDDEN_STAGED_FILE}}`, `{{EPHEMERAL_DIRS}}`); the per-dir
+  protected-dir payload samples pin the Guard-File-Write file-tool hook (path-identity
+  deny on `write_file`/`edit`) — they moved there from the shell guard in the Phase 3
+  reshape).
+- `--structural` runs part 1 only and exits (the fast tier a project wires via
+  `FAST_CHECK_COMMAND` — once per main-agent turn by default); the default full run keeps
+  the exact output contract (PASS/FAIL lines, counts, exit codes) and stays the pre-PR gate.
 
 ## 7. Manifest template — `templates/manifest.json.template`
 

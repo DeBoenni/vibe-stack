@@ -2,7 +2,7 @@
   "$comment": "Project manifest written by vibe-stack-init. class 'generic' files come byte-identical from the stack and are the only ones vibe-stack-update may overwrite; class 'template' files were rendered per project and are never overwritten. sha256 is of the file as installed.",
   "stack": {
     "name": "vibe-stack",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "files": [
     {
@@ -14,13 +14,13 @@
     {
       "path": ".vibe/hooks/Run-Tests-After-Test-Engineer.sh",
       "source": "templates/hooks/Run-Tests-After-Test-Engineer.sh.template",
-      "sha256": "a4542824bf98bc7feefc93e7c71c8f31fc2ace83a2c63a6465d9ea175f58f294",
+      "sha256": "d69a61bd70e5bc20d4b4e8f67279c971a85ba935e582415c65113036aa166ca5",
       "class": "template"
     },
     {
       "path": ".vibe/agents/interrogator.toml",
       "source": "templates/personas/interrogator.toml.template",
-      "sha256": "b52cae4c40f60540be76da6db3a7c8ccc9d2577858540e6bc1542881b88ffa91",
+      "sha256": "dab4970e50372398e554bae86124de98b25ecebec4d5f0f505d3b9f7ca0e1078",
       "class": "template"
     },
     {
@@ -32,7 +32,7 @@
     {
       "path": ".vibe/hooks/Run-Fast-Checks.sh",
       "source": "templates/hooks/Run-Fast-Checks.sh.template",
-      "sha256": "ae338f693e3e937e51ea310e289894a60c1d0a32ef7bf5bc699032e6fa2e5166",
+      "sha256": "63eee5059ad6e6b724015ee1075b54a24f729369caae42dd8b14ac2be698da27",
       "class": "template"
     },
     {
@@ -44,13 +44,13 @@
     {
       "path": ".vibe/agents/test-engineer.md",
       "source": "templates/personas/test-engineer.md.template",
-      "sha256": "41d45481a3e0e304510b5138fbc4ca1d2b9ec1351b856ba7ffc642352a9a24dd",
+      "sha256": "b807361549fc3532558ebfd9c69c2cb5b46707633866bb34239bbd03ea707703",
       "class": "template"
     },
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "ae93353484ebdba514bf3664d9454a9d52fd494f51891d016d63da538af44618",
+      "sha256": "94c889f125e7127fa4c85f555b2a19172ba6e3062b17b60006ec589d1f9d4eb1",
       "class": "template"
     },
     {
@@ -692,7 +692,7 @@
     {
       "path": ".vibe/references/definition-of-done.md",
       "source": "templates/references/definition-of-done.md.template",
-      "sha256": "6dbe4f528e698d3346d14a42bf49e8bec392d1236f6c1ecc3a45d3255741f71f",
+      "sha256": "cead3235f669404316b2fda38a94b0743b47d33691ad2b1fe650c71635a4bd35",
       "class": "template"
     },
     {
@@ -710,19 +710,19 @@
     {
       "path": ".vibe/references/security-checklist.md",
       "source": "templates/references/security-checklist.md.template",
-      "sha256": "180307f3bd0fc7ed2613063cfad3574f7769c1c0d9a903ac0af95e706436b0c6",
+      "sha256": "538c0a476d73c8fa886eff623e4a0dab2ec6098ecc8cc5a96fa869c018d4a363",
       "class": "template"
     },
     {
       "path": ".vibe/hooks/lib.sh",
       "source": "stack/hooks/lib.sh",
-      "sha256": "b713e3a27fa50520df9003ede4712dd10f8fa2ca2a64ee390a11428ec4b144a2",
+      "sha256": "2615fb9f2868d67cc687cf48d007c970121a2f1f6b2f6392730aff276a58f89f",
       "class": "generic"
     },
     {
       "path": ".vibe/references/testing-patterns.md",
       "source": "templates/references/testing-patterns.md.template",
-      "sha256": "cbabb4223f3b049b4fe2496ccf2c5d0dfe8876867fee79bf789ed8194e8ccfdb",
+      "sha256": "41246add61ee00d8ec7cf79c938ffba81bde2eb834a7082ea07a18a65c2530fb",
       "class": "template"
     },
     {
@@ -734,13 +734,13 @@
     {
       "path": "AGENTS.md",
       "source": "templates/agents-md.template",
-      "sha256": "e3417dbd76a028c70f6a78e23b12135b84185cdb8ae0186499f2b6897ba03766",
+      "sha256": "ac8255d8022cca53552219570920b27201fdcc8c232afc28f86f1b8561c2294b",
       "class": "template"
     },
     {
       "path": "CONSTRAINTS.md",
       "source": "templates/constraints-md.template",
-      "sha256": "3c0a6e4c11b8551bb81e3a9a7f1b0fdee8565078277ef441ce00ea9f9311d7c8",
+      "sha256": "99606e2fda85c7ae9995f3d213a452890a14c26723e969e75f1ea7bd92650440",
       "class": "template"
     },
     {
@@ -752,7 +752,7 @@
     {
       "path": ".vibe/hooks.toml",
       "source": "templates/hooks/hooks.toml.template",
-      "sha256": "25d606e9a0e525a2b3212398e00b276b5f1bf5c79b2321c41dd89617566769ff",
+      "sha256": "46a00fe238e8b8f6dc6535adb2363f30982272fbc93943f6c75f1cd2f025762f",
       "class": "template"
     },
     {
@@ -776,7 +776,7 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Command.sh",
       "source": "templates/hooks/Guard-Shell-Command.sh.template",
-      "sha256": "14162e39b71e2159d54cfaf7301cca5f6a878b42b5895ce4f8397a6a9443bcc4",
+      "sha256": "332f04f131356eeb6c728256174e9f0ce2b3df6192868a36becc44c30aec9d97",
       "class": "template"
     },
     {
@@ -800,7 +800,7 @@
     {
       "path": ".vibe/hooks/Guard-Git-Commit.sh",
       "source": "templates/hooks/Guard-Git-Commit.sh.template",
-      "sha256": "cfa3605ecc2ea1df888c477e46a9ba0ca55e2fc1a0d3429e8c9d09f4eca9597a",
+      "sha256": "6a3c18b35f48447df3ebe4bd8fb974195908a2532941829225a158b039c787a3",
       "class": "template"
     },
     {
@@ -813,6 +813,18 @@
       "path": ".vibe/agents/security-auditor.md",
       "source": "templates/personas/security-auditor.md.template",
       "sha256": "183c1d63009b3f3ced5f7375397265ee102cfb7f74d9d0b5c4c3c2da839ba26c",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks/Guard-Shell-Audit.sh",
+      "source": "templates/hooks/Guard-Shell-Audit.sh.template",
+      "sha256": "7fa113cefc7e6b64011be85ff42a8bc7fbbad1b60e5ca4c7d219b9752258bac1",
+      "class": "template"
+    },
+    {
+      "path": ".vibe/hooks/Guard-File-Write.sh",
+      "source": "templates/hooks/Guard-File-Write.sh.template",
+      "sha256": "79523627dda1fb08942a0c4c5788b43e976862f02d07c2582cb539c94a289e80",
       "class": "template"
     }
   ]

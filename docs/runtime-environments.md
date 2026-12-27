@@ -129,6 +129,19 @@ echo '{"tool_input":{"command":"git push --force origin main"}}' | bash .vibe/ho
   `pwsh -NoProfile -File test/regenerate-manifest.ps1`).
 - **Fail-open contract** is unchanged: hooks answer via exit code + stdout JSON, any failure
   passes through with a UI warning; `strict = true` escalates.
+- **`run-fast-checks` trigger + emission contract** (Phase 5, [ADR-013](adr/ADR-013-run-fast-checks-once-per-turn.md)).
+  Default trigger: `post_agent` match `main` — once per main-agent turn, not after every edit
+  (tool calls within a turn run concurrently, so the old per-edit `post_tool` trigger spawned
+  one full check per edit at once). A commented-out `post_tool` per-edit alternative (payload
+  path filter via `FAST_CHECK_SKIP_PATHS` + 60 s debounce coalesce) sits in the rendered
+  `hooks.toml`; the same script supports both, keyed off the payload shape. Emission: one JSON
+  answer per run, exit 0 always — hard failures (fast-check rc≠0, floor-guard exit 1)
+  accumulate into a deny, which post_agent injects as a retry message so the agent fixes its
+  own output; infrastructure problems (watchdog exceed, floor guard unrunnable, node missing)
+  emit a warn-only system_message; never both. The command must complete in **seconds**
+  (watchdog cap `FAST_CHECK_TIMEOUT_SECONDS`, default 120, bash-builtin `read -t` deadline;
+  exceed → kill + warn-only); a completely clean work tree skips silently, fail-open toward
+  running when git is unavailable or not a work tree.
 
 ## Deny-matrix scope (defense-in-depth, not a security boundary)
 
@@ -158,30 +171,59 @@ obfuscation classes:
   --name-only -z`), so non-ASCII names reach the forbidden patterns unquoted instead of
   the quotePath-mangled `"d\303\241ta.log"` form whose trailing quote defeated `$` anchors.
 
-Since fix slice 8 (ADR-007) the protected read-only dir rules match the write **target**
-per verb class instead of any path in the command string: `cp`/`copy` deny a
-last-operand target (trailing flags, redirections and comments after the target word
-are ignored) and GNU target-directory flag forms (`-t`, bundled short flags ending in
-`t`, `--target-directory` and its unambiguous prefixes, plus literal `-destination`
-for the PowerShell `cp` alias), the PowerShell copy family (`copy` alias and
-`Copy-Item`) denies `-Destination` and its prefixes, `mv`/delete verbs and
-`tee`/`set-content`/`out-file`/`add-content` deny any operand, `echo` denies only a
-redirection target. Reads from a protected dir therefore ALLOW (read-only, not
-no-read) while writes into it still DENY — the slice-1 false positives (denied reads
-from `skills/vibe-stack-init/references/`, denied commands merely mentioning the
-path) are gone.
+Protected-dir enforcement has two layers (ADR-011 D1/D4, amended by ADR-014). The
+`Guard-File-Write` file-tool hook (`pre_tool` on `write_file`/`edit`, deciding by path
+identity from `tool_input.file_path` — ADR-011 D1) remains the PRIMARY enforcement,
+denying under every approval policy. The `Guard-Shell-Audit` post_tool hook logs shell
+commands mentioning a protected dir (log-only, never denies) — real bypass data for
+human review and any future admission decision. The shell guard `guard-shell` carries
+command-shaped catastrophic rules only (force-push, root deletes, `eval`/`iex`, the
+project's forbidden-command rules — ADR-011 D2, restored to full effect by ADR-014);
+the git guard adds push-to-default-branch, refspec-less-push and forbidden-staged-file
+rules. Shell writes into protected dirs beyond those catastrophic rules are an
+ACCEPTED, DOCUMENTED RESIDUAL (ADR-011 D8): no shell-write enforcement is claimed
+until a harness sandbox backend exists and is measured — the only path to such a
+claim (ADR-009 D5). Reads from a protected dir ALLOW at every layer (read-only, not
+no-read).
+
+**Historical record — option E (plan Phase 4), removed 2026-12-27 (ADR-014, commit
+`4184a17`).** Phase 4 briefly added a prove-it-or-allow stage to the shell guard
+denying proven literal cwd-anchored write targets (`cp`/`mv`/`rm`/`tee`/`echo`
+redirects), admitted at zero measured false positives. It was removed after the
+evidence showed an arms race no text-matching rule can win: the admission evidence
+was invalidated by its own first review round (CP4 F1, mislabeled backslash rows),
+10+ patch rounds each added parser fragments (flag allowlists, shell-keyword walks,
+comment/redirect semantics) and two quadratic perf bugs, and the documented
+missed-deny residual list (quoted targets, `$`, backticks, backslash spellings,
+cd-like verbs, wrapper verbs, unknown flags) grew regardless. Bash write-target
+analysis is undecidable in general; the industry evidence (GuardFall 2026: structural
+shell-injection bypasses defeated 10 of 11 agents' command guardrails) points to
+OS-level sandboxing as the only real boundary. The probe matrix
+(`docs/plans/guard-shell-protection/optionE-probe-matrix.tsv`) is kept as annotated
+historical evidence. The pre-reshape shell-side write-target rules (ADR-007, fix
+slice 8) survive below only as marked pre-Phase-3 historical records.
+
+**Pre-Phase-3 historical record — kept for the decision trail, not current wiring.**
+The limitation below was measured on the shell guard's protected-dir ERE rules
+(HEAD `174f0bb`), before the Phase 3 reshape removed them; the `Guard-File-Write`
+file-tool hook decides by path identity and does not share this word-boundary
+limitation (degenerate list entries there skip with a loud canary), and the rendered
+suite's per-dir samples moved to the file-tool hook pins in the same reshape.
 
 **Known limitation — protected dirs must start with a word character (audit finding
-L-18, pre-existing, not a slice-8 regression).** A `PROTECTED_DIR_LIST` entry whose
-first character is a non-word character (`/abs/path`, `./rel`) renders fine (exit 0)
-but every generated rule is a no-op: the patterns anchor `\<` immediately before the
+L-18, pre-existing, not a slice-8 regression; historical record of the pre-Phase-3
+shell-side ERE rules, kept verbatim per the banner above).** A `PROTECTED_DIR_LIST` entry
+whose first character was a non-word character (`/abs/path`, `./rel`) rendered fine (exit 0)
+but every generated rule was a no-op: the patterns anchored `\<` immediately before the
 dir, and a word boundary cannot match before a non-word character (measured on a fresh
-render at HEAD `174f0bb`: `PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
-`cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaries
-this loudly — its Part 2b per-dir write samples FAIL (measured: suite rc=1,
-26 passed / 4 failed on such a render) — so a project configuring such a dir sees the
-failure at its first guard-suite run. Configure word-character-starting relative dir
-names (e.g. `references/`).
+render at HEAD `174f0bb`, when the placeholder was still named `PROTECTED_DIR_LIST`:
+`PROTECTED_DIR_LIST='/tmp/x/'` renders rc=0 while
+`cp /tmp/y /tmp/x/z` and `rm /tmp/x/z` both ALLOW). The rendered guard suite canaried
+this loudly — its then-Part-2b per-dir write samples FAILED (measured: suite rc=1,
+26 passed / 4 failed on such a render) — so a project configuring such a dir saw the
+failure at its first guard-suite run. This limitation does not apply to the current
+`Guard-File-Write` path-identity layer (`/abs/path` and `./rel` normalize fine there);
+it is kept as the decision trail for the removed ERE mechanism.
 
 What the matrix **cannot** see (deliberate-evasion class, accepted residual risk):
 
@@ -203,18 +245,21 @@ What the matrix **cannot** see (deliberate-evasion class, accepted residual risk
   (multi-line command truncation differences) are moot for the same reason.
 - Git global options added by future git versions (the fragment tracks the measured
   version's usage line).
-- Protected-dir rules (ADR-007 D3): an attached `-tDIR` form (`cp -treferences/ …`),
-  multi-line command strings (jq-absent machines only), and bare dir targets without
-  a trailing slash (`cp x references`, incl. the flag form) slip past the cp target
-  matching; cp with a target-directory flag family form (`-t`/`-T`/
-  `--target-directory`/`--no-target-directory`, incl. prefixes) still denies a
-  protected path in source position (fail-closed); the PowerShell `cp`-alias prefix
-  forms not ending in `t` (`cp -D…`) ALLOW — accepted residual (human decision
-  2026-12-22), reachable only via embedded PowerShell (t-ending prefixes like
-  `cp -Dest` accidentally deny, fail-closed); the `cpi` alias forms ALLOW
-  (pre-existing gap, part of the L-19 list below); same-named deeper directories in
-  target position still deny (over-denial); quoted `>` text and input redirects from
-  the protected dir still deny. Verb coverage gaps (audit finding L-19, measured ALLOW
+- Path-deciding enforcement left the ERE matrix in the Phase 3 reshape (ADR-011 D2);
+  the option E stage that Phase 4 briefly returned to the shell guard was removed
+  again (ADR-014, 2026-12-27) — see the historical record above. The ERE rules match
+  no paths; shell writes into protected dirs are unseen by the shell guard beyond the
+  catastrophic rules (fail toward ALLOW; ADR-009 D5 + ADR-011 D8 — no enforcement
+  claim until a measured sandbox backend exists). The ADR-007 D3 write-target rules
+  and their documented residuals describe pre-reshape wiring only (decision trail kept
+  in ADR-007 D3 and in the marked historical records below). Current enforcement:
+  the `Guard-File-Write` file-tool hook (primary, path identity on
+  `write_file`/`edit`); `Guard-Shell-Audit` logs mentions log-only; reads from
+  protected dirs ALLOW at every layer. The general evasion classes above still bound the
+  command-shaped rules that remain.
+- **Pre-Phase-3 historical record (measured on the shell guard's since-removed
+  protected-dir rules at HEAD `174f0bb`; quotes verbatim — not current wiring):**
+  Verb coverage gaps (audit finding L-19, measured ALLOW
   on a fresh render at HEAD `174f0bb`, pre-existing class unchanged by slice 8): verbs
   outside the rule alternations write into a protected dir unseen — `install`,
   `dd of=`, `printf >`, `find -delete`/`-exec rm`, `xargs rm` (measured:

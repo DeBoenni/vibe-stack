@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
+    "sha256": "9bc8240d1ad2841d94dbea0dbdce975710d9f7b4953638f1fd039870c649dc66",
+    "bytes": 10029
+  },
+  "artifact": {
+    "path": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
+    "sha256": "9ca2523f0eaf1ec08e1bbf90ecccec4411228f0f86c2b9e74f16feebf143bf52",
+    "bytes": 1236103
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.finalize.json",
+    "summaryReceipt": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "5fc08fb7036703fe671b580bef545a00f0fccfcd",
+    "count": 9
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-27T15:24:54.549Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4939,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
