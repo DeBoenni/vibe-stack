@@ -1,14 +1,14 @@
 # Adoption map — upstream packs → vibe-stack
 
-> **Historical record** — provenance of what was adopted from the upstream packs (a prior private project 0.2.0,
+> **Historical record** — provenance of what was adopted from the upstream packs (prior private project 0.2.0,
 > pstack 0.3.0) and in which mode. Current state: [docs/README.md](../../README.md).
 
 Which files from the upstream packs in `references/` (gitignored, provenance only) were adopted
 into vibe-stack, where they went, and in which mode. Modes: **verbatim** (1:1), **adapt**
 (structure kept, harness/content de-Cursored), **new** (invented in vibe-stack).
 
-the prior private project → vibe-stack map was completed in 0.2.0 (see git history of this file for the full
-a prior private project table); its result is the 20 process skills in `stack/skills/`, the 3 original personas in
+The prior-project → vibe-stack map was completed in 0.2.0 (see git history of this file for the full
+prior-project table); its result is the 20 process skills in `stack/skills/`, the 3 original personas in
 `templates/personas/`, and the init/update machinery.
 
 ## pstack → vibe-stack (0.3.0, MIT — Lauren Tan / "poteto")

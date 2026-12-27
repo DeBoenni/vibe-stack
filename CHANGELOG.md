@@ -13,6 +13,9 @@ recorded `stack.version`.
   release-package workflow (`.github/workflows/release.yml`) attaching the minimal plugin zip to
   each tag (`docs/release-package.md`), and docs congruence fixes (the curated graph
   `docs/graphs/` is marked optional — it is not present in this repo).
+- Prior-project references generalized to "a prior private project" across the working tree
+  (go-public Gate 3); the banned-terms list of the no-project-specific-content guard test
+  moved to the gitignored `test/.banned-terms.txt`.
 
 ## 0.7.0 — jq-only render engine + hook-based protected-dir enforcement
 
@@ -135,7 +138,7 @@ recorded `stack.version`.
   engine `-Adopt`: the existing `AGENTS.md` is kept byte-identical, recorded in the project
   manifest (class `template`, never overwritten by `vibe-stack-update`), and the rendered
   template is written to `.vibe/references/agents-md.stack-rendered.md` as a merge reference.
-- Fixes from the prior private project init test: the `DENY_PUSH_SAMPLES` default now follows the project
+- Fixes from the prior-project init test: the `DENY_PUSH_SAMPLES` default now follows the project
   (`git push origin {{DEFAULT_BRANCH}}` — the rendered guard suite no longer fails when the
   default branch is not `main`); `FORBIDDEN_PATTERN_LIST` is no longer substituted into a hook
   comment (multi-line values broke `sh -n`) and the rendered Guard-Git-Commit hook splits

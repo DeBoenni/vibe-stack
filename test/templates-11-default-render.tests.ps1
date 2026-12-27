@@ -54,11 +54,22 @@ try {
         }
     }
 
-    Test-Case 'no prior-project-specific content in rendered output or in stack/skills' {
+    Test-Case 'no project-specific content in rendered output or in stack/skills' {
         # Quality criterion 4 (docs/template-spec.md): nothing the stack ships into a project
         # (rendered templates AND the generic stack/skills copies) may carry project-specific
-        # (a prior private project) content.
-        $banned = 'a prior private project', 'iText', 'Notenzeugnis', 'ImportExcel', 'AcroForm', 'vendored-NuGet'
+        # content. The banned-terms list lives in the gitignored test/.banned-terms.txt (one
+        # term per line, '#' comments allowed) because the terms themselves name the prior
+        # private project; on a fresh clone without the file the check is skipped.
+        $listFile = Join-Path $stackRoot 'test/.banned-terms.txt'
+        $banned = @()
+        if (Test-Path -LiteralPath $listFile) {
+            $banned = @(Get-Content -LiteralPath $listFile | ForEach-Object { $_.Trim() } |
+                Where-Object { $_ -and -not $_.StartsWith('#') })
+        }
+        if ($banned.Count -eq 0) {
+            Write-Warning "no banned-terms list at $listFile — skipping project-specific content check"
+            return
+        }
         $targets = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Force) +
                    @(Get-ChildItem -LiteralPath (Join-Path $stackRoot 'stack/skills') -Recurse -File -Force)
         Assert-True ($targets.Count -gt 0) 'no files found to scan'
@@ -73,7 +84,7 @@ try {
     Test-Case 'no Cursor/agent-skills residue in templates/ (pstack-adoption Q8)' {
         # Analogous to the stack/skills residue rule in skills.tests.ps1: templates render into
         # projects, so they must not carry Cursor harness instructions either (Task tool,
-        # ~/.cursor, model slugs, slash commands, /loop). Same pattern as the no-prior-project check.
+        # ~/.cursor, model slugs, slash commands, /loop). Same pattern as the no-project-specific check.
         $banned = @(
             '\bTask tool\b', 'subagent_type', 'run_in_background', 'generalPurpose',
             'cloud_base_branch', '~/\.cursor', '\.cursor-plugin', 'disable-model-invocation',
