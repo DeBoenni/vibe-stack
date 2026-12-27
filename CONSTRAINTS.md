@@ -1,6 +1,6 @@
 # Constraints
 
-Last reviewed: 2026-12-26 by Mistral Vibe (guard-shell-protection plan, Checkpoint 1)
+Last reviewed: 2026-12-27 by Mistral Vibe (guard-shell-protection plan, pre-PR pass incl. option E removal, ADR-014)
 
 The measurable quality floor for this project, maintained with the `constraint-driven-development`
 skill. Relationship to the Definition of Done (`.vibe/references/definition-of-done.md`): the
@@ -20,15 +20,16 @@ an owner and an expiry.
 - No secrets in source
 - This file does not get weakened to make a change pass
 
-Enforced diff-scoped against the default branch `main` by the floor guard
-(`.vibe/skills/constraint-driven-development/references/floor-guard.md`), wired into the
-`run-fast-checks` hook (once per main-agent turn).
+Enforced diff-scoped against the integration branch `dev` by the floor guard
+(`.vibe/skills/constraint-driven-development/references/floor-guard.md`, invoked with
+`--base dev` — `main` is this repo's init stub and receives dev merges via PR at releases),
+wired into the `run-fast-checks` hook (once per main-agent turn).
 
 ## Enforced with numbers
 
 | Dimension | Rule | Checked by | Runs at |
 |-----------|------|-----------|---------|
-| Hook perf budget (ADR-011 D6) | Every guard hook's deny-decision path is bash-builtin-only, at most one jq spawn per hook run, and any word-capped rule skips on cap (never a fallback shape) | `pwsh -NoProfile -File test/run-tests.ps1` — templates-10 one-json_load-per-parsing-hook pin + lib.sh single-jq-extraction pin + Task 3.1 no-external-spawn pin + templates-01 behavior pins; `bash test/vibe-config.tests.sh` | every suite run |
+| Hook perf budget (ADR-011 D6) | Every guard hook's deny-decision path is bash-builtin-only, at most one jq spawn per hook run, and any size-capped rule (cap in characters, e.g. the audit hook's 262144) skips on cap (never a fallback shape) | `pwsh -NoProfile -File test/run-tests.ps1` — templates-10 one-json_load-per-parsing-hook pin + lib.sh single-jq-extraction pin + Task 3.1 no-external-spawn pin + templates-01 behavior pins; `bash test/vibe-config.tests.sh` | every suite run |
 
 Every row names the command that produces the verdict — a dimension with a number and no command
 is an aspiration, not a constraint.
