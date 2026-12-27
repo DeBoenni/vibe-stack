@@ -27,7 +27,8 @@
 # A word-starting '#' truncates the command at bash comment semantics before
 # segmentation (pre-PR fix B): a trailing comment cannot hide a write target,
 # and a comment-swallowed segment is never resurrected; a mid-word '#' is not
-# a comment.
+# a comment. Input redirect operators (<, <<, <<<) and their read sources are
+# not write targets (pre-PR fix D); output redirects still are.
 # Accepted residuals — all ALLOW, documented per ADR-011 D3/D8; no shell-write
 # enforcement claim beyond these literal shapes (ADR-009 D5 + ADR-011 D8): quoted
 # targets, $ substitution, backticks, backslash spellings (unquoted backslash is
@@ -290,16 +291,23 @@ for seg in "${segs[@]}"; do
     cands=()
     case $verb in
         cp|copy)
-            # target = last token, unless a target-directory flag token is present.
+            # target = last OPERAND token (input redirect operators '<'/'<<'/'<<<'
+            # and their read sources are skipped — pre-PR fix D), unless a
+            # target-directory flag token is present.
             # attached -tVALUE -> ambiguity -> skip segment; a separate-arg value
             # starting with '-' or more than one target-dir flag -> ambiguity -> skip.
             # F2: any other flag token must be a proven no-value flag (oe_flag_ok),
             # else it may carry a value -> skip the segment.
-            td_n=0; td_val=''; td_skip=0
+            td_n=0; td_val=''; td_skip=0; last=''
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
                 t=${toks[j]}
                 case $t in
+                    '<'|'<<'|'<<<')
+                        # Pre-PR fix D: an input redirect operator and its read
+                        # source are not operands — the cp target is the last
+                        # OPERAND token, so skip both.
+                        j=$((j+2)); continue ;;
                     --target-directory=*)
                         td_n=$((td_n+1)); td_val=${t#--target-directory=} ;;
                     --target-directory|-t)
@@ -314,6 +322,7 @@ for seg in "${segs[@]}"; do
                     -*)
                         oe_flag_ok "$t" "$verb" || td_skip=1 ;;   # F2 flag gate
                 esac
+                last=$t
                 j=$((j+1))
             done
             (( td_skip )) && continue
@@ -321,19 +330,26 @@ for seg in "${segs[@]}"; do
             if (( td_n == 1 )); then
                 cands+=("$td_val")
             else
-                last=${toks[${#toks[@]}-1]}
+                [[ -n $last ]] || continue   # no operand token -> cannot prove
                 [[ $last == -* ]] && continue   # last token is a flag -> cannot prove
                 cands+=("$last")
             fi
             ;;
         mv|move|rm|del|rd|rmdir|erase|tee)
             # target = ANY non-flag operand token (mv: the source mention is a write too).
+            # Input redirect operators and their read sources are skipped (pre-PR fix D).
             # F2: a flag token outside the verb's proven no-value allowlist may carry
             # a value -> skip the segment (allow).
             oe_skip=0
             j=$((i+1))
             while (( j < ${#toks[@]} )); do
                 t=${toks[j]}
+                case $t in
+                    '<'|'<<'|'<<<')
+                        # Pre-PR fix D: an input redirect operator and its read
+                        # source are not write targets — skip both tokens.
+                        j=$((j+2)); continue ;;
+                esac
                 if [[ $t == -* ]]; then
                     oe_flag_ok "$t" "$verb" || { oe_skip=1; break; }
                 else

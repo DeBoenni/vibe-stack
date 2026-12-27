@@ -774,6 +774,12 @@ P10	P	deny	cp a references/x # done	pre-PR fix B: a word-starting # truncates th
 P11	P	deny	cp a references/x#done	pre-PR fix B: a mid-word # is NOT a comment -> target references/x#done still proves -> DENY
 P12	P	allow	echo hi # comment	pre-PR fix B: comment truncation leaves 'echo hi' -> no write -> ALLOW
 P13	P	allow	echo hi # c; cp a references/x	pre-PR fix B cross-segment hazard: the comment swallows the ';' and the cp (bash never executes it) -> ALLOW (was DENY pre-fix, FP)
+P14	P	allow	tee out.txt < references/in	pre-PR fix D: the input redirect operator and its read source are not write targets -> only out.txt is written -> ALLOW (was DENY pre-fix, FP)
+P15	P	deny	tee references/out < references/in	pre-PR fix D: the write target still proves -> DENY
+P16	P	deny	cp a references/x < references/in	pre-PR fix D: the last OPERAND token is the write target -> DENY
+P17	P	allow	cp a out.txt < references/in	pre-PR fix D: last operand out.txt, the read source is skipped -> ALLOW (was DENY pre-fix, FP)
+P18	P	allow	tee out.txt << EOF	pre-PR fix D: heredoc operator + delimiter skipped -> ALLOW
+P19	P	allow	tee out.txt <<< references/in	pre-PR fix D: herestring operator + read source skipped -> ALLOW (was DENY pre-fix, FP)
 '@
             $rowNo = 0
             $skipNo = 0
@@ -815,7 +821,7 @@ P13	P	allow	echo hi # c; cp a references/x	pre-PR fix B cross-segment hazard: th
                 [System.IO.File]::WriteAllText($payloadFile, $wire, [System.Text.UTF8Encoding]::new($false))
                 & $assertRow $id $exp $payloadFile $note
             }
-            Assert-Equal (93 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
+            Assert-Equal (99 - $skipNo) $rowNo 'all embedded matrix rows must run (minus platform skips)'
 
             # Class F — payload/error paths (fail-open contract), built directly,
             # mirroring the Task 4.1 harness. All must allow SILENTLY (no deny,
