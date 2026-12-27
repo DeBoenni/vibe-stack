@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repo test suite (pwsh 7+, preinstalled on GitHub-hosted runners)
+        run: pwsh -NoProfile -File test/run-tests.ps1
+      - name: vibe-config guard tests (bash)
+        run: bash test/vibe-config.tests.sh
