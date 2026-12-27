@@ -13,11 +13,11 @@ project `.vibe/`) are Vibe harness behavior.
 
 ```powershell
 pwsh -NoProfile -File test/run-tests.ps1
-# exit 0, "passed: 21  failed: 0" — skill format, manifest sha256, template rendering
+# exit 0, "passed: 180  failed: 0" — skill format, manifest sha256, template rendering
 
 # after editing anything under stack/, refresh the manifest (idempotent — no diff when unchanged):
 pwsh -NoProfile -File test/regenerate-manifest.ps1
-# "regenerated .../stack/manifest.json with 111 files"
+# "regenerated .../stack/manifest.json with 110 files"
 ```
 
 ### 2. Preview exactly what init would write — render into a throwaway directory
@@ -29,13 +29,13 @@ proj=/tmp/vibe-stack-demo && rm -rf "$proj" && mkdir -p "$proj"
 bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json -DryRun
-# exit 0, JSON {"ok":true,"dryRun":true,"written":0,...} with all 48 placeholders listed
+# exit 0, JSON {"ok":true,"dryRun":true,"written":0,...} with all 50 placeholders listed
 
 # real render with defaults only:
 bash skills/vibe-stack-init/scripts/render-templates.sh \
     -StackRoot . -ProjectRoot "$proj" \
     -Map skills/vibe-stack-init/references/install-map.json
-# exit 0, JSON {"ok":true,"written":136,...} → AGENTS.md, CONSTRAINTS.md,
+# exit 0, JSON {"ok":true,"written":138,...} → AGENTS.md, CONSTRAINTS.md,
 #   .vibe/{skills,agents,references,hooks.toml,hooks,manifest.json}, test/vibe-config.tests.sh
 
 grep -rP '\{\{[A-Z0-9_]+\}\}' "$proj"   # no matches: nothing unresolved
