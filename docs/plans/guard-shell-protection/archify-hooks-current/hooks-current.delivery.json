@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "61b6d0ef-132c-4064-a363-3a3aa544b718",
+  "receiptId": "efd634fc-dc91-48cd-9027-a7dd58d713b2",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
   "input": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\candidate.json",
   "output": "C:\\Users\\benja\\projects\\vibe-stack\\docs\\plans\\guard-shell-protection\\archify-hooks-current\\hooks-current.html",
   "specification": {
-    "sha256": "a6c97795e4535e07c8cb3e7a05f577d1fb5f857c2d793dc1119187b2a05ebc03",
-    "bytes": 9888
+    "sha256": "d79a830c0fd4df2ec878790ace8d284d2de492a5f000c7be452159acf8883c3a",
+    "bytes": 10016
   },
   "artifact": {
-    "sha256": "9ab3dae91678536da5142393a6e4aacce098c5e9038785e959aac4e5a258f7f3",
-    "bytes": 1236528
+    "sha256": "502c36469c9141e09ebf33fdb92545f17c59a60542ff57a93d85e91b6191bb19",
+    "bytes": 1236064
   }
 }

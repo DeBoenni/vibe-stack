@@ -29,9 +29,11 @@
 > Phase 4's task text below is kept inline as the historical record, annotated as
 > reversed; the probe matrix (`optionE-probe-matrix.tsv`) is kept as annotated
 > historical evidence. Phases 0-3 and 5 are unaffected and remain executed.
-> The archify diagram snapshots below (`archify-hooks-current/` pinned at `39cf8e0`,
-> `archify-hooks-target/` from planning) predate the reversal and still depict
-> option E — regenerate via the archify skill if a post-removal diagram is wanted.
+> The archify diagram snapshots below: `archify-hooks-current/` was regenerated
+> post-reversal at `5fc08fb` (all four finalize gates pass; not visually reviewed) and
+> depicts the post-ADR-014 state; `archify-hooks-before/` (pre-plan) and
+> `archify-hooks-target/` (planning-time target, incl. option E as planned) remain
+> historical snapshots.
 > Diagrams (archify workflow, automated gates passed 2026-12-26, not visually reviewed):
 > [before the plan](archify-hooks-before/hooks-before.html) · [target end state](archify-hooks-target/hooks-target.html) · [current state](archify-hooks-current/hooks-current.html).
 
