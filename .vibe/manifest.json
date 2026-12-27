@@ -20,7 +20,7 @@
     {
       "path": ".vibe/agents/interrogator.toml",
       "source": "templates/personas/interrogator.toml.template",
-      "sha256": "b52cae4c40f60540be76da6db3a7c8ccc9d2577858540e6bc1542881b88ffa91",
+      "sha256": "dab4970e50372398e554bae86124de98b25ecebec4d5f0f505d3b9f7ca0e1078",
       "class": "template"
     },
     {
