@@ -112,17 +112,26 @@ json_load() {
     local __i=1 __name __val
     for __name in "$@"; do
         __val=${__rec[$__i]-}
-        # First-line truncation and one trailing-CR strip, each guarded by a
-        # contains-check: the %% / % glob scans are quadratic on a huge value with
-        # no match (measured on this host, MSYS bash 5.3, EPOCHREALTIME: a 600 KB
-        # no-newline value costs 5.5 s unguarded vs 0.07 s guarded; a no-CR value
-        # 5.0 s vs 0.07 s — security-auditor Checkpoint 1, M-2). The guard skips
-        # the scan entirely in that common huge-command shape; the result is
-        # identical (a contains-miss means the removal would no-op anyway).
-        # Residual, recorded: a huge value whose first newline (or only CR) sits
-        # late still pays the old scan cost.
-        if [[ $__val == *$'\n'* ]]; then __val=${__val%%$'\n'*}; fi
-        if [[ $__val == *$'\r'* ]]; then __val=${__val%$'\r'}; fi
+        # Size cap (D6): a value over 262144 chars fails open LOUDLY before any
+        # scan — bounds both the scan cost and the wire answer size (security-
+        # auditor MEDIUM 3, 2026-12-27: a late-newline 600 KB value cost 6.11 s,
+        # ~3x per doubling, breaking the pinned D6 latency for that shape).
+        if [[ ${#__val} -gt 262144 ]]; then
+            emit_sysmsg "json_load: value for '$__name' exceeds the 262144-char cap — hook fails open WITHOUT its rules (size cap)"
+            return 1
+        fi
+        # Bash removes backslash-newline pairs during tokenization, so a
+        # continuation line executes as part of the first logical line; join
+        # them before the first-line cut or a token on line 2 is invisible to
+        # every rule (security-auditor MEDIUM 1, 2026-12-27, probe-proven:
+        # 'git push origin \' + LF + 'dev' executed as one command while every
+        # rule saw only line 1 and allowed).
+        __val=${__val//$'\\\n'/}
+        # First-line cut and one trailing-CR strip, both linear now (the old
+        # %% / % glob scans were quadratic on a late-match huge value — CP1 M-2
+        # guarded only the no-match shape; read and a last-char check are O(n)).
+        if [[ $__val == *$'\n'* ]]; then IFS= read -r __val <<< "$__val"; fi
+        [[ ${__val: -1} == $'\r' ]] && __val=${__val:0:-1}
         printf -v "JSON_$__name" '%s' "$__val"
         printf -v "JSON_${__name}_PRESENT" '%s' "${__rec[$((__i+1))]-0}"
         __i=$((__i+2))
