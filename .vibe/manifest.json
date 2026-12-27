@@ -2,7 +2,7 @@
   "$comment": "Project manifest written by vibe-stack-init. class 'generic' files come byte-identical from the stack and are the only ones vibe-stack-update may overwrite; class 'template' files were rendered per project and are never overwritten. sha256 is of the file as installed.",
   "stack": {
     "name": "vibe-stack",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "files": [
     {
@@ -50,7 +50,7 @@
     {
       "path": "test/vibe-config.tests.sh",
       "source": "templates/tests/vibe-config.tests.sh.template",
-      "sha256": "50ad0844a849f59c1e3c12086081ff01ebe09169f77bf31bf57f9783d0ee8325",
+      "sha256": "7d9032676a0d0500d398f25425cc821bb7d4b69d3d5e00fd4cfe7ed90e29cf96",
       "class": "template"
     },
     {
@@ -734,13 +734,13 @@
     {
       "path": "AGENTS.md",
       "source": "templates/agents-md.template",
-      "sha256": "d8c6b9e79e7dc89ab6eb2867ce6d01dc44f1df066a3a6791a390e99084a81d69",
+      "sha256": "5319668bc86690d1e9746c33a6a5e13cf6721ce5cb501e6ce4fa172f668ea471",
       "class": "template"
     },
     {
       "path": "CONSTRAINTS.md",
       "source": "templates/constraints-md.template",
-      "sha256": "5f68d5480dc2169dfc5e5d7f7648c66493edabee309263180a7289cbf7289d72",
+      "sha256": "99606e2fda85c7ae9995f3d213a452890a14c26723e969e75f1ea7bd92650440",
       "class": "template"
     },
     {
@@ -776,7 +776,7 @@
     {
       "path": ".vibe/hooks/Guard-Shell-Command.sh",
       "source": "templates/hooks/Guard-Shell-Command.sh.template",
-      "sha256": "7d160cce094495cee871218fb1134f1d8cfd8b9a937dc16251175d0d2e12b778",
+      "sha256": "24ba42cac192bc218880270794b84225804c5d3ee0dcd16f7c522a718d8549cc",
       "class": "template"
     },
     {
@@ -800,7 +800,7 @@
     {
       "path": ".vibe/hooks/Guard-Git-Commit.sh",
       "source": "templates/hooks/Guard-Git-Commit.sh.template",
-      "sha256": "cfa3605ecc2ea1df888c477e46a9ba0ca55e2fc1a0d3429e8c9d09f4eca9597a",
+      "sha256": "33fa61328d4d31e4a146a3d4c9a8ee0944af8c85000832ee242fd9a9cc622be6",
       "class": "template"
     },
     {
