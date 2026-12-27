@@ -32,8 +32,14 @@ Layer 4 is the core of vibe-stack and consists of four building blocks:
    checklists (security, testing).
 4. **Hooks** (`.vibe/hooks.toml` + `.vibe/hooks/*.sh`) — contract: JSON payload on stdin,
    answer via exit code + stdout, fresh process per event, fail-open on error. The hooks:
-   `session-context` (session_start), `guard-shell` + `guard-git-commit-push` (pre_tool, deny
-   matrix), `run-fast-checks` (post_tool on edits), `run-tests-after-test-engineer` (post_agent).
+   `session-context` (session_start), `guard-shell` + `guard-git-commit-push` (pre_tool on the
+   shell tools, deny matrices; `guard-shell` also carries the option E prove-it-or-allow stage
+   denying proven literal write targets into protected dirs), `guard-file-write` (pre_tool on
+   `write_file`/`edit` — the PRIMARY protected-dir enforcement via `READONLY_DIR_LIST`, path
+   identity), `guard-shell-audit` (post_tool on the shell tools, log-only, never denies),
+   `run-fast-checks` (post_agent match `main` — once per main-agent turn, with a commented-out
+   post_tool per-edit alternative in `hooks.toml`; ADR-013),
+   `run-tests-after-test-engineer` (post_agent).
 
 ## Delegation model
 
