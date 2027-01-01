@@ -1,8 +1,8 @@
 # Plan: making vibe-stack public
 
-> **Status: draft (2026-12-20; state re-verified 2026-12-24 on `dev` @ e5a9bf6).** This plan lives
+> **Status: executed (2026-12-27; repo public, v1.0.0 released and tagged).** This plan lives
 > in `docs/plans/`, which is tracked and public
-> like the rest of the repo (decision 2) — mark it executed once the repo is public.
+> like the rest of the repo (decision 2).
 
 ## 1. Current state (verified 2026-12-24, on `dev` @ e5a9bf6)
 
