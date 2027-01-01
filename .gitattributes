@@ -21,3 +21,4 @@ LICENSE text eol=lf
 # are pinned LF like the rest of the canonical set; rendered .vibe/ files stay unpinned.
 .vibe/hooks/floor-guard.mjs text eol=lf
 .constraintsignore text eol=lf
+.github/CODEOWNERS text eol=lf
