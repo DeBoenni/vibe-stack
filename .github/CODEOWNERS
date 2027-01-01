@@ -1,0 +1,13 @@
+# CODEOWNERS — code owners for this repository.
+#
+# GitHub automatically requests a review from the owners listed here when a
+# pull request changes matching files. This is used together with the branch
+# ruleset option "Require review from code owners" on main (and dev).
+# The maintainer is on the ruleset bypass list, so their own pushes and
+# merges are not blocked; everyone else needs an owner review.
+#
+# Syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax
+# The file must exist on the default branch (main) to take effect.
+
+# Every file in the repository is owned by the maintainer.
+* @DeBoenni
